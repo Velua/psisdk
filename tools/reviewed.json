@@ -1,0 +1,42 @@
+{
+  "ide/sdk/brotli.wasm": {
+    "reason": "published upstream component, CI or build directory in diagnostics",
+    "sha256": "9ef0a025046bf7d87b7cdb8eac3f73a5c8fea2f1adb848cc9768345573fcd8a9"
+  },
+  "ide/sdk/cargo/files/23c4f5aadf8c02ed776c5ca4bca685495152e1ab67e5e0248e59cf30daa54f60": {
+    "reason": "crate PEM marker or RustCrypto documentation example",
+    "sha256": "23c4f5aadf8c02ed776c5ca4bca685495152e1ab67e5e0248e59cf30daa54f60"
+  },
+  "ide/sdk/cargo/files/41814924a7abbc337f9186c3e91983048b8c51ffa238a1c9a2b7cb63ac9bbcbe": {
+    "reason": "crate PEM marker or RustCrypto documentation example",
+    "sha256": "41814924a7abbc337f9186c3e91983048b8c51ffa238a1c9a2b7cb63ac9bbcbe"
+  },
+  "ide/sdk/cargo/files/90c07e37e56c1e1d53274d0c04b583a91352884d73fd71dcc7ede41750c36d74": {
+    "reason": "crate PEM marker or RustCrypto documentation example",
+    "sha256": "90c07e37e56c1e1d53274d0c04b583a91352884d73fd71dcc7ede41750c36d74"
+  },
+  "ide/sdk/cargo/files/c1a4fafd96bc5d6f78fd57dd5b42b31cac3635d55060d2baed0fb19d7bcbb8c1": {
+    "reason": "crate PEM marker or RustCrypto documentation example",
+    "sha256": "c1a4fafd96bc5d6f78fd57dd5b42b31cac3635d55060d2baed0fb19d7bcbb8c1"
+  },
+  "ide/sdk/cargo/files/ebd9403e380eec2df9c72a5555ef9b8927643939f805ed112e357621e2a09f73": {
+    "reason": "crate PEM marker or RustCrypto documentation example",
+    "sha256": "ebd9403e380eec2df9c72a5555ef9b8927643939f805ed112e357621e2a09f73"
+  },
+  "ide/sdk/rollup.wasm": {
+    "reason": "published upstream component, CI or build directory in diagnostics",
+    "sha256": "f8164ec9bb823b0cd53fe97312acc2ee2c1064a6e2658d42b3b4237efcbbea11"
+  },
+  "ide/sdk/swc.wasm": {
+    "reason": "published upstream component, CI or build directory in diagnostics",
+    "sha256": "ef741c07f13d8009b72ffc8da76b1499dfc651072474014ac746adfff284b45c"
+  },
+  "ide/test/ai-checkout.test.mjs": {
+    "reason": "key detector negative-test string",
+    "sha256": "96a399845bdd84a2b1a91355e1e993bb8d25add42f83af1a4e9d8dcd630a136e"
+  },
+  "ide/test/github-full.test.mjs": {
+    "reason": "key detector negative-test string",
+    "sha256": "d3a1e1ebc9d765f8548922145aa6fed27a29979163fef85e748dce4c9dd3304f"
+  }
+}
