@@ -15,7 +15,7 @@ pub fn before_write(size: u64) -> Result<()> {
     if let Some(limit) = DISK.get() {
         let current = footprint(&env::temp_dir())?;
         ensure!(
-            size <= limit.saturating_sub(current),
+            current <= *limit && size <= limit - current,
             "Disk limit exceeded ({current} + {size} > {limit} bytes)"
         );
     }
@@ -213,6 +213,9 @@ impl Policy {
     }
 }
 fn footprint(path: &Path) -> Result<u64> {
+    walk(path, 0)
+}
+fn walk(path: &Path, depth: usize) -> Result<u64> {
     let mut total = 0u64;
     let entries = match fs::read_dir(path) {
         Ok(dir) => dir,
@@ -227,7 +230,18 @@ fn footprint(path: &Path) -> Result<u64> {
             Err(e) => return Err(e.into()),
         };
         let size = if meta.is_dir() {
-            footprint(&entry.path())?
+            // Only recognize the host-created read-only sysroot in a
+            // top-level C++ job. Never exempt a project or guest subfolder.
+            if depth == 1
+                && entry.file_name() == "sdk"
+                && path
+                    .file_name()
+                    .is_some_and(|n| n.as_encoded_bytes().starts_with(b"psidk-cpp-"))
+            {
+                crate::cpp::SERVICE_BYTES
+            } else {
+                walk(&entry.path(), depth + 1)?
+            }
         } else {
             ensure!(meta.is_file(), "Unexpected file type in compiler scratch");
             meta.len()
@@ -239,6 +253,19 @@ fn footprint(path: &Path) -> Result<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn read_only_cpp_reservation_is_scoped_to_the_job() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let job = tmp.path().join("psidk-cpp-123");
+        fs::create_dir_all(job.join("sdk/include"))?;
+        fs::write(job.join("sdk/include/example.h"), b"header")?;
+        fs::create_dir_all(job.join("work/psidk-cpp-abc/sdk"))?;
+        fs::write(job.join("work/psidk-cpp-abc/sdk/output"), b"other")?;
+        fs::create_dir_all(tmp.path().join("release/sdk"))?;
+        fs::write(tmp.path().join("release/sdk/foo"), b"input")?;
+        assert_eq!(footprint(tmp.path())?, crate::cpp::SERVICE_BYTES + 10);
+        Ok(())
+    }
     #[test]
     fn sizes() {
         assert_eq!(bytes("2GiB").unwrap(), 2 << 30);

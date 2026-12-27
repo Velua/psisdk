@@ -13,6 +13,9 @@ use std::{
 };
 
 const EPOCH: SystemTime = SystemTime::UNIX_EPOCH;
+// Total payload bytes of the exact service.pack in ide-hashes.json.
+// Reserve once. The 17,947 files are mounted read-only for both jobs.
+pub(crate) const SERVICE_BYTES: u64 = 193_765_412;
 const CLANG: &str = "sdk/cpp/clang.wasm";
 const LDLINK: &str = "sdk/cpp/wasm-ld.wasm";
 
@@ -34,6 +37,8 @@ fn timestamp(file: &File) -> Result<()> {
 // contents). Stream directly to the job so the entire sysroot isn't duplicated.
 fn mount_sdk(ide: &Path, sdk: &Path) -> Result<()> {
     let pack = sdk_read(ide, "sdk/cpp/service.pack")?;
+    crate::sandbox::before_write(SERVICE_BYTES)?;
+    let mut remaining = SERVICE_BYTES;
     let mut input = BufReader::new(GzDecoder::new(&pack[..]));
     let mut budget = 256 * 1024 * 1024u64;
     while !input.fill_buf()?.is_empty() {
@@ -48,11 +53,14 @@ fn mount_sdk(ide: &Path, sdk: &Path) -> Result<()> {
         let mut name = vec![0; len];
         input.read_exact(&mut name)?;
         let mut file = create(sdk, std::str::from_utf8(&name)?)?;
-        crate::sandbox::before_write(size)?;
+        remaining = remaining
+            .checked_sub(size)
+            .context("C++ SDK exceeds its reservation")?;
         let written = io::copy(&mut input.by_ref().take(size), &mut file)?;
         ensure!(written == size, "Truncated C++ SDK archive");
         timestamp(&file)?;
     }
+    ensure!(remaining == 0, "C++ SDK reservation mismatch");
     Ok(())
 }
 
