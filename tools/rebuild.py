@@ -77,6 +77,9 @@ def main():
     for rec in records:
         content = content.replace(rec["before"], rec["after"])
     ticket.write_text(content)
+    from reference import reference
+    test, data = reference(editor)
+    test.write_bytes(data)
     shutil.copyfile(kit / "relocation.json", tree / "relocation.json")
     shutil.copytree(kit / "notices", tree / "notices")
     for script in ["lock-sdk.mjs", "lock-self.mjs"]:

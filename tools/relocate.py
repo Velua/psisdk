@@ -77,16 +77,19 @@ def stage(original, dest, native, cpp, optimizer, rust):
         update(root/'sdk/cargo/wasm-opt.wasm',(optimizer/'wasm-opt.wasm').read_bytes())
     if rust:
         update(root/'sdk/rust/rustc.wasm',(rust/'rustc.wasm').read_bytes())
+    from reference import reference
+    update(*reference(root))
     if cpp:
         for name in ('clang.wasm','wasm-ld.wasm'):
             update(root/'sdk/cpp'/name,(cpp/name).read_bytes())
     for key in ('sdk/cargo/manifest.json','sdk/cargo/app-rust.json','sdk/cargo/prefetch.json',
                 'sdk/store-rust/manifest.json','sdk/live.lock','sdk/legacy-tickets.json',
-                'test/native-ticket-reference/tickets.lock','sdk/client-api.json'):
+                'test/native-ticket-reference/tickets.lock'):
         p=root/key
         update(p,mapped(p.read_bytes(),changes))
     # The release identifies its own local fixtures. Upstream preparation
-    # recipes and deployed package digests continue to identify upstream bytes.
+    # recipes, sdk/client-api.json and deployed package digests identify
+    # upstream packages. Never re-pin those to local test fixtures.
     (dest/'relocation.json').write_text(json.dumps({'source':'aa4856120b383fa9ed389eef5193d2b5895290dd','changedInputs':records},indent=2)+'\n')
     (root/'bin').mkdir()
     for name in ('clpsi','vault.wasm'):
