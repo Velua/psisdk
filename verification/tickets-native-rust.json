@@ -1,0 +1,1400 @@
+{
+  "subject": "RC1 Linux-built rustc.wasm and matched local native rustc compiling Rust Tickets on Apple Silicon",
+  "scope": [
+    "Only the SDK Rust pipeline. Prebuilt SDK dependencies, sysroot, schema generation and postprocessing tools are shared. No comparison of native Cargo builds, TypeScript, packaging or deployment.",
+    "The staged PsiDE job runner used the stock SDK compiler and untouched dependencies. The native host used the same release job requests, physical paths remapped to the virtual root, a preopen for native macro loading and external LLD 22.1.2.",
+    "The native Wasmi host cannot provide the psiserve_process imports spawn, wait and poll. In the isolated copy of async_graphql_derive only, these were replaced by trapping functions. The traps run recompiles with this same modified dependency on the SDK compiler to check that the adaptation does not change output.",
+    "The compilation jobs include the unprocessed service, query, verifier, client plugin, CLI and schema generator. The final file set includes the five deployable modules and ten schema/API files.",
+    "PreviousWasm refers only to the earlier comparison using the staged SDK with the earlier Mac-built compiler and a different SDK lock."
+  ],
+  "sdkLock": {
+    "format": 1,
+    "profile": "pside-cargo",
+    "algorithm": "sha256-file-list-v1",
+    "sdk": "20357599b0100bab02ab83b20f73098b5c361cefba366e792b6244efa8b0d753"
+  },
+  "sdkCompiler": {
+    "bytes": 65944016,
+    "sha256": "ab4c142bd7c0e26d8de8b88d4244e297f0791cc6003599dc134acb6ba6752131",
+    "version": [
+      "rustc 1.100.0-dev",
+      "binary: rustc",
+      "commit-hash: unknown",
+      "commit-date: unknown",
+      "host: wasm32-wasip1",
+      "release: 1.100.0-dev",
+      "LLVM version: 22.1.2"
+    ]
+  },
+  "previousWasmCompiler": {
+    "bytes": 92891818,
+    "sha256": "adfe90f3cdaafa838051b3c1d030cd0e84d542325ea56a585f6230be8fbe9902"
+  },
+  "platformManifest": {
+    "bytes": 68484,
+    "sha256": "1384b02b70f6e0f880b4bc0f48cfe5b58210665c85092258d71362b354367351"
+  },
+  "hostCompiler": {
+    "bytes": 167312648,
+    "sha256": "7975113a4ff87ac286f961510c578fce517271f7bd88431229acd043e3a5bc3c",
+    "version": [
+      "rustc 1.100.0-dev",
+      "binary: rustc",
+      "commit-hash: unknown",
+      "commit-date: unknown",
+      "host: aarch64-apple-darwin",
+      "release: 1.100.0-dev",
+      "LLVM version: 22.1.2"
+    ],
+    "revisionFromBootstrapReport": "2aa6abf53dc8c597d5f9c6e5f195c4080b5a61bf"
+  },
+  "hostLinker": {
+    "bytes": 59040,
+    "sha256": "74abcaac535882afb1fc8ecb9945a69d335e2ee80281efd3adc7e37de6763389",
+    "version": "Homebrew LLD 22.1.2"
+  },
+  "hostPathMap": "--remap-path-prefix=<private build root>=/",
+  "procMacro": {
+    "original": {
+      "bytes": 3540362,
+      "sha256": "5e645178263f4bb65b951b965110b151160ca6782e200a5c06ce17832dd28a03"
+    },
+    "traps": {
+      "bytes": 4675053,
+      "sha256": "942fdfd10bd67799fc49471086c97bd3b2238a74ad9aa72feef53e82c9682168"
+    }
+  },
+  "applicationSources": {
+    "cli/tickets_cli.rs": {
+      "bytes": 18165,
+      "sha256": "2e9db4d227bdb777cf165e80e1fe599f8e513738706c7c0e8b4f078a8ccad058"
+    },
+    "client/tickets_node.rs": {
+      "bytes": 7644,
+      "sha256": "dc966ed06d3c0b998f3ee13daf361d962e02ca7653a8bd573f3c8fe7767fd80c"
+    },
+    "client/tickets_pass.rs": {
+      "bytes": 4930,
+      "sha256": "0bd79eaae6ea706b55b9c967973b6815d4b2c4d9f641a48a0ee237a1b4b3e33f"
+    },
+    "client/tickets_picture.rs": {
+      "bytes": 25248,
+      "sha256": "31b6d27f5af9bc91dcc44b6872c42c8bea30734cac629f63069e7cd166e3870a"
+    },
+    "client/tickets_plugin.rs": {
+      "bytes": 10696,
+      "sha256": "435ef1ea4a10c630016b7638eb1f08a22732fadca982d452e6f889fcd4a8fade"
+    },
+    "services/tickets.rs": {
+      "bytes": 25252,
+      "sha256": "e9d9795d1a7956140b31d022dbab3e0d3777502efd95da3ea3e9c6720a0f30fe"
+    },
+    "services/tickets_query.rs": {
+      "bytes": 5922,
+      "sha256": "be9b28e9a2e0713b5ebdf0370835b09cc8f24148f179af29a1cc493eb358130e"
+    },
+    "services/tickets_tables.rs": {
+      "bytes": 4485,
+      "sha256": "e2c60792638a46252838b501be1d7d7c4d9cf1453179808f94a90b39e26ec47f"
+    },
+    "services/verify_tkt.rs": {
+      "bytes": 3234,
+      "sha256": "a5ddbb4a0d2bfc8a8f10af57151a729c33cafe72a62c1caa79dd0ea77d93dad0"
+    },
+    "shared/tickets_api.rs": {
+      "bytes": 2401,
+      "sha256": "6aa637303c86fb84dbeb26de90ae7f4794bba5acd2ee4891ef59ba4054fb9a8e"
+    },
+    "shared/tickets_live.rs": {
+      "bytes": 5550,
+      "sha256": "07404259e905f6440ee74472b1c535ba308b604f1c98ee89bab5225e30a79210"
+    },
+    "shared/tickets_read.rs": {
+      "bytes": 2719,
+      "sha256": "6154798a4fe0419b9c40cf1ff062d2925949d6cf1a2f426951cce3cfe6a4c9b5"
+    },
+    "shared/tickets_types.rs": {
+      "bytes": 12329,
+      "sha256": "c8c7d1921d6ad667fffd71f31727f9792c9f521b34de7dd89d4b1a1ce36f9eba"
+    },
+    "tests/audit.rs": {
+      "bytes": 6779,
+      "sha256": "eb5a57afc7394b0e1fe68b13f5c536d642ef1773f00eaca742fb297f3c8221b1"
+    },
+    "tests/live.rs": {
+      "bytes": 17367,
+      "sha256": "7743a998a9c08bee694ed58c95fb3e4edbe0bfbc026c4fb86af000ff96028dfa"
+    },
+    "tests/schema.rs": {
+      "bytes": 2847,
+      "sha256": "bc4a6adb043f822faaec82afb02e38a4fcad72fa63ecc4b714b832c61ec2a183"
+    },
+    "tests/screen.rs": {
+      "bytes": 5355,
+      "sha256": "a8f1637dd8e925b35f6baafbf22e60ad6d3c157dcfcdd5785b0b1a0df96e74d4"
+    },
+    "tests/tickets.rs": {
+      "bytes": 17515,
+      "sha256": "3eced1242a8eec763e8436a5194d208ce77f2c84fcfb77278d573668290024fb"
+    },
+    "tickets_package.rs": {
+      "bytes": 56,
+      "sha256": "d77fc84ed4c8bf2f13a575ec39e2355aa27e7260fbe4790fcdeb45b9854b3e67"
+    }
+  },
+  "jobs": {
+    "r-tickets": {
+      "wasm": {
+        "bytes": 635066,
+        "sha256": "9d233db7df119fcb15f33348feb5c3bccdef9c527238366f39de41305b7a6278"
+      },
+      "native": {
+        "bytes": 635066,
+        "sha256": "e4cb5f3414237c04ff50cfbc475d70010986453ab1c6e2ca7d9ed44c176f0cfa"
+      },
+      "traps": {
+        "bytes": 635066,
+        "sha256": "9d233db7df119fcb15f33348feb5c3bccdef9c527238366f39de41305b7a6278"
+      },
+      "args": [
+        "rustc",
+        "--sysroot",
+        "/sysroot",
+        "--edition=2021",
+        "--target=wasm32-wasip1",
+        "-Zwasm-proc-macros",
+        "--crate-name",
+        "r_tickets",
+        "--crate-type",
+        "rlib",
+        "-Clink-arg=--import-undefined",
+        "-Copt-level=z",
+        "-Ccodegen-units=1",
+        "-Clinker-plugin-lto",
+        "-Cstrip=symbols",
+        "-Cpanic=abort",
+        "--color=never",
+        "-Ldependency=/deps",
+        "-Ldependency=/out",
+        "--extern",
+        "psibase=/deps/libpsibase.rlib",
+        "--extern",
+        "psibase_service=/deps/libpsibase_service-93cb2e1d71b05438.rlib",
+        "--extern",
+        "psibase_user_workspace_hack=/deps/libpsibase_user_workspace_hack-3bb9e01c0e453152.rlib",
+        "--extern",
+        "psio=/deps/libpsio-481b101a425cf523.rlib",
+        "--extern",
+        "serde=/deps/libserde-25a509493fe685aa.rlib",
+        "--extern",
+        "serde_json=/deps/libserde_json-43ddabf68936791c.rlib",
+        "--extern",
+        "tickets=/out/libtickets.rlib",
+        "--extern",
+        "tickets_core=/out/libtickets_core.rlib",
+        "/work/Tickets/services/tickets_query.rs",
+        "-o",
+        "/out/libr_tickets.rlib"
+      ],
+      "nativeMatch": false,
+      "trapMatch": true,
+      "previousWasmMatch": false,
+      "archive": {
+        "ir.ll": {
+          "native": {
+            "bytes": 1549893,
+            "sha256": "f2b4134b825bc741f2e58066aeae6f7c962b732f57655c668b5cf8d60749eaf6"
+          },
+          "wasm": {
+            "bytes": 1549893,
+            "sha256": "f2b4134b825bc741f2e58066aeae6f7c962b732f57655c668b5cf8d60749eaf6"
+          },
+          "equal": true
+        },
+        "lib.rmeta": {
+          "native": {
+            "bytes": 225848,
+            "sha256": "e4219747c87b900a9a77988319f01d082e1e92aa39a3b9214d12d5d16f7329fe"
+          },
+          "wasm": {
+            "bytes": 225848,
+            "sha256": "e75a692a2a2e8b0ffe433800f4ae2742f98d4e8de87f062d9188400975847dae"
+          },
+          "equal": false
+        },
+        "lib.rmeta-link": {
+          "native": {
+            "bytes": 102,
+            "sha256": "58a594cda88d73fdd1e62a920ca2013ee0ecfa2ed1ccb65203df007e9e8d5974"
+          },
+          "wasm": {
+            "bytes": 102,
+            "sha256": "58a594cda88d73fdd1e62a920ca2013ee0ecfa2ed1ccb65203df007e9e8d5974"
+          },
+          "equal": true
+        },
+        "bitcode": {
+          "native": {
+            "bytes": 382072,
+            "sha256": "d92083a915c20edce5fce39404458695efb8337c5485d570ccfe69052e650086"
+          },
+          "wasm": {
+            "bytes": 382072,
+            "sha256": "d92083a915c20edce5fce39404458695efb8337c5485d570ccfe69052e650086"
+          },
+          "equal": true
+        }
+      },
+      "equalOutsideRustMetadata": true
+    },
+    "schema_generator": {
+      "wasm": {
+        "bytes": 454670,
+        "sha256": "bc03a5218211d287a7bf23dc803a677d19bc35c21de9140c61a6ac5e039f1cd6"
+      },
+      "native": {
+        "bytes": 454670,
+        "sha256": "bc03a5218211d287a7bf23dc803a677d19bc35c21de9140c61a6ac5e039f1cd6"
+      },
+      "traps": {
+        "bytes": 454670,
+        "sha256": "bc03a5218211d287a7bf23dc803a677d19bc35c21de9140c61a6ac5e039f1cd6"
+      },
+      "args": [
+        "rustc",
+        "--sysroot",
+        "/sysroot",
+        "--edition=2021",
+        "--target=wasm32-wasip1",
+        "-Zwasm-proc-macros",
+        "--crate-name",
+        "schema_generator",
+        "--crate-type",
+        "cdylib",
+        "-Clink-arg=--import-undefined",
+        "-Copt-level=z",
+        "-Ccodegen-units=1",
+        "-Clinker-plugin-lto",
+        "-Cstrip=symbols",
+        "-Clink-arg=--lto-O2",
+        "-Clink-arg=--threads=1",
+        "-Cpanic=abort",
+        "--color=never",
+        "-Ldependency=/deps",
+        "-Ldependency=/out",
+        "--extern",
+        "psio=/deps/libpsio-481b101a425cf523.rlib",
+        "--extern",
+        "r_tickets=/out/libr_tickets.rlib",
+        "--extern",
+        "tickets=/out/libtickets.rlib",
+        "--extern",
+        "tickets_client_api=/out/libtickets_client_api.rlib",
+        "--extern",
+        "tickets_core=/out/libtickets_core.rlib",
+        "--extern",
+        "verify_tkt=/out/libverify_tkt.rlib",
+        "/out/schema_generator.rs",
+        "-o",
+        "/out/schema_generator.wasm"
+      ],
+      "nativeMatch": true,
+      "trapMatch": true,
+      "previousWasmMatch": true
+    },
+    "tickets": {
+      "wasm": {
+        "bytes": 3058460,
+        "sha256": "eda74d3236016c704d3f959e4b5ca39f8b99fc8edca681b300a0ab071faaa3f5"
+      },
+      "native": {
+        "bytes": 3058460,
+        "sha256": "7056b2eda86023e48eda09660864fe36054bd832919d6aadfa79176d50726091"
+      },
+      "traps": {
+        "bytes": 3058460,
+        "sha256": "eda74d3236016c704d3f959e4b5ca39f8b99fc8edca681b300a0ab071faaa3f5"
+      },
+      "args": [
+        "rustc",
+        "--sysroot",
+        "/sysroot",
+        "--edition=2021",
+        "--target=wasm32-wasip1",
+        "-Zwasm-proc-macros",
+        "--crate-name",
+        "tickets",
+        "--crate-type",
+        "rlib",
+        "-Clink-arg=--import-undefined",
+        "-Copt-level=z",
+        "-Ccodegen-units=1",
+        "-Clinker-plugin-lto",
+        "-Cstrip=symbols",
+        "-Cpanic=abort",
+        "--color=never",
+        "-Ldependency=/deps",
+        "-Ldependency=/out",
+        "--extern",
+        "async_graphql=/deps/libasync_graphql-24628504dd8cb460.rlib",
+        "--extern",
+        "psibase=/deps/libpsibase.rlib",
+        "--extern",
+        "psibase_macros=/deps/libpsibase_macros-59b1ea716d676bac.rlib",
+        "--extern",
+        "psibase_service=/deps/libpsibase_service-93cb2e1d71b05438.rlib",
+        "--extern",
+        "psibase_user_workspace_hack=/deps/libpsibase_user_workspace_hack-3bb9e01c0e453152.rlib",
+        "--extern",
+        "psio=/deps/libpsio-481b101a425cf523.rlib",
+        "--extern",
+        "serde=/deps/libserde-25a509493fe685aa.rlib",
+        "--extern",
+        "tickets_core=/out/libtickets_core.rlib",
+        "/work/Tickets/services/tickets.rs",
+        "-o",
+        "/out/libtickets.rlib"
+      ],
+      "nativeMatch": false,
+      "trapMatch": true,
+      "previousWasmMatch": false,
+      "archive": {
+        "ir.ll": {
+          "native": {
+            "bytes": 7244818,
+            "sha256": "fd85ceebc6e57040b54d1ae16db3cf63dcec3ae1842cc51f2ccbe7ed9c9e7baf"
+          },
+          "wasm": {
+            "bytes": 7244818,
+            "sha256": "fd85ceebc6e57040b54d1ae16db3cf63dcec3ae1842cc51f2ccbe7ed9c9e7baf"
+          },
+          "equal": true
+        },
+        "lib.rmeta": {
+          "native": {
+            "bytes": 1591549,
+            "sha256": "07cdd128ae155279ba6db8960694907b7a4a687b98624b2664169f6545d7e033"
+          },
+          "wasm": {
+            "bytes": 1591549,
+            "sha256": "5e797bdeedece207a19591fc071f4da2a4b346226d51c7c022ee232484277a4d"
+          },
+          "equal": false
+        },
+        "lib.rmeta-link": {
+          "native": {
+            "bytes": 98,
+            "sha256": "5dabb4a780bad3144011df0990ec4ef113be52ec59489507bcc282af34633da9"
+          },
+          "wasm": {
+            "bytes": 98,
+            "sha256": "5dabb4a780bad3144011df0990ec4ef113be52ec59489507bcc282af34633da9"
+          },
+          "equal": true
+        },
+        "bitcode": {
+          "native": {
+            "bytes": 1338552,
+            "sha256": "9bf9634e846dbe04c54fa71187fe1a3021856db513fc69dd75836cc5fb2be687"
+          },
+          "wasm": {
+            "bytes": 1338552,
+            "sha256": "9bf9634e846dbe04c54fa71187fe1a3021856db513fc69dd75836cc5fb2be687"
+          },
+          "equal": true
+        }
+      },
+      "equalOutsideRustMetadata": true
+    },
+    "tickets-cli-view": {
+      "wasm": {
+        "bytes": 500111,
+        "sha256": "46b361a52f6592508690a66541caa9329feb2a03a6c01deae0cfe8d3600c6bdd"
+      },
+      "native": {
+        "bytes": 500111,
+        "sha256": "46b361a52f6592508690a66541caa9329feb2a03a6c01deae0cfe8d3600c6bdd"
+      },
+      "traps": {
+        "bytes": 500111,
+        "sha256": "46b361a52f6592508690a66541caa9329feb2a03a6c01deae0cfe8d3600c6bdd"
+      },
+      "args": [
+        "rustc",
+        "--sysroot",
+        "/sysroot",
+        "--edition=2021",
+        "--target=wasm32-wasip1",
+        "-Zwasm-proc-macros",
+        "--crate-name",
+        "tickets_cli_view",
+        "--crate-type",
+        "cdylib",
+        "-Clink-arg=--import-undefined",
+        "-Copt-level=z",
+        "-Ccodegen-units=1",
+        "-Clinker-plugin-lto",
+        "-Cstrip=symbols",
+        "-Clink-arg=--lto-O2",
+        "-Clink-arg=--threads=1",
+        "-Cpanic=abort",
+        "--color=never",
+        "-Ldependency=/deps",
+        "-Ldependency=/out",
+        "--extern",
+        "psibase_client_plugin=/deps/libpsibase_client_plugin-becd46fe1aae0ac8.rlib",
+        "--extern",
+        "psio=/deps/libpsio-481b101a425cf523.rlib",
+        "--extern",
+        "psio_pql_macros=/deps/psio_pql_macros-14484c72fb1a41a7.wasm",
+        "--extern",
+        "ratatui=/deps/libratatui-04f75d28458e1c2d.rlib",
+        "--extern",
+        "tickets_client_api=/out/libtickets_client_api.rlib",
+        "/work/Tickets/cli/tickets_cli.rs",
+        "-o",
+        "/out/tickets-cli-view.wasm"
+      ],
+      "nativeMatch": true,
+      "trapMatch": true,
+      "previousWasmMatch": true
+    },
+    "tickets-client-api": {
+      "wasm": {
+        "bytes": 2217950,
+        "sha256": "12a2094b36ed1f0318b360df71166c41c5bf4206be58f11ca85b883aea0e2632"
+      },
+      "native": {
+        "bytes": 2217950,
+        "sha256": "edbaba3f43ce663726267e9fec56fd4cc4a2c2eaf83fac35ff864a38700443d2"
+      },
+      "traps": {
+        "bytes": 2217950,
+        "sha256": "12a2094b36ed1f0318b360df71166c41c5bf4206be58f11ca85b883aea0e2632"
+      },
+      "args": [
+        "rustc",
+        "--sysroot",
+        "/sysroot",
+        "--edition=2021",
+        "--target=wasm32-wasip1",
+        "-Zwasm-proc-macros",
+        "--crate-name",
+        "tickets_client_api",
+        "--crate-type",
+        "rlib",
+        "-Clink-arg=--import-undefined",
+        "-Copt-level=z",
+        "-Ccodegen-units=1",
+        "-Clinker-plugin-lto",
+        "-Cstrip=symbols",
+        "-Cpanic=abort",
+        "--color=never",
+        "-Ldependency=/deps",
+        "-Ldependency=/out",
+        "--extern",
+        "psibase_client_plugin=/deps/libpsibase_client_plugin-becd46fe1aae0ac8.rlib",
+        "--extern",
+        "psio=/deps/libpsio-481b101a425cf523.rlib",
+        "/work/Tickets/shared/tickets_api.rs",
+        "-o",
+        "/out/libtickets_client_api.rlib"
+      ],
+      "nativeMatch": false,
+      "trapMatch": true,
+      "previousWasmMatch": false,
+      "archive": {
+        "ir.ll": {
+          "native": {
+            "bytes": 5376390,
+            "sha256": "b9a9e21b3d5bf19f6369ab43b40269cbf0b54bf47cc0a78c950cbd4d5b7bdbe0"
+          },
+          "wasm": {
+            "bytes": 5376390,
+            "sha256": "b9a9e21b3d5bf19f6369ab43b40269cbf0b54bf47cc0a78c950cbd4d5b7bdbe0"
+          },
+          "equal": true
+        },
+        "lib.rmeta": {
+          "native": {
+            "bytes": 1275657,
+            "sha256": "747693860c35c69c188b60f6b4bc3489825bea186f1ed72a9e8a56d9985bc952"
+          },
+          "wasm": {
+            "bytes": 1275657,
+            "sha256": "baa11f77de2f7ffee3849f2fe742bc354972bc2312eae3f51cc5cedc2723fcc0"
+          },
+          "equal": false
+        },
+        "lib.rmeta-link": {
+          "native": {
+            "bytes": 120,
+            "sha256": "c4913fdac290435a5f981ae4852c73134d1165176bb799cfebf66e6f371e547c"
+          },
+          "wasm": {
+            "bytes": 120,
+            "sha256": "c4913fdac290435a5f981ae4852c73134d1165176bb799cfebf66e6f371e547c"
+          },
+          "equal": true
+        },
+        "bitcode": {
+          "native": {
+            "bytes": 857388,
+            "sha256": "6db91d83de914749022d733b6d7eaaea1ace2d1910286deed31d16a7c7dff507"
+          },
+          "wasm": {
+            "bytes": 857388,
+            "sha256": "6db91d83de914749022d733b6d7eaaea1ace2d1910286deed31d16a7c7dff507"
+          },
+          "equal": true
+        }
+      },
+      "equalOutsideRustMetadata": true
+    },
+    "tickets-client-api-second-pass": {
+      "wasm": {
+        "bytes": 2246458,
+        "sha256": "c1464afed9f024b7ff2015479927daacb231b245553fc2ed351b31b38586f906"
+      },
+      "native": {
+        "bytes": 2246458,
+        "sha256": "f980233e401ef531647d7b462e21da7081dd2928f68f89791ec9ca32d403dcd6"
+      },
+      "traps": {
+        "bytes": 2246458,
+        "sha256": "c1464afed9f024b7ff2015479927daacb231b245553fc2ed351b31b38586f906"
+      },
+      "args": [
+        "rustc",
+        "--sysroot",
+        "/sysroot",
+        "--edition=2021",
+        "--target=wasm32-wasip1",
+        "-Zwasm-proc-macros",
+        "--crate-name",
+        "tickets_client_api",
+        "--crate-type",
+        "rlib",
+        "-Clink-arg=--import-undefined",
+        "-Copt-level=z",
+        "-Ccodegen-units=1",
+        "-Clinker-plugin-lto",
+        "-Cstrip=symbols",
+        "-Cpanic=abort",
+        "--color=never",
+        "-Ldependency=/deps",
+        "-Ldependency=/out",
+        "--extern",
+        "psibase_client_plugin=/deps/libpsibase_client_plugin-becd46fe1aae0ac8.rlib",
+        "--extern",
+        "psio=/deps/libpsio-481b101a425cf523.rlib",
+        "/work/Tickets/shared/tickets_api.rs",
+        "-o",
+        "/out/libtickets_client_api.rlib"
+      ],
+      "nativeMatch": false,
+      "trapMatch": true,
+      "previousWasmMatch": false,
+      "archive": {
+        "ir.ll": {
+          "native": {
+            "bytes": 5376390,
+            "sha256": "b9a9e21b3d5bf19f6369ab43b40269cbf0b54bf47cc0a78c950cbd4d5b7bdbe0"
+          },
+          "wasm": {
+            "bytes": 5376390,
+            "sha256": "b9a9e21b3d5bf19f6369ab43b40269cbf0b54bf47cc0a78c950cbd4d5b7bdbe0"
+          },
+          "equal": true
+        },
+        "lib.rmeta": {
+          "native": {
+            "bytes": 1304165,
+            "sha256": "e7892f85ed829d03a32a47b8e75d664f2b695d039fcd7c30a7f4238b8ce70751"
+          },
+          "wasm": {
+            "bytes": 1304165,
+            "sha256": "e0559f182c3f0dbebae755961efcc422bc01b69cf0834f397b82e03f55c9099f"
+          },
+          "equal": false
+        },
+        "lib.rmeta-link": {
+          "native": {
+            "bytes": 120,
+            "sha256": "c4913fdac290435a5f981ae4852c73134d1165176bb799cfebf66e6f371e547c"
+          },
+          "wasm": {
+            "bytes": 120,
+            "sha256": "c4913fdac290435a5f981ae4852c73134d1165176bb799cfebf66e6f371e547c"
+          },
+          "equal": true
+        },
+        "bitcode": {
+          "native": {
+            "bytes": 857388,
+            "sha256": "6db91d83de914749022d733b6d7eaaea1ace2d1910286deed31d16a7c7dff507"
+          },
+          "wasm": {
+            "bytes": 857388,
+            "sha256": "6db91d83de914749022d733b6d7eaaea1ace2d1910286deed31d16a7c7dff507"
+          },
+          "equal": true
+        }
+      },
+      "equalOutsideRustMetadata": true
+    },
+    "tickets-client-plugin": {
+      "wasm": {
+        "bytes": 792780,
+        "sha256": "270adbec3a76196bc981e9a2280440461eb19e2dbfe83518e3346a675ff473ca"
+      },
+      "native": {
+        "bytes": 792780,
+        "sha256": "270adbec3a76196bc981e9a2280440461eb19e2dbfe83518e3346a675ff473ca"
+      },
+      "traps": {
+        "bytes": 792780,
+        "sha256": "270adbec3a76196bc981e9a2280440461eb19e2dbfe83518e3346a675ff473ca"
+      },
+      "args": [
+        "rustc",
+        "--sysroot",
+        "/sysroot",
+        "--edition=2021",
+        "--target=wasm32-wasip1",
+        "-Zwasm-proc-macros",
+        "--crate-name",
+        "tickets_client_plugin",
+        "--crate-type",
+        "cdylib",
+        "-Clink-arg=--import-undefined",
+        "-Copt-level=z",
+        "-Ccodegen-units=1",
+        "-Clinker-plugin-lto",
+        "-Cstrip=symbols",
+        "-Clink-arg=--lto-O2",
+        "-Clink-arg=--threads=1",
+        "-Cpanic=abort",
+        "--color=never",
+        "-Ldependency=/deps",
+        "-Ldependency=/out",
+        "--extern",
+        "client_picture=/deps/libclient_picture-1ef6036cd31c1be9.rlib",
+        "--extern",
+        "ecdsa=/deps/libecdsa-d7cd8244abad2c6a.rlib",
+        "--extern",
+        "event_wire=/deps/libevent_wire-6f6fb86794d518c2.rlib",
+        "--extern",
+        "nft_client_api=/deps/libnft_client_api-b769040866ca8289.rlib",
+        "--extern",
+        "p256=/deps/libp256-ab825fa2b1b768ab.rlib",
+        "--extern",
+        "psibase=/deps/libpsibase.rlib",
+        "--extern",
+        "psibase_client_plugin=/deps/libpsibase_client_plugin-becd46fe1aae0ac8.rlib",
+        "--extern",
+        "psio=/deps/libpsio-481b101a425cf523.rlib",
+        "--extern",
+        "psio_pql_macros=/deps/psio_pql_macros-14484c72fb1a41a7.wasm",
+        "--extern",
+        "tickets_client_api=/out/libtickets_client_api.rlib",
+        "--extern",
+        "tickets_core=/out/libtickets_core.rlib",
+        "--extern",
+        "tokens_client_api=/deps/libtokens_client_api-4283e79a806c9737.rlib",
+        "/work/Tickets/client/tickets_plugin.rs",
+        "-o",
+        "/out/tickets-client-plugin.wasm"
+      ],
+      "nativeMatch": true,
+      "trapMatch": true,
+      "previousWasmMatch": true
+    },
+    "tickets-core": {
+      "wasm": {
+        "bytes": 3458984,
+        "sha256": "85c54f379e6d4701e80aab9be0b0c68bc2c526f7ab9ea8de26a7eaf84ac5013f"
+      },
+      "native": {
+        "bytes": 3458984,
+        "sha256": "c33992fabaa2f80804cbd6ac6a58d5e673953b54c79ae74d90bafd059a53f62a"
+      },
+      "traps": {
+        "bytes": 3458984,
+        "sha256": "85c54f379e6d4701e80aab9be0b0c68bc2c526f7ab9ea8de26a7eaf84ac5013f"
+      },
+      "args": [
+        "rustc",
+        "--sysroot",
+        "/sysroot",
+        "--edition=2021",
+        "--target=wasm32-wasip1",
+        "-Zwasm-proc-macros",
+        "--crate-name",
+        "tickets_core",
+        "--crate-type",
+        "rlib",
+        "-Clink-arg=--import-undefined",
+        "-Copt-level=z",
+        "-Ccodegen-units=1",
+        "-Clinker-plugin-lto",
+        "-Cstrip=symbols",
+        "-Cpanic=abort",
+        "--color=never",
+        "-Ldependency=/deps",
+        "-Ldependency=/out",
+        "--extern",
+        "psibase=/deps/libpsibase.rlib",
+        "--extern",
+        "psibase_user_workspace_hack=/deps/libpsibase_user_workspace_hack-3bb9e01c0e453152.rlib",
+        "--extern",
+        "psio=/deps/libpsio-481b101a425cf523.rlib",
+        "--extern",
+        "serde=/deps/libserde-25a509493fe685aa.rlib",
+        "/work/Tickets/shared/tickets_types.rs",
+        "-o",
+        "/out/libtickets_core.rlib"
+      ],
+      "nativeMatch": false,
+      "trapMatch": true,
+      "previousWasmMatch": false,
+      "archive": {
+        "ir.ll": {
+          "native": {
+            "bytes": 6992310,
+            "sha256": "fc239d13ed692b5b818e1ea958c35817123d0e972147cc1ccd5e2ed0c5ff6585"
+          },
+          "wasm": {
+            "bytes": 6992310,
+            "sha256": "fc239d13ed692b5b818e1ea958c35817123d0e972147cc1ccd5e2ed0c5ff6585"
+          },
+          "equal": true
+        },
+        "lib.rmeta": {
+          "native": {
+            "bytes": 2193429,
+            "sha256": "ad262bf073970d1efa5bc92b76587c1dbcb44574e6b01ad676f6e6ae929e59b8"
+          },
+          "wasm": {
+            "bytes": 2193429,
+            "sha256": "8b2c5b9d016453c14ff627dc620f216426f47592b07d4531efd197a0d978a57a"
+          },
+          "equal": false
+        },
+        "lib.rmeta-link": {
+          "native": {
+            "bytes": 108,
+            "sha256": "628f8a7c890148ee7c35b0f89f9783f47bd44b2d79d4363eec1640017584f88a"
+          },
+          "wasm": {
+            "bytes": 108,
+            "sha256": "628f8a7c890148ee7c35b0f89f9783f47bd44b2d79d4363eec1640017584f88a"
+          },
+          "equal": true
+        },
+        "bitcode": {
+          "native": {
+            "bytes": 1152728,
+            "sha256": "b3c9033069c55cffaee1644decf099299cf9c55ddbfebf54952b840ff6e5cf64"
+          },
+          "wasm": {
+            "bytes": 1152728,
+            "sha256": "b3c9033069c55cffaee1644decf099299cf9c55ddbfebf54952b840ff6e5cf64"
+          },
+          "equal": true
+        }
+      },
+      "equalOutsideRustMetadata": true
+    },
+    "tickets-pkg": {
+      "wasm": {
+        "bytes": 11942,
+        "sha256": "e5aa7428e93f49e69815b652b9d40b28756e033670b32fb50f4fbf542c96340f"
+      },
+      "native": {
+        "bytes": 11942,
+        "sha256": "9c39f825bb12114f5890754f6d2e67f14e492494b3779153ae770b9505631de9"
+      },
+      "traps": {
+        "bytes": 11942,
+        "sha256": "e5aa7428e93f49e69815b652b9d40b28756e033670b32fb50f4fbf542c96340f"
+      },
+      "args": [
+        "rustc",
+        "--sysroot",
+        "/sysroot",
+        "--edition=2021",
+        "--target=wasm32-wasip1",
+        "-Zwasm-proc-macros",
+        "--crate-name",
+        "tickets_pkg",
+        "--crate-type",
+        "rlib",
+        "-Clink-arg=--import-undefined",
+        "-Copt-level=z",
+        "-Ccodegen-units=1",
+        "-Clinker-plugin-lto",
+        "-Cstrip=symbols",
+        "-Cpanic=abort",
+        "--color=never",
+        "-Ldependency=/deps",
+        "-Ldependency=/out",
+        "--extern",
+        "psibase_user_workspace_hack=/deps/libpsibase_user_workspace_hack-3bb9e01c0e453152.rlib",
+        "--extern",
+        "r_tickets=/out/libr_tickets.rlib",
+        "--extern",
+        "tickets=/out/libtickets.rlib",
+        "--extern",
+        "verify_tkt=/out/libverify_tkt.rlib",
+        "/work/Tickets/tickets_package.rs",
+        "-o",
+        "/out/libtickets_pkg.rlib"
+      ],
+      "nativeMatch": false,
+      "trapMatch": true,
+      "previousWasmMatch": false,
+      "archive": {
+        "ir.ll": {
+          "native": {
+            "bytes": 484,
+            "sha256": "acf6ae37474bc3eb6b8fc1ae94b22f85dd92d1b4002b8861995635d21efc9c98"
+          },
+          "wasm": {
+            "bytes": 484,
+            "sha256": "acf6ae37474bc3eb6b8fc1ae94b22f85dd92d1b4002b8861995635d21efc9c98"
+          },
+          "equal": true
+        },
+        "lib.rmeta": {
+          "native": {
+            "bytes": 9529,
+            "sha256": "312f1d832ed20498ffa9c7530089c91cf91263df4fbc7ab06a03ad0b0b3a1e8a"
+          },
+          "wasm": {
+            "bytes": 9529,
+            "sha256": "02af949db6f9a027cbff33929e4e83cabeae3c881383761b79bdfd84a5417093"
+          },
+          "equal": false
+        },
+        "lib.rmeta-link": {
+          "native": {
+            "bytes": 106,
+            "sha256": "5350dd1370b7c296e76ee4e0042babb61eb3f786bad9481e312754240d8eebf0"
+          },
+          "wasm": {
+            "bytes": 106,
+            "sha256": "5350dd1370b7c296e76ee4e0042babb61eb3f786bad9481e312754240d8eebf0"
+          },
+          "equal": true
+        },
+        "bitcode": {
+          "native": {
+            "bytes": 1932,
+            "sha256": "bc496ad7c1155d1c8b58947d46007e73f2b77e6f42a89dc1a780d4bc9cf98726"
+          },
+          "wasm": {
+            "bytes": 1932,
+            "sha256": "bc496ad7c1155d1c8b58947d46007e73f2b77e6f42a89dc1a780d4bc9cf98726"
+          },
+          "equal": true
+        }
+      },
+      "equalOutsideRustMetadata": true
+    },
+    "verify-tkt": {
+      "wasm": {
+        "bytes": 386366,
+        "sha256": "bd5836a5ae35170c4b7b284fc43aaaa09d710a18f085bc4fb993a8d410dbb9db"
+      },
+      "native": {
+        "bytes": 386366,
+        "sha256": "0c4737bc11e4d946925d73ef40eae2f2c532a16e17cb3293b21152733fd1e150"
+      },
+      "traps": {
+        "bytes": 386366,
+        "sha256": "bd5836a5ae35170c4b7b284fc43aaaa09d710a18f085bc4fb993a8d410dbb9db"
+      },
+      "args": [
+        "rustc",
+        "--sysroot",
+        "/sysroot",
+        "--edition=2021",
+        "--target=wasm32-wasip1",
+        "-Zwasm-proc-macros",
+        "--crate-name",
+        "verify_tkt",
+        "--crate-type",
+        "rlib",
+        "-Clink-arg=--import-undefined",
+        "-Copt-level=z",
+        "-Ccodegen-units=1",
+        "-Clinker-plugin-lto",
+        "-Cstrip=symbols",
+        "-Cpanic=abort",
+        "--color=never",
+        "-Ldependency=/deps",
+        "-Ldependency=/out",
+        "--extern",
+        "psibase=/deps/libpsibase.rlib",
+        "--extern",
+        "psibase_macros=/deps/libpsibase_macros-59b1ea716d676bac.rlib",
+        "--extern",
+        "psibase_service=/deps/libpsibase_service-93cb2e1d71b05438.rlib",
+        "--extern",
+        "psibase_user_workspace_hack=/deps/libpsibase_user_workspace_hack-3bb9e01c0e453152.rlib",
+        "--extern",
+        "psio=/deps/libpsio-481b101a425cf523.rlib",
+        "--extern",
+        "serde=/deps/libserde-25a509493fe685aa.rlib",
+        "--extern",
+        "tickets_core=/out/libtickets_core.rlib",
+        "/work/Tickets/services/verify_tkt.rs",
+        "-o",
+        "/out/libverify_tkt.rlib"
+      ],
+      "nativeMatch": false,
+      "trapMatch": true,
+      "previousWasmMatch": false,
+      "archive": {
+        "ir.ll": {
+          "native": {
+            "bytes": 624855,
+            "sha256": "883cbb96f57161601f2aba917d32124c0f611ec3cba91261709f6876a4ae0221"
+          },
+          "wasm": {
+            "bytes": 624855,
+            "sha256": "883cbb96f57161601f2aba917d32124c0f611ec3cba91261709f6876a4ae0221"
+          },
+          "equal": true
+        },
+        "lib.rmeta": {
+          "native": {
+            "bytes": 211614,
+            "sha256": "30243508c2ede406e554b3a13403c414a7f9e69414ec1ebc5809ed1564c21fea"
+          },
+          "wasm": {
+            "bytes": 211614,
+            "sha256": "10cafcd36979674c19aa83a3e72b9195d991791c916d1a2ed64c693e868e3301"
+          },
+          "equal": false
+        },
+        "lib.rmeta-link": {
+          "native": {
+            "bytes": 103,
+            "sha256": "0d11cb1965ce0b3f7dda8ee5517672af191f77a1da464d5c583ad0ee9e4f5d4e"
+          },
+          "wasm": {
+            "bytes": 103,
+            "sha256": "0d11cb1965ce0b3f7dda8ee5517672af191f77a1da464d5c583ad0ee9e4f5d4e"
+          },
+          "equal": true
+        },
+        "bitcode": {
+          "native": {
+            "bytes": 168300,
+            "sha256": "162cfd49be466e340c34370479a79ecef8b7654f1dc97b793ac9fd76c03b38ac"
+          },
+          "wasm": {
+            "bytes": 168300,
+            "sha256": "162cfd49be466e340c34370479a79ecef8b7654f1dc97b793ac9fd76c03b38ac"
+          },
+          "equal": true
+        }
+      },
+      "equalOutsideRustMetadata": true
+    },
+    "wrap_r_tickets": {
+      "wasm": {
+        "bytes": 407035,
+        "sha256": "1960b584b2267dcca78fdc76e347062452fb86e75092ca9274c9d65a85322017"
+      },
+      "native": {
+        "bytes": 407035,
+        "sha256": "1960b584b2267dcca78fdc76e347062452fb86e75092ca9274c9d65a85322017"
+      },
+      "traps": {
+        "bytes": 407035,
+        "sha256": "1960b584b2267dcca78fdc76e347062452fb86e75092ca9274c9d65a85322017"
+      },
+      "args": [
+        "rustc",
+        "--sysroot",
+        "/sysroot",
+        "--edition=2021",
+        "--target=wasm32-wasip1",
+        "-Zwasm-proc-macros",
+        "--crate-name",
+        "wrap_r_tickets",
+        "--crate-type",
+        "cdylib",
+        "-Clink-arg=--import-undefined",
+        "-Copt-level=z",
+        "-Ccodegen-units=1",
+        "-Clinker-plugin-lto",
+        "-Cstrip=symbols",
+        "-Clink-arg=--lto-O2",
+        "-Clink-arg=--threads=1",
+        "-Cpanic=abort",
+        "--color=never",
+        "-Ldependency=/deps",
+        "-Ldependency=/out",
+        "--extern",
+        "service=/out/libr_tickets.rlib",
+        "/out/wrap_r_tickets.rs",
+        "-o",
+        "/out/wrap_r_tickets.wasm"
+      ],
+      "nativeMatch": true,
+      "trapMatch": true,
+      "previousWasmMatch": true
+    },
+    "wrap_tickets": {
+      "wasm": {
+        "bytes": 302639,
+        "sha256": "57a3855799d2e8371acf0c62514f9b1359c79e9d921bdd3946525dbf8adf0ddd"
+      },
+      "native": {
+        "bytes": 302639,
+        "sha256": "57a3855799d2e8371acf0c62514f9b1359c79e9d921bdd3946525dbf8adf0ddd"
+      },
+      "traps": {
+        "bytes": 302639,
+        "sha256": "57a3855799d2e8371acf0c62514f9b1359c79e9d921bdd3946525dbf8adf0ddd"
+      },
+      "args": [
+        "rustc",
+        "--sysroot",
+        "/sysroot",
+        "--edition=2021",
+        "--target=wasm32-wasip1",
+        "-Zwasm-proc-macros",
+        "--crate-name",
+        "wrap_tickets",
+        "--crate-type",
+        "cdylib",
+        "-Clink-arg=--import-undefined",
+        "-Copt-level=z",
+        "-Ccodegen-units=1",
+        "-Clinker-plugin-lto",
+        "-Cstrip=symbols",
+        "-Clink-arg=--lto-O2",
+        "-Clink-arg=--threads=1",
+        "-Cpanic=abort",
+        "--color=never",
+        "-Ldependency=/deps",
+        "-Ldependency=/out",
+        "--extern",
+        "service=/out/libtickets.rlib",
+        "/out/wrap_tickets.rs",
+        "-o",
+        "/out/wrap_tickets.wasm"
+      ],
+      "nativeMatch": true,
+      "trapMatch": true,
+      "previousWasmMatch": true
+    },
+    "wrap_verify_tkt": {
+      "wasm": {
+        "bytes": 117374,
+        "sha256": "f680da4903d3bfde5cc159928988e6d53c533911b5bdab80de547e27048438f4"
+      },
+      "native": {
+        "bytes": 117374,
+        "sha256": "f680da4903d3bfde5cc159928988e6d53c533911b5bdab80de547e27048438f4"
+      },
+      "traps": {
+        "bytes": 117374,
+        "sha256": "f680da4903d3bfde5cc159928988e6d53c533911b5bdab80de547e27048438f4"
+      },
+      "args": [
+        "rustc",
+        "--sysroot",
+        "/sysroot",
+        "--edition=2021",
+        "--target=wasm32-wasip1",
+        "-Zwasm-proc-macros",
+        "--crate-name",
+        "wrap_verify_tkt",
+        "--crate-type",
+        "cdylib",
+        "-Clink-arg=--import-undefined",
+        "-Copt-level=z",
+        "-Ccodegen-units=1",
+        "-Clinker-plugin-lto",
+        "-Cstrip=symbols",
+        "-Clink-arg=--lto-O2",
+        "-Clink-arg=--threads=1",
+        "-Cpanic=abort",
+        "--color=never",
+        "-Ldependency=/deps",
+        "-Ldependency=/out",
+        "--extern",
+        "service=/out/libverify_tkt.rlib",
+        "/out/wrap_verify_tkt.rs",
+        "-o",
+        "/out/wrap_verify_tkt.wasm"
+      ],
+      "nativeMatch": true,
+      "trapMatch": true,
+      "previousWasmMatch": true
+    }
+  },
+  "outputs": {
+    "cli/cli.wasm": {
+      "wasm": {
+        "bytes": 474179,
+        "sha256": "06e43867b68d9f5d718b8853c0db04bd71e44bdf5d3223cae3157aa6a81ba8d9"
+      },
+      "native": {
+        "bytes": 474179,
+        "sha256": "06e43867b68d9f5d718b8853c0db04bd71e44bdf5d3223cae3157aa6a81ba8d9"
+      },
+      "traps": {
+        "bytes": 474179,
+        "sha256": "06e43867b68d9f5d718b8853c0db04bd71e44bdf5d3223cae3157aa6a81ba8d9"
+      },
+      "nativeMatch": true,
+      "trapMatch": true,
+      "previousWasmMatch": true
+    },
+    "client/client-plugin.wasm": {
+      "wasm": {
+        "bytes": 751086,
+        "sha256": "133f0925b8d211866a4ef19e5827b8d8ab388fb22ded02f145e74257feba6b0c"
+      },
+      "native": {
+        "bytes": 751086,
+        "sha256": "133f0925b8d211866a4ef19e5827b8d8ab388fb22ded02f145e74257feba6b0c"
+      },
+      "traps": {
+        "bytes": 751086,
+        "sha256": "133f0925b8d211866a4ef19e5827b8d8ab388fb22ded02f145e74257feba6b0c"
+      },
+      "nativeMatch": true,
+      "trapMatch": true,
+      "previousWasmMatch": true
+    },
+    "client-plugin/api/node.bin": {
+      "wasm": {
+        "bytes": 5448,
+        "sha256": "3eb328a14cb33e17160d1e92c50c704fe1717db591196c5ffe984e3c9856807e"
+      },
+      "native": {
+        "bytes": 5448,
+        "sha256": "3eb328a14cb33e17160d1e92c50c704fe1717db591196c5ffe984e3c9856807e"
+      },
+      "traps": {
+        "bytes": 5448,
+        "sha256": "3eb328a14cb33e17160d1e92c50c704fe1717db591196c5ffe984e3c9856807e"
+      },
+      "nativeMatch": true,
+      "trapMatch": true,
+      "previousWasmMatch": true
+    },
+    "client-plugin/api/schema.bin": {
+      "wasm": {
+        "bytes": 4291,
+        "sha256": "8b386cfb44f48259771d309d4d87ad90a27681b3617d5c848018acda0c4b9252"
+      },
+      "native": {
+        "bytes": 4291,
+        "sha256": "8b386cfb44f48259771d309d4d87ad90a27681b3617d5c848018acda0c4b9252"
+      },
+      "traps": {
+        "bytes": 4291,
+        "sha256": "8b386cfb44f48259771d309d4d87ad90a27681b3617d5c848018acda0c4b9252"
+      },
+      "nativeMatch": true,
+      "trapMatch": true,
+      "previousWasmMatch": true
+    },
+    "client-plugin/api/schema.graphql": {
+      "wasm": {
+        "bytes": 3356,
+        "sha256": "6272b9c23549c9623ee2e1b6f7d951ad888628b003e08f27b6ff2b2977e96335"
+      },
+      "native": {
+        "bytes": 3356,
+        "sha256": "6272b9c23549c9623ee2e1b6f7d951ad888628b003e08f27b6ff2b2977e96335"
+      },
+      "traps": {
+        "bytes": 3356,
+        "sha256": "6272b9c23549c9623ee2e1b6f7d951ad888628b003e08f27b6ff2b2977e96335"
+      },
+      "nativeMatch": true,
+      "trapMatch": true,
+      "previousWasmMatch": true
+    },
+    "schema/node.graphql": {
+      "wasm": {
+        "bytes": 4632,
+        "sha256": "6a4f43cfae67448dc268010a744d600dc168d7e55d971d9c692b81e0594a461f"
+      },
+      "native": {
+        "bytes": 4632,
+        "sha256": "6a4f43cfae67448dc268010a744d600dc168d7e55d971d9c692b81e0594a461f"
+      },
+      "traps": {
+        "bytes": 4632,
+        "sha256": "6a4f43cfae67448dc268010a744d600dc168d7e55d971d9c692b81e0594a461f"
+      },
+      "nativeMatch": true,
+      "trapMatch": true,
+      "previousWasmMatch": true
+    },
+    "schema/schema.bin": {
+      "wasm": {
+        "bytes": 4291,
+        "sha256": "8b386cfb44f48259771d309d4d87ad90a27681b3617d5c848018acda0c4b9252"
+      },
+      "native": {
+        "bytes": 4291,
+        "sha256": "8b386cfb44f48259771d309d4d87ad90a27681b3617d5c848018acda0c4b9252"
+      },
+      "traps": {
+        "bytes": 4291,
+        "sha256": "8b386cfb44f48259771d309d4d87ad90a27681b3617d5c848018acda0c4b9252"
+      },
+      "nativeMatch": true,
+      "trapMatch": true,
+      "previousWasmMatch": true
+    },
+    "schema/schema.graphql": {
+      "wasm": {
+        "bytes": 3356,
+        "sha256": "6272b9c23549c9623ee2e1b6f7d951ad888628b003e08f27b6ff2b2977e96335"
+      },
+      "native": {
+        "bytes": 3356,
+        "sha256": "6272b9c23549c9623ee2e1b6f7d951ad888628b003e08f27b6ff2b2977e96335"
+      },
+      "traps": {
+        "bytes": 3356,
+        "sha256": "6272b9c23549c9623ee2e1b6f7d951ad888628b003e08f27b6ff2b2977e96335"
+      },
+      "nativeMatch": true,
+      "trapMatch": true,
+      "previousWasmMatch": true
+    },
+    "schema/tickets-rpc.json": {
+      "wasm": {
+        "bytes": 3392,
+        "sha256": "c17d4d5cd13bc00c58ad3fa86019705f076f5dabb4297885aca2cff946982638"
+      },
+      "native": {
+        "bytes": 3392,
+        "sha256": "c17d4d5cd13bc00c58ad3fa86019705f076f5dabb4297885aca2cff946982638"
+      },
+      "traps": {
+        "bytes": 3392,
+        "sha256": "c17d4d5cd13bc00c58ad3fa86019705f076f5dabb4297885aca2cff946982638"
+      },
+      "nativeMatch": true,
+      "trapMatch": true,
+      "previousWasmMatch": true
+    },
+    "schema/tickets.json": {
+      "wasm": {
+        "bytes": 12199,
+        "sha256": "8479a1a6982daa675e3dfd7cd7a1a9a2e1c7c91fb11495079087a18b34fb4392"
+      },
+      "native": {
+        "bytes": 12199,
+        "sha256": "8479a1a6982daa675e3dfd7cd7a1a9a2e1c7c91fb11495079087a18b34fb4392"
+      },
+      "traps": {
+        "bytes": 12199,
+        "sha256": "8479a1a6982daa675e3dfd7cd7a1a9a2e1c7c91fb11495079087a18b34fb4392"
+      },
+      "nativeMatch": true,
+      "trapMatch": true,
+      "previousWasmMatch": true
+    },
+    "schema/tickets.ui-events.json": {
+      "wasm": {
+        "bytes": 7703,
+        "sha256": "d25741793459833505b4bd6f07aa44a7fda3033f31d6b457d0198544f8c9e499"
+      },
+      "native": {
+        "bytes": 7703,
+        "sha256": "d25741793459833505b4bd6f07aa44a7fda3033f31d6b457d0198544f8c9e499"
+      },
+      "traps": {
+        "bytes": 7703,
+        "sha256": "d25741793459833505b4bd6f07aa44a7fda3033f31d6b457d0198544f8c9e499"
+      },
+      "nativeMatch": true,
+      "trapMatch": true,
+      "previousWasmMatch": true
+    },
+    "schema/verify-tkt.json": {
+      "wasm": {
+        "bytes": 1642,
+        "sha256": "4e8fd377b35f1ae685f5af2d4a022bd11afdaf87657a2ef2c532f03a84cefb77"
+      },
+      "native": {
+        "bytes": 1642,
+        "sha256": "4e8fd377b35f1ae685f5af2d4a022bd11afdaf87657a2ef2c532f03a84cefb77"
+      },
+      "traps": {
+        "bytes": 1642,
+        "sha256": "4e8fd377b35f1ae685f5af2d4a022bd11afdaf87657a2ef2c532f03a84cefb77"
+      },
+      "nativeMatch": true,
+      "trapMatch": true,
+      "previousWasmMatch": true
+    },
+    "server/tickets+1.wasm": {
+      "wasm": {
+        "bytes": 359902,
+        "sha256": "b039b63538374ce23a0013a63ea4ef95258e2b974d9e62c7bec99287c713eec3"
+      },
+      "native": {
+        "bytes": 359902,
+        "sha256": "b039b63538374ce23a0013a63ea4ef95258e2b974d9e62c7bec99287c713eec3"
+      },
+      "traps": {
+        "bytes": 359902,
+        "sha256": "b039b63538374ce23a0013a63ea4ef95258e2b974d9e62c7bec99287c713eec3"
+      },
+      "nativeMatch": true,
+      "trapMatch": true,
+      "previousWasmMatch": true
+    },
+    "server/tickets.wasm": {
+      "wasm": {
+        "bytes": 279880,
+        "sha256": "e3f8b1a8b66d5be13428a89192f56bdf3d2d94f919d06b0fca1ad47c2777aa76"
+      },
+      "native": {
+        "bytes": 279880,
+        "sha256": "e3f8b1a8b66d5be13428a89192f56bdf3d2d94f919d06b0fca1ad47c2777aa76"
+      },
+      "traps": {
+        "bytes": 279880,
+        "sha256": "e3f8b1a8b66d5be13428a89192f56bdf3d2d94f919d06b0fca1ad47c2777aa76"
+      },
+      "nativeMatch": true,
+      "trapMatch": true,
+      "previousWasmMatch": true
+    },
+    "server/verify-tkt.wasm": {
+      "wasm": {
+        "bytes": 98086,
+        "sha256": "3f0603f302bea7ec06bd3f0c96379464b2d4509d129d6b0cf28fe12502e4de82"
+      },
+      "native": {
+        "bytes": 98086,
+        "sha256": "3f0603f302bea7ec06bd3f0c96379464b2d4509d129d6b0cf28fe12502e4de82"
+      },
+      "traps": {
+        "bytes": 98086,
+        "sha256": "3f0603f302bea7ec06bd3f0c96379464b2d4509d129d6b0cf28fe12502e4de82"
+      },
+      "nativeMatch": true,
+      "trapMatch": true,
+      "previousWasmMatch": true
+    }
+  }
+}
