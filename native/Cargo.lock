@@ -1690,7 +1690,7 @@ dependencies = [
 
 [[package]]
 name = "psidk"
-version = "0.2.0-rc.1"
+version = "0.2.0-rc.2"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -3182,8 +3182,7 @@ dependencies = [
 [[package]]
 name = "wasmtime-wasi"
 version = "51.0.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bb8978b83085c49866e6801e28e4edde0dbd30867688958dfc14314302a066c6"
+source = "git+https://github.com/gofractally/wasm-toolchain?rev=272c235e64e8df410252074b05890eee100f7a5c#272c235e64e8df410252074b05890eee100f7a5c"
 dependencies = [
  "async-trait",
  "bitflags",

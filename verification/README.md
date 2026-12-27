@@ -1,5 +1,7 @@
 # PsiSDK release verification
 
+**[clpsi and native SDK, version 0.2 RC 2](clpsi.md)** · [Machine-readable results](clpsi.json)
+
 **[Native Rust CLI, version 0.2 RC 1](native.md)** · [Per-file results, timings and compiler fuel](native.json)
 
 ## PsiSDK 0.1.0 RC 1

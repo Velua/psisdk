@@ -33,6 +33,16 @@ for lang in rust cpp; do
   invoke verify "$zip" --report json -j 3 "$@" >"$dir/verify.json" 2>"$dir/verify.log" || { cat "$dir/verify.log"; exit 1; }
   tail -3 "$dir/verify.log"
   grep -q '"ok": true' "$dir/verify.json"
+  if [ "${PSIDK_METER_VERIFY:-0}" = 1 ]; then
+    # These fixtures run with exactly the same inputs on macOS and Linux.
+    # Re-measure both hosts when intentionally changing the toolchain.
+    case "$lang" in
+      rust) expected=909705763106 ;;
+      cpp) expected=1047531888578 ;;
+    esac
+    actual=$(sed -n 's/.*"compilerFuel" *: *\([0-9]*\).*/\1/p' "$dir/verify.json")
+    [ "$actual" = "$expected" ] || { echo "$lang fuel $actual, expected $expected" >&2; exit 1; }
+  fi
   grep -q 'Cache  Hit' "$dir/warm.log"
   if grep -q 'Cache  Hit' "$dir/verify.log"; then exit 1; fi
 done

@@ -12,7 +12,7 @@ use std::{
         atomic::{AtomicUsize, Ordering::Relaxed},
     },
 };
-use wasmtime::{Cache, CacheConfig, Caller, Config, Engine, InstancePre, Linker, Module};
+use wasmtime::{Cache, CacheConfig, Caller, Engine, InstancePre, Linker, Module};
 use wasmtime_wasi::{
     FsPerms, I32Exit, WasiCtxBuilder,
     p1::{self, WasiP1Ctx},
@@ -129,11 +129,8 @@ impl Host {
         meter: bool,
     ) -> Result<Self> {
         let cache = cache_root.map(disk_cache).transpose()?;
-        let mut config = Config::new();
-        config
-            .wasm_exceptions(true)
-            .consume_fuel(meter || gas_limit.is_some())
-            .cache(cache.clone());
+        let mut config = compiler_config(meter || gas_limit.is_some());
+        config.wasm_exceptions(true).cache(cache.clone());
         Ok(Self {
             ide: ide.to_owned(),
             engine: Engine::new(&config).map_err(runtime)?,
@@ -201,9 +198,15 @@ impl Host {
             };
             wasi.preopened_dir(path, guest, perms).map_err(runtime)?;
         }
+        let mut wasi = wasi.build_p1();
+        // Clang hashes source identities while resolving headers. Preserve
+        // aliases without exposing the random inodes of each scratch tree.
+        if tool == TOOLS[1] {
+            wasi.use_compiler_file_ids();
+        }
         let job = Job {
             memory: None,
-            wasi: wasi.build_p1(),
+            wasi,
             nanos: 946_684_800_000_000_000,
             seed: (tool == TOOLS[0]).then_some(0x3a81b932),
         };
@@ -256,4 +259,31 @@ fn link(engine: &Engine, module: &Module) -> wasmtime::Result<InstancePre<Job>> 
     linker.func_wrap(WASI, "clock_time_get", clock_time_get)?;
     linker.func_wrap(WASI, "random_get", random_get)?;
     linker.instantiate_pre(module)
+}
+
+// Wasmtime 51 can initialize active data segments using an image mapping
+// instead of memory.init. Only the latter is charged fuel. Require the same
+// initialization path on all metered hosts, including hard-cap-only runs.
+fn compiler_config(metered: bool) -> wasmtime::Config {
+    let mut config = wasmtime::Config::new();
+    config.consume_fuel(metered).memory_init_cow(!metered);
+    config
+}
+
+#[test]
+fn metering_charges_active_data_before_start() -> wasmtime::Result<()> {
+    let engine = wasmtime::Engine::new(&compiler_config(true))?;
+    // (module (memory 1) (data (i32.const 0) "test"))
+    let module = wasmtime::Module::from_binary(
+        &engine,
+        &[
+            0, 97, 115, 109, 1, 0, 0, 0, 5, 3, 1, 0, 1, 11, 10, 1, 0, 65, 0, 11, 4, 116, 101, 115,
+            116,
+        ],
+    )?;
+    let mut store = wasmtime::Store::new(&engine, ());
+    store.set_fuel(100)?;
+    wasmtime::Instance::new(&mut store, &module, &[])?;
+    assert_eq!(100 - store.get_fuel()?, 6);
+    Ok(())
 }

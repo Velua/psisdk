@@ -2,9 +2,29 @@
 
 Build the same Psibase app in [PsiDE](https://github.com/gofractally/psibase/tree/aa4856120b383fa9ed389eef5193d2b5895290dd/packages/user/PsiDE/ide) and from a terminal. The native Rust command downloads the pinned SDK, creates projects, schedules parallel compiler jobs and verifies release bundles offline. **No Node.js, Python, Cargo, LLVM, running node or account is required to use the native distribution.**
 
-## Get started
+## Build against a chain
 
-Download the [Apple Silicon](https://github.com/gofractally/psisdk/releases/download/v0.2.0-rc.1/psidk-macos-arm64.tar.gz) or [Linux x86-64](https://github.com/gofractally/psisdk/releases/download/v0.2.0-rc.1/psidk-linux-x86_64.tar.gz) archive and compare it with [SHA256SUMS](https://github.com/gofractally/psisdk/releases/download/v0.2.0-rc.1/SHA256SUMS). Extract the archive in an empty directory. Linux needs glibc 2.39 or newer and libgcc. The macOS candidate is locally signed and has no Apple notarization. You can also [build from source](#build-the-launcher).
+Download **clpsi** for [Apple Silicon](https://github.com/gofractally/psisdk/releases/download/v0.2.0-rc.2/clpsi-macos-arm64.tar.gz) or [Linux x86-64](https://github.com/gofractally/psisdk/releases/download/v0.2.0-rc.2/clpsi-linux-x86_64.tar.gz). Compare the archive with [SHA256SUMS](https://github.com/gofractally/psisdk/releases/download/v0.2.0-rc.2/SHA256SUMS), extract it into a new directory and keep `vault.wasm` next to the executable. Linux needs glibc 2.39 or newer and libgcc. The Mac binaries are ad hoc signed without Apple notarization.
+
+Use the root URL of your network in place of `https://network.example`. To build an existing project in one command, run `./clpsi -a https://network.example pside build my-app --out release`. For a new project you can save the development network first.
+
+```sh
+./clpsi -a https://network.example pside sdk use
+./clpsi pside new tickets --example tickets --implementation rust
+./clpsi pside build tickets --out release --release --zip tickets.zip
+./clpsi pside verify tickets.zip --record release.pside.json --offline
+./clpsi pside verify @tickets --report json
+```
+
+The first online command checks the chain ID and five PsiDE SDK locks, then installs the reviewed Rust runner and both compiler packs. Allow about 206 MiB for packs plus the runner. Later commands reuse the checked installation. Use `pside sdk list` for supported releases, `pside sdk status` for the selection and `pside sdk repair` for a damaged install. Unknown lock sets are refused. The chain cannot choose an arbitrary binary or download URL. Project locks are never silently rewritten.
+
+Use `--implementation cpp` for C++ Tickets. The final command above requires a public Tickets listing on the selected chain. It checks content IDs and rebuilds the listing. This establishes reproducibility of the returned package. It does not establish block freshness or the identity of running services.
+
+[CLI guide and source](https://github.com/gofractally/psibase/tree/03d0f77e6f5efd1cf65768b038861a05e9be278a/rust/clpsi#manage-a-network-sdk) · [Verification and fuel measurements](https://github.com/gofractally/psisdk/blob/v0.2.0-rc.2/verification/clpsi.md)
+
+## Standalone SDK
+
+Download the [Apple Silicon](https://github.com/gofractally/psisdk/releases/download/v0.2.0-rc.2/psidk-macos-arm64.tar.gz) or [Linux x86-64](https://github.com/gofractally/psisdk/releases/download/v0.2.0-rc.2/psidk-linux-x86_64.tar.gz) archive and compare it with [SHA256SUMS](https://github.com/gofractally/psisdk/releases/download/v0.2.0-rc.2/SHA256SUMS). Extract the archive in an empty directory. Linux needs glibc 2.39 or newer and libgcc. The macOS candidate is locally signed and has no Apple notarization. You can also [build from source](#build-the-launcher).
 
 Run these commands from the extracted directory.
 
@@ -56,7 +76,7 @@ The Rust executable is versioned separately from the compiler and browser inputs
 
 The options work independently and accept positive integers. Sizes may use bytes, KiB, MiB or GiB. Explicit limits override the defaults. Measure a representative build before choosing a fuel cap. All metered and resource-limited builds bypass cached project products. The disk limit also disables JIT disk caching.
 
-**Gas covers Wasmtime execution of rustc, Clang, LLD and Binaryen.** Native work, JIT compilation, WASI host calls, V8, TypeScript, schema reflection and web bundling are outside that count. A web-only project can use zero fuel. Fuel varies with the host and installed tools. It is a local budget, unsuitable as a consensus fee. Measurement alone allows parallel jobs. A hard fuel limit serializes compiler calls so each receives the remaining balance.
+**Gas covers Wasmtime execution of rustc, Clang, LLD and Binaryen.** Native work, JIT compilation, WASI host calls, V8, TypeScript, schema reflection and web bundling are outside that count. A web-only project can use zero fuel. RC2 uses explicit memory initialization when metering and [sorts WASI directory entries](https://github.com/gofractally/wasm-toolchain/tree/272c235e64e8df410252074b05890eee100f7a5c/native/vendor) before Rust scans them. Clang sees stable per-invocation file IDs. Recheck RC1 budgets. Different tool versions and WASI inputs can still affect the count. It is a local budget, unsuitable as a consensus fee. Measurement alone allows parallel jobs. A hard fuel limit serializes compiler calls so each receives the remaining balance.
 
 The compiler modules have private WASI mounts, fixed arguments and no network or host subprocess access. With CPU, memory or disk limits, a separate worker builds in private scratch. The parent cleans up after failure and publishes only successful results. The OS enforces CPU and per-file limits. Wasm linear memory is checked on allocation and growth. Process peak RSS is checked every 10 ms. Aggregate disk checks run during input staging, at compiler boundaries and by polling. Temporary spikes are possible. Disk counts exclude preinstalled tools, metadata and unlinked files. The supervising process and final copy are outside the worker's CPU and memory accounting. Use OS quotas and additional process isolation for multi-tenant services.
 

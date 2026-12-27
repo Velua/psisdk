@@ -1,0 +1,227 @@
+{
+  "version": "0.2.0-rc.2",
+  "clpsiSource": "03d0f77e6f5efd1cf65768b038861a05e9be278a",
+  "wasmtime": "51.0.2",
+  "wasiSource": "272c235e64e8df410252074b05890eee100f7a5c",
+  "catalog": {
+    "version": "0.2.0-rc.2",
+    "packs": "v0.1.0-rc.1",
+    "profiles": {
+      "cargo": "20357599b0100bab02ab83b20f73098b5c361cefba366e792b6244efa8b0d753",
+      "cpp": "8f41d465a5ed6743bb9d0f41d359372bc2b6287ac5ffe51b34be646a8d664857",
+      "rust": "ddd80a7c7338e83688412433fe725458146e91aac4b4da85e1433726dfe34aa1",
+      "self": "a5624c129cb7da2a6e810fb7e3dfd09238101a2a142470b64bae9c63bf2581de",
+      "web": "eaded629ecda56449d15237a9435ff1e3b27c465743f3d6dcd1a691dd89efefb"
+    },
+    "targets": {
+      "macos-arm64": {
+        "bytes": 22832054,
+        "archive": "07d30d8e0e0789f8aef0ed6030329951ee9483b4ec484c1a4b03a1b308e14db8",
+        "executable": "ff39e44d8a45c4bf1f5d5d5010a0aa3e62ea896ec37a757c333bfc51e72defb5"
+      },
+      "linux-x86_64": {
+        "bytes": 26712967,
+        "archive": "a211bf8908f1b1a4ce2ee03ff945179a9f4b8d40f8feac521e54861e8df4baa8",
+        "executable": "96ccff3071c5654976246efb7f45ff05e2c694056a599587c4354f089132ceb7"
+      }
+    }
+  },
+  "archives": {
+    "clpsi-linux-x86_64.tar.gz": "256a0f0c3fb61d8c93bd1a72478c97fe5921828ce1316c623205f0fd198f7465",
+    "clpsi-macos-arm64.tar.gz": "9a30474bb3235d9e12cce212bbf874db3ed95ec8b1a6d8abbb027eab638fac40",
+    "psidk-linux-x86_64.tar.gz": "a211bf8908f1b1a4ce2ee03ff945179a9f4b8d40f8feac521e54861e8df4baa8",
+    "psidk-macos-arm64.tar.gz": "07d30d8e0e0789f8aef0ed6030329951ee9483b4ec484c1a4b03a1b308e14db8"
+  },
+  "samples": {
+    "runner-rust": 119432099,
+    "runner-cpp": 62470957,
+    "runner-opt": 3910124,
+    "sdk-limitdemo": 62520657,
+    "sdk-rust-template": 125406325
+  },
+  "tickets": {
+    "rust": {
+      "zipBytes": 4651081,
+      "zipSha256": "9f55ac8cf632db2e7111d28fcf76515f6e334d3bff3795cdb175cefb0ab7796a",
+      "counts": {
+        "matched": 55,
+        "unverified": 0,
+        "changed": 0,
+        "generated": 43
+      },
+      "source": "ea3712d9893df4509a9242083253f13f3bb7cba73e1bcc57ce7d98bf2deced08",
+      "release": "857e282bf940a408610ff99c6c02d091b73136061e83bedf3763ad6c06f53da5",
+      "bundle": "b1046173b44176f1056419b6f76883eaa06284ab2e3306c05d9c5bdf563bb25f",
+      "rc1Fuel": {
+        "macos-arm64": 910587632916,
+        "linux-x86_64": 908629232349
+      },
+      "explicitInitOnlyFuel": {
+        "macos-arm64": 910584534741,
+        "linux-x86_64": 908714001582
+      },
+      "sortedDirectoryFuel": {
+        "macos-arm64": 909705763106,
+        "linux-x86_64": 909705763106
+      },
+      "rc2Fuel": {
+        "macos-arm64": 909705763106,
+        "linux-x86_64": 909705763106
+      }
+    },
+    "cpp": {
+      "zipBytes": 4541780,
+      "zipSha256": "44daa7ddbe96144132a962b0928d6bb9dcf6c16145f387f33594c187050c814b",
+      "counts": {
+        "matched": 55,
+        "unverified": 0,
+        "changed": 0,
+        "generated": 43
+      },
+      "source": "72e9987a8b5c93db1b6b33dfefb7416fdd3c69d48ecd899f1f0bf5959334fffe",
+      "release": "de47ec39f511e6e887aa59803acf0f3067cf70e745b79aa18cea1993e99992b7",
+      "bundle": "3277702b508e3a62113d36982c4119c39f33270fc0af99a40d2f1e6e1cdd8970",
+      "rc1Fuel": {
+        "macos-arm64": 1048414156634,
+        "linux-x86_64": 1046521228156
+      },
+      "explicitInitOnlyFuel": {
+        "macos-arm64": 1048410707034,
+        "linux-x86_64": 1046607896965
+      },
+      "sortedDirectoryFuel": {
+        "macos-arm64": 1047531873720,
+        "linux-x86_64": 1047531885380
+      },
+      "rc2Fuel": {
+        "macos-arm64": 1047531888578,
+        "linux-x86_64": 1047531888578
+      }
+    }
+  },
+  "rustTicketsDiagnostic": [
+    {
+      "module": "wasm-opt.wasm",
+      "crateOrInputBytes": "103360",
+      "initialization": 160590,
+      "execution": 4895971048,
+      "total": 4896131638
+    },
+    {
+      "module": "wasm-opt.wasm",
+      "crateOrInputBytes": "279192",
+      "initialization": 160590,
+      "execution": 18466149962,
+      "total": 18466310552
+    },
+    {
+      "module": "wasm-opt.wasm",
+      "crateOrInputBytes": "375390",
+      "initialization": 160590,
+      "execution": 30044468759,
+      "total": 30044629349
+    },
+    {
+      "module": "rustc.wasm",
+      "crateOrInputBytes": "r_tickets",
+      "initialization": 6483651,
+      "execution": 14716242069,
+      "total": 14722725720
+    },
+    {
+      "module": "rustc.wasm",
+      "crateOrInputBytes": "schema_generator",
+      "initialization": 6483651,
+      "execution": 89641284192,
+      "total": 89647767843
+    },
+    {
+      "module": "rustc.wasm",
+      "crateOrInputBytes": "tickets",
+      "initialization": 6483651,
+      "execution": 71084145499,
+      "total": 71090629150
+    },
+    {
+      "module": "rustc.wasm",
+      "crateOrInputBytes": "tickets_cli_view",
+      "initialization": 6483651,
+      "execution": 84265947678,
+      "total": 84272431329
+    },
+    {
+      "module": "rustc.wasm",
+      "crateOrInputBytes": "tickets_client_api",
+      "initialization": 6483651,
+      "execution": 48987579280,
+      "total": 48994062931
+    },
+    {
+      "module": "rustc.wasm",
+      "crateOrInputBytes": "tickets_client_api",
+      "initialization": 6483651,
+      "execution": 48990027591,
+      "total": 48996511242
+    },
+    {
+      "module": "rustc.wasm",
+      "crateOrInputBytes": "tickets_client_plugin",
+      "initialization": 6483651,
+      "execution": 230723512833,
+      "total": 230729996484
+    },
+    {
+      "module": "rustc.wasm",
+      "crateOrInputBytes": "tickets_core",
+      "initialization": 6483651,
+      "execution": 71020588449,
+      "total": 71027072100
+    },
+    {
+      "module": "rustc.wasm",
+      "crateOrInputBytes": "tickets_pkg",
+      "initialization": 6483651,
+      "execution": 4089624181,
+      "total": 4096107832
+    },
+    {
+      "module": "rustc.wasm",
+      "crateOrInputBytes": "verify_tkt",
+      "initialization": 6483651,
+      "execution": 11096323228,
+      "total": 11102806879
+    },
+    {
+      "module": "rustc.wasm",
+      "crateOrInputBytes": "wrap_r_tickets",
+      "initialization": 6483651,
+      "execution": 80945478297,
+      "total": 80951961948
+    },
+    {
+      "module": "rustc.wasm",
+      "crateOrInputBytes": "wrap_tickets",
+      "initialization": 6483651,
+      "execution": 61769411594,
+      "total": 61775895245
+    },
+    {
+      "module": "rustc.wasm",
+      "crateOrInputBytes": "wrap_verify_tkt",
+      "initialization": 6483651,
+      "execution": 38884239213,
+      "total": 38890722864
+    }
+  ],
+  "appStore": {
+    "account": "tickets",
+    "cid": "bafybeicj54yx2jilddiyslgbfu7tnqs3hlpn3g2tjrotz4qwkjbhvq6loi",
+    "bundle": "b1046173b44176f1056419b6f76883eaa06284ab2e3306c05d9c5bdf563bb25f",
+    "counts": {
+      "matched": 55,
+      "unverified": 0,
+      "changed": 0,
+      "generated": 43
+    }
+  }
+}
