@@ -1,0 +1,71 @@
+{
+  "browsers": [
+    "Chromium 159.0.8154.6",
+    "WebKit 27.2"
+  ],
+  "checks": {
+    "linux": {
+      "failed": 0,
+      "passed": 375,
+      "skipped": [
+        "IndexedDB persists across Chrome workers and page reloads"
+      ]
+    },
+    "mac": {
+      "failed": 0,
+      "passed": 376
+    }
+  },
+  "commit": "479934a89028ff8ab9b8528db00e7fbca3919c25",
+  "machines": [
+    "Ubuntu 25.10 x86-64",
+    "macOS arm64"
+  ],
+  "node": "22.22.2",
+  "parity": {
+    "events": 59,
+    "schemas": 10,
+    "transactions": 22
+  },
+  "sdk": {
+    "compilerTools": [
+      "clang.wasm",
+      "wasm-ld.wasm",
+      "rustc.wasm",
+      "wasm-opt.wasm"
+    ],
+    "editorSourceFiles": 646,
+    "native": [
+      "clpsi",
+      "vault.wasm"
+    ],
+    "reassembledFromSourceAndPreparedInputs": true,
+    "registeredInputs": 470,
+    "sourceLock": "aa4856120b383fa9ed389eef5193d2b5895290dd"
+  },
+  "tag": "v0.1.0-rc.1",
+  "tickets": {
+    "cpp": {
+      "bundle": "3277702b508e3a62113d36982c4119c39f33270fc0af99a40d2f1e6e1cdd8970",
+      "comparedWithChromiumAndStaticWebKit": true,
+      "files": 128,
+      "generatedFilesVerified": 55,
+      "macPortableAndLinuxClpsiMatched": true,
+      "release": "de47ec39f511e6e887aa59803acf0f3067cf70e745b79aa18cea1993e99992b7",
+      "sdk": "20357599b0100bab02ab83b20f73098b5c361cefba366e792b6244efa8b0d753",
+      "source": "72e9987a8b5c93db1b6b33dfefb7416fdd3c69d48ecd899f1f0bf5959334fffe",
+      "zipSha256": "44daa7ddbe96144132a962b0928d6bb9dcf6c16145f387f33594c187050c814b"
+    },
+    "rust": {
+      "bundle": "b1046173b44176f1056419b6f76883eaa06284ab2e3306c05d9c5bdf563bb25f",
+      "comparedWithChromiumAndStaticWebKit": true,
+      "files": 128,
+      "generatedFilesVerified": 55,
+      "macPortableAndLinuxClpsiMatched": true,
+      "release": "857e282bf940a408610ff99c6c02d091b73136061e83bedf3763ad6c06f53da5",
+      "sdk": "20357599b0100bab02ab83b20f73098b5c361cefba366e792b6244efa8b0d753",
+      "source": "ea3712d9893df4509a9242083253f13f3bb7cba73e1bcc57ce7d98bf2deced08",
+      "zipSha256": "9f55ac8cf632db2e7111d28fcf76515f6e334d3bff3795cdb175cefb0ab7796a"
+    }
+  }
+}
