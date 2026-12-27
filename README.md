@@ -12,14 +12,14 @@ cd psisdk
 Use Python 3.10+ and Node.js 22.13+ on PATH. Start from a reviewed [release tag](https://github.com/gofractally/psisdk/releases) of **this repository**. The small repository holds the launcher, installer, recipes, tests and checksums. GitHub Releases holds the large downloads.
 
 ```sh
-# Linux x86-64 with glibc 2.39+ and libgcc
-python3 install.py --with-clpsi --dest sdk
+# macOS or Linux, portable editor and CLI
+python3 install.py --dest sdk
 ./sdk/psidk web
 ```
 
 Open the loopback address printed by the last command. Pick an example, edit it, build it and use the Tests tab. Stop the server with Ctrl+C.
 
-For the portable editor on macOS or other platforms, omit `--with-clpsi`. On Windows run `node sdk/ide/pside.mjs web`. The shell launcher uses native clpsi for build and verify when installed. Without clpsi it uses PsiDE's Node entry point. The installation does not change your PATH, configure a wallet, start a node or enable signing.
+On Linux x86-64 with glibc 2.39+ and libgcc, add `--with-clpsi` to the installation command to include the native launcher and Vault. On Windows run `node sdk/ide/pside.mjs web`. The shell launcher uses native clpsi for build and verify when installed. Without clpsi it uses PsiDE's Node entry point. The installation does not change your PATH, configure a wallet, start a node or enable signing.
 
 | Installation | Add to the install command |
 |---|---|
@@ -35,12 +35,19 @@ The installer verifies size and SHA-256 against [release.json](release.json), re
 ## Build and verify
 
 ```sh
-./sdk/psidk build sdk/ide/examples/tickets --clean -j 2 --out tickets-release
-./sdk/psidk verify tickets-release -j 2 --report json
+./sdk/psidk build sdk/ide/examples/tickets --clean --out tickets-release
+./sdk/psidk verify tickets-release --report json
+```
+
+The portable CLI uses Node and the same pinned WebAssembly compilers as the browser. It defaults to one worker. Set `export PSIDE_BUILD_THREADS=3` to use three compiler jobs on a suitable Mac or Linux host. The native clpsi launcher chooses a parallelism level automatically and supports `-j 3` instead. Neither path needs local Rust, Cargo or LLVM installations.
+
+For the complete integration test with both languages and native Linux clpsi, run the following from the source checkout.
+
+```sh
 node tests/tickets.mjs sdk qa-tickets 2
 ```
 
-The last command requires the native Linux pack and both languages. It builds and verifies each Tickets implementation, writes canonical release ZIPs and compares the schemas and behavior. C++ Tickets also has a Rust client plugin. Verification compares against the selected SDK and does not authenticate a deployment.
+This test exercises the native launcher. It builds and verifies each Tickets implementation, writes canonical release ZIPs and compares the schemas and behavior. C++ Tickets also has a Rust client plugin. Verification compares against the selected SDK and does not authenticate a deployment.
 
 ## Stage the editor for a static host
 
