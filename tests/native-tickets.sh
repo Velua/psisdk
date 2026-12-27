@@ -1,0 +1,38 @@
+#!/bin/sh
+# psidk on macOS and Linux. No external program is on the driver's PATH.
+set -eu
+if [ "$#" -lt 2 ]; then
+  echo 'usage: tests/native-tickets.sh /absolute/installed/psidk NEW_DIRECTORY [DIRECTORY_WITH_LANGUAGE/browser.zip]' >&2
+  exit 2
+fi
+exe=$1
+mkdir "$2"
+out=$(cd "$2" && pwd -P)
+refs=${3:-}
+mkdir "$out/home" "$out/tmp"
+invoke() {
+  env -i HOME="$out/home" PATH=/nonexistent TMPDIR="$out/tmp" WASM_TOOLKIT_CACHE_DIR="$out/cache-$lang" "$exe" "$@"
+}
+for lang in rust cpp; do
+  dir=$out/$lang
+  mkdir "$dir"
+  invoke new "$dir/src" --example tickets --implementation "$lang"
+  for pass in cold warm; do
+    invoke build "$dir/src" --out "$dir/$pass" --zip "$dir/$pass.zip" -j 3 >"$dir/$pass.out" 2>"$dir/$pass.log" || { cat "$dir/$pass.log"; exit 1; }
+    tail -3 "$dir/$pass.log"
+  done
+  cmp "$dir/cold.zip" "$dir/warm.zip"
+  if [ -n "$refs" ]; then
+    cmp "$dir/cold.zip" "$refs/$lang/browser.zip"
+    zip=$refs/$lang/browser.zip
+  else
+    zip=$dir/cold.zip
+  fi
+  set --
+  if [ "${PSIDK_METER_VERIFY:-0}" = 1 ]; then set -- --measure-gas; fi
+  invoke verify "$zip" --report json -j 3 "$@" >"$dir/verify.json" 2>"$dir/verify.log" || { cat "$dir/verify.log"; exit 1; }
+  tail -3 "$dir/verify.log"
+  grep -q '"ok": true' "$dir/verify.json"
+  grep -q 'Cache  Hit' "$dir/warm.log"
+  if grep -q 'Cache  Hit' "$dir/verify.log"; then exit 1; fi
+done

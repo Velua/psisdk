@@ -38,7 +38,8 @@ def package(source, dest, family, only):
                 raise ValueError("No symlinks in SDK input")
             shutil.copytree(src / key, root / key)
         for file in ("LICENSE", "psidk", "NOTICE.md"):
-            shutil.copyfile(repo / file, root / file)
+            source_dir = repo / "tools" / "rc1" if file == "psidk" else repo
+            shutil.copyfile(source_dir / file, root / file)
         (root / "psidk").chmod(0o755)
         shutil.copyfile(source / "relocation.json", root / "relocation.json")
         for key in ("cpp", "rust", "optimizer"):

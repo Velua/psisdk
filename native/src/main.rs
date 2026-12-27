@@ -1,0 +1,517 @@
+mod build;
+mod cpp;
+mod files;
+mod host;
+mod install;
+mod limits;
+mod pages;
+mod sandbox;
+mod single;
+mod verify;
+mod vm;
+mod web;
+use anyhow::{Context, Result, ensure};
+use serde_json::json;
+use sha2::{Digest, Sha256};
+use std::{collections::BTreeMap, path::Path, sync::OnceLock};
+fn hashes() -> &'static BTreeMap<String, String> {
+    static PINS: OnceLock<BTreeMap<String, String>> = OnceLock::new();
+    PINS.get_or_init(|| serde_json::from_str(include_str!("../ide-hashes.json")).unwrap())
+}
+fn sdk_read(ide: &Path, key: &str) -> Result<Vec<u8>> {
+    let expected = hashes()
+        .get(key)
+        .with_context(|| format!("Untrusted SDK file {key}"))?;
+    let file = ide.join(key);
+    ensure!(
+        std::fs::symlink_metadata(&file)?.is_file(),
+        "not a regular SDK input"
+    );
+    let data = std::fs::read(&file)?;
+    ensure!(
+        &format!("{:x}", Sha256::digest(&data)) == expected,
+        "modified SDK input {key}"
+    );
+    Ok(data)
+}
+use anyhow::bail;
+use files::Tree;
+use std::{env, io::Write, path::PathBuf, time::Instant};
+const HELP: &str = r#"PsiSDK • pinned WebAssembly toolchains for macOS and Linux
+
+  psidk install --dest DIR [--offline DIR] [--sdk all|rust|cpp]
+  psidk new DIR --example tickets|gate|headcount|oneseat [--implementation rust|cpp]
+  psidk new DIR --account NAME [--template react|rust|cpp|funding]
+  psidk lock PROJECT
+  psidk build PROJECT --out DIR [--zip FILE] [--clean] [--release] [-j N]
+  psidk verify DIR_OR_ZIP [--report json] [--record FILE] [-j N]
+  psidk web [--port PORT]
+  psidk stage-pages DIR
+  psidk doctor
+
+Build / verify resource controls
+  --sandbox                  8 GiB memory, 2 GiB scratch, 600 CPU seconds
+  --max-memory SIZE          process RSS and combined compiler linear memory
+  --max-disk SIZE            private scratch and release bytes (sampled)
+  --max-cpu SECONDS          total process CPU across all threads
+  --measure-gas              report Wasmtime compiler fuel
+  --gas-limit N              stop at a combined compiler fuel budget
+Use positive integers. Sizes accept bytes, KiB, MiB or GiB. Limits can
+be set individually. Metering bypasses the project cache.
+
+Run the installed executable, or set PSIDK_HOME to the SDK installation.
+Use WASM_TOOLKIT_CACHE_DIR for a private absolute cache path. Verification
+always recompiles from source. --no-jit-cache disables the Wasmtime disk cache.
+"#;
+struct Options {
+    flags: BTreeMap<String, String>,
+    arg: Option<PathBuf>,
+}
+impl Options {
+    fn parse(cmd: &str, args: impl Iterator<Item = String>) -> Result<Self> {
+        let allowed = match cmd {
+            "new" => &["--example", "--implementation", "--template", "--account"][..],
+            "install" => &["--dest", "--sdk", "--offline"],
+            "web" => &["--port"],
+            "build" => &[
+                "--release",
+                "--out",
+                "--zip",
+                "--clean",
+                "-j",
+                "--no-jit-cache",
+            ],
+            "verify" => &["--record", "--report", "-j", "--no-jit-cache"],
+            "doctor" | "stage-pages" | "lock" => &[],
+            _ => bail!("Unknown command {cmd}\n{HELP}"),
+        };
+        let mut flags = BTreeMap::new();
+        let mut arg = None;
+        let mut args = args.peekable();
+        while let Some(a) = args.next() {
+            if !a.starts_with('-') {
+                ensure!(arg.is_none(), "Unexpected argument {a}");
+                arg = Some(PathBuf::from(a));
+                continue;
+            }
+            let (key, attached) = if a == "--max-mem" {
+                ("--max-memory", None)
+            } else if a == "--jobs" {
+                ("-j", None)
+            } else if a.starts_with("-j") && a.len() > 2 {
+                ("-j", Some(a[2..].to_owned()))
+            } else {
+                (a.as_str(), None)
+            };
+            let budget = matches!(cmd, "build" | "verify")
+                && matches!(
+                    key,
+                    "--sandbox"
+                        | "--max-memory"
+                        | "--max-cpu"
+                        | "--max-disk"
+                        | "--measure-gas"
+                        | "--gas-limit"
+                );
+            ensure!(budget || allowed.contains(&key), "Unknown option {a}");
+            let value = match key {
+                "--release" | "--clean" | "--no-jit-cache" | "--measure-gas" | "--sandbox" => {
+                    String::new()
+                }
+                _ => attached
+                    .or_else(|| args.next())
+                    .filter(|v| !v.is_empty() && !v.starts_with('-'))
+                    .with_context(|| format!("Expected value for {a}"))?,
+            };
+            ensure!(
+                flags.insert(key.to_owned(), value).is_none(),
+                "Repeated {a}"
+            );
+        }
+        ensure!(
+            arg.is_some() == matches!(cmd, "build" | "verify" | "new" | "stage-pages" | "lock"),
+            "Incorrect arguments for {cmd}\n{HELP}"
+        );
+        Ok(Self { flags, arg })
+    }
+    fn get(&self, key: &str) -> Option<&str> {
+        self.flags.get(key).map(String::as_str)
+    }
+    fn need(&self, key: &str) -> Result<&str> {
+        self.get(key).with_context(|| format!("Expected {key}"))
+    }
+    fn jobs(&self) -> Result<usize> {
+        let env = env::var("PSIDE_BUILD_THREADS").ok();
+        let jobs = match self.get("-j").or(env.as_deref()) {
+            None | Some("auto") => std::thread::available_parallelism()
+                .map_or(1, usize::from)
+                .min(3),
+            Some(s) => s.parse().context("Expected a positive worker count")?,
+        };
+        ensure!((1..=64).contains(&jobs), "Choose 1 to 64 jobs");
+        Ok(jobs)
+    }
+}
+fn cache_root() -> Result<PathBuf> {
+    if let Some(p) = env::var_os("WASM_TOOLKIT_CACHE_DIR") {
+        return Ok(p.into());
+    }
+    if !cfg!(target_os = "macos")
+        && let Some(p) = env::var_os("XDG_CACHE_HOME")
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+    {
+        return Ok(p.join("wasm-toolkit"));
+    }
+    let home = PathBuf::from(env::var_os("HOME").context("Set HOME or WASM_TOOLKIT_CACHE_DIR")?);
+    Ok(home.join(if cfg!(target_os = "macos") {
+        "Library/Caches/wasm-toolkit"
+    } else {
+        ".cache/wasm-toolkit"
+    }))
+}
+fn new(ide: &Path, dest: &Path, opts: &Options) -> Result<()> {
+    let mut vm = vm::Vm::new(ide)?;
+    let source = if let Some(name) = opts.get("--example") {
+        ensure!(
+            opts.get("--account").is_none() && opts.get("--template").is_none(),
+            "Choose an example or an account template"
+        );
+        ensure!(
+            matches!(name, "tickets" | "headcount" | "gate" | "oneseat"),
+            "Unknown example"
+        );
+        let tree = files::read_source(&ide.join("examples").join(name))?;
+        if let Some(language) = opts.get("--implementation") {
+            ensure!(matches!(language, "rust" | "cpp"), "Expected rust or cpp");
+            vm.call("select", json!(language), tree)?.1
+        } else {
+            tree
+        }
+    } else {
+        ensure!(
+            opts.get("--implementation").is_none(),
+            "Use --template for new apps"
+        );
+        vm.call("create",json!({"account":opts.need("--account")?,"template":opts.get("--template").unwrap_or("react")}),Tree::new())?.1
+    };
+    ensure!(!dest.try_exists()?, "Project destination already exists");
+    files::write_dir(dest, &source)?;
+    eprintln!("Created {} files in {}", source.len(), dest.display());
+    Ok(())
+}
+fn receipt_path(path: &Path) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(".pside.json");
+    name.into()
+}
+fn create(path: &Path, bytes: &[u8]) -> Result<()> {
+    let mut tmp = tempfile::NamedTempFile::new_in(
+        path.parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(Path::new(".")),
+    )?;
+    tmp.write_all(bytes)?;
+    tmp.persist_noclobber(path)?;
+    Ok(())
+}
+// Resolve aliases of existing parents and reject ambiguous output paths.
+fn output_path(path: &Path) -> Result<PathBuf> {
+    let full = std::path::absolute(path)?;
+    let mut base = full.as_path();
+    let mut parts = vec![];
+    while !base.try_exists()? {
+        parts.push(base.file_name().context("Invalid output path")?);
+        base = base.parent().context("Invalid output directory")?;
+    }
+    let mut result = base.canonicalize()?;
+    for part in parts.into_iter().rev() {
+        result.push(part);
+    }
+    Ok(result)
+}
+fn check_output(opts: &Options, ide: &Path) -> Result<()> {
+    let src = opts.arg.as_ref().unwrap().canonicalize()?;
+    let out = output_path(Path::new(opts.need("--out")?))?;
+    let sdk = ide.canonicalize()?;
+    ensure!(
+        !out.starts_with(&src) && !out.starts_with(&sdk),
+        "Choose a release directory outside the source and SDK"
+    );
+    if let Some(zip) = opts.get("--zip") {
+        let z = output_path(Path::new(zip))?;
+        ensure!(
+            !z.starts_with(&out)
+                && !z.starts_with(&src)
+                && !z.starts_with(&sdk)
+                && !z.try_exists()?,
+            "Choose a new ZIP outside the project, SDK and output"
+        );
+    }
+    Ok(())
+}
+fn lock(ide: &Path, dir: &Path) -> Result<()> {
+    let src = files::read_source(dir)?;
+    let (profile, _) = vm::Vm::new(ide)?.call("profile", json!(null), src)?;
+    let bytes = sdk_read(
+        ide,
+        &format!("sdk/{}.lock", profile.as_str().context("SDK profile")?),
+    )?;
+    let dest = dir.join("pside.lock");
+    if !dest.try_exists()? {
+        create(&dest, &bytes)?
+    } else {
+        ensure!(
+            std::fs::read(&dest)? == bytes,
+            "Project already has a different lock. Review the SDK change first."
+        )
+    }
+    eprintln!("Pinned {}", dest.display());
+    Ok(())
+}
+fn write_zip(path: &Path, out: &Tree) -> Result<()> {
+    let archive = files::zip(out)?;
+    create(path, &archive)?;
+    eprintln!(
+        "ZIP  {} bytes  {:x}  {}",
+        archive.len(),
+        Sha256::digest(&archive),
+        path.display()
+    );
+    Ok(())
+}
+fn run(
+    ide: &Path,
+    project: &Path,
+    opts: &Options,
+    verify: bool,
+    policy: &sandbox::Policy,
+) -> Result<()> {
+    let jobs = opts.jobs()?;
+    let json_report = opts.get("--report") == Some("json");
+    ensure!(
+        opts.get("--report").is_none() || json_report,
+        "Expected --report json"
+    );
+    if !verify {
+        opts.need("--out")?;
+    }
+    let bundle = if verify {
+        files::read_bundle(project)?
+    } else {
+        Tree::new()
+    };
+    let src = if verify {
+        bundle
+            .iter()
+            .filter_map(|(p, b)| p.strip_prefix("source/").map(|s| (s.to_owned(), b.clone())))
+            .collect()
+    } else {
+        files::read_source(project)?
+    };
+    ensure!(!src.is_empty(), "No source snapshot");
+    let mut vm = vm::Vm::new(ide)?;
+    let (meta, _) = vm.call("validate", json!(null), src)?;
+    let profile = meta["profile"].as_str().context("Missing SDK profile")?;
+    let pins: serde_json::Value = serde_json::from_str(include_str!("../../inputs.json"))?;
+    ensure!(
+        meta["sdk"].is_string() && pins["profiles"][profile] == meta["sdk"],
+        "Unsupported SDK profile {profile}"
+    );
+
+    let with_record = opts.get("--release").is_some() || opts.get("--record").is_some();
+    ensure!(
+        !with_record || meta["locked"] == true,
+        "A snapshot record needs a pinned pside.lock"
+    );
+    let clean = with_record
+        || policy.supervise()
+        || policy.meter
+        || verify
+        || opts.get("--clean").is_some()
+        || meta["locked"] != true;
+    let jit = policy.disk.is_none() && opts.get("--no-jit-cache").is_none();
+    let root = if jit || !clean {
+        cache_root()?
+    } else {
+        PathBuf::new()
+    };
+    eprintln!(
+        "{}  {} · {} jobs · {}",
+        if verify { "Verify" } else { "Build" },
+        profile,
+        jobs,
+        if clean { "clean" } else { "incremental" }
+    );
+    let host = if policy.meter || policy.memory.is_some() {
+        host::Host::limited(
+            ide,
+            jit.then_some(root.as_path()),
+            policy.memory,
+            policy.gas,
+            policy.meter,
+        )?
+    } else {
+        host::Host::new(ide, jit.then_some(root.as_path()))?
+    };
+    let builder = build::Builder {
+        ide,
+        jobs,
+        host,
+        cache: if clean {
+            None
+        } else {
+            Some(build::store(&root)?)
+        },
+    };
+    let result = builder.build(&mut vm, &meta);
+    if result.is_err() && (policy.meter || policy.memory.is_some()) {
+        eprintln!("Resources  {}", builder.host.stats());
+    }
+    let result = result?;
+    policy.check()?;
+    eprintln!(
+        "{} files  {}  {}",
+        result.len(),
+        files::fingerprint(&result),
+        builder.host.stats()
+    );
+    let receipt = if with_record {
+        let (identity, _) = vm.call("identity", json!(null), Tree::new())?;
+        Some(
+            json!({"format":1,"account":meta["account"],"source":{"git":"sha1","commit":identity["head"],"tree":identity["tree"],"files":identity["files"]},"profile":profile,"sdk":meta["sdk"],"release":files::fingerprint(&result)}),
+        )
+    } else {
+        None
+    };
+    if verify {
+        if let Some(path) = opts.get("--record") {
+            let m = std::fs::symlink_metadata(path)?;
+            ensure!(
+                m.is_file() && m.len() <= 16384,
+                "Expected a small snapshot record"
+            );
+            let expected: serde_json::Value = serde_json::from_slice(&std::fs::read(path)?)?;
+            ensure!(
+                Some(expected) == receipt,
+                "This source snapshot or release differs from the record"
+            );
+        }
+        let mut report = verify::report(&bundle, &result, &meta)?;
+        if policy.meter {
+            report["compilerFuel"] = json!(builder.host.gas_used());
+        }
+        if policy.meter || policy.memory.is_some() {
+            report["peakCompilerMemory"] = json!(builder.host.peak_memory());
+        }
+        if json_report {
+            println!("{}", serde_json::to_string_pretty(&report)?)
+        } else {
+            for row in report["files"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|f| f["status"] != "match")
+            {
+                eprintln!("{}  {}", row["status"], row["path"])
+            }
+            println!("{}", report["summary"].as_str().unwrap_or_default());
+        }
+        ensure!(
+            report["ok"] == true,
+            "Verification failed ({})",
+            report["status"]
+        );
+    } else {
+        sandbox::before_write(result.values().map(|v| v.len() as u64).sum())?;
+        let out = Path::new(opts.need("--out")?);
+        files::write_dir(out, &result)?;
+        if let Some(record) = receipt {
+            let path = receipt_path(out);
+            create(
+                &path,
+                format!("{}\n", serde_json::to_string_pretty(&record)?).as_bytes(),
+            )?;
+            eprintln!(
+                "Snapshot {}  {}",
+                record["source"]["commit"],
+                path.display()
+            );
+        }
+        if let Some(p) = opts.get("--zip") {
+            write_zip(Path::new(p), &result)?
+        }
+    }
+    Ok(())
+}
+fn main() -> Result<()> {
+    let start = Instant::now();
+    let mut args = env::args().skip(1).peekable();
+    let worker = args.next_if_eq(&"--build-worker".to_owned()).is_some();
+    let Some(cmd) = args.next() else {
+        print!("{HELP}");
+        return Ok(());
+    };
+    if matches!(cmd.as_str(), "--help" | "-h" | "help") {
+        print!("{HELP}");
+        return Ok(());
+    }
+    if matches!(cmd.as_str(), "--version" | "-V") {
+        println!("psidk {} (SDK v0.1.0-rc.1)", env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
+    let opt = Options::parse(&cmd, args)?;
+    let policy = sandbox::Policy::parse(&opt)?;
+    if worker {
+        ensure!(policy.supervise(), "Invalid build worker");
+    }
+
+    if worker {
+        policy.activate()?;
+    }
+    if cmd == "install" {
+        return install::install(
+            Path::new(opt.need("--dest")?),
+            opt.get("--offline").map(Path::new),
+            opt.get("--sdk").unwrap_or("all"),
+        );
+    }
+    let root = match env::var_os("PSIDK_HOME") {
+        Some(path) => PathBuf::from(path),
+        None => env::current_exe()?
+            .parent()
+            .context("No installation directory")?
+            .to_path_buf(),
+    };
+    let ide = root.join("ide");
+    if cmd == "build" {
+        check_output(&opt, &ide)?;
+    }
+    if policy.supervise() && !worker {
+        return policy.supervise_build(&cmd, &opt);
+    }
+    install::verify_sdk(&ide)
+        .context("Run psidk install --dest DIR, then use DIR/psidk or set PSIDK_HOME")?;
+    match cmd.as_str() {
+        "stage-pages" => pages::stage(&ide, opt.arg.as_ref().unwrap())?,
+        "lock" => lock(&ide, opt.arg.as_ref().unwrap())?,
+        "doctor" => println!("Verified SDK {}", ide.display()),
+        "web" => web::serve(&ide, opt.get("--port").unwrap_or("0").parse()?)?,
+        "new" => new(&ide, opt.arg.as_ref().unwrap(), &opt)?,
+        "build" | "verify" => run(
+            &ide,
+            opt.arg.as_ref().unwrap(),
+            &opt,
+            cmd == "verify",
+            &policy,
+        )?,
+        _ => unreachable!(),
+    }
+    policy.check()?;
+    let (cpu, rss) = limits::usage()?;
+    eprintln!(
+        "elapsed_s={:.3} cpu_s={cpu:.3} rss_peak_bytes={rss}",
+        start.elapsed().as_secs_f64()
+    );
+    Ok(())
+}

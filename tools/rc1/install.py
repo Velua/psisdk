@@ -115,7 +115,7 @@ def main():
         if (platform.system(), platform.machine()) != ("Linux", "x86_64"):
             parser.error("Native pack requires x86-64 Linux. Omit --with-clpsi for the portable SDK.")
         keys.append("linux-x86_64")
-    release = json.loads(Path(__file__).with_name("release.json").read_text(encoding="utf-8"))
+    release = json.loads((Path(__file__).resolve().parents[2] / "release.json").read_text(encoding="utf-8"))
     install(args, keys, release)
 
 

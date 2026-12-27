@@ -1,72 +1,85 @@
 # PsiSDK
 
-A portable distribution of [PsiDE](https://github.com/gofractally/psibase/tree/aa4856120b383fa9ed389eef5193d2b5895290dd/packages/user/PsiDE/ide), its browser test chain and the matched build inputs. Use the editor in your browser or build the same project from a terminal. Local builds and tests require no account or chain connection.
+Build the same Psibase app in [PsiDE](https://github.com/gofractally/psibase/tree/aa4856120b383fa9ed389eef5193d2b5895290dd/packages/user/PsiDE/ide) and from a terminal. The native Rust command downloads the pinned SDK, creates projects, schedules parallel compiler jobs and verifies release bundles offline. **No Node.js, Python, Cargo, LLVM, running node or account is required to use the native distribution.**
 
-## Install a pinned release
+## Get started
 
-```sh
-git clone --depth 1 --branch v0.1.0-rc.1 https://github.com/gofractally/psisdk.git
-cd psisdk
-```
+Download the [Apple Silicon](https://github.com/gofractally/psisdk/releases/download/v0.2.0-rc.1/psidk-macos-arm64.tar.gz) or [Linux x86-64](https://github.com/gofractally/psisdk/releases/download/v0.2.0-rc.1/psidk-linux-x86_64.tar.gz) archive and compare it with [SHA256SUMS](https://github.com/gofractally/psisdk/releases/download/v0.2.0-rc.1/SHA256SUMS). Extract the archive in an empty directory. Linux needs glibc 2.39 or newer and libgcc. The macOS candidate is locally signed and has no Apple notarization. You can also [build from source](#build-the-launcher).
 
-Use Python 3.10+ and Node.js 22.13+ on PATH. Start from a reviewed [release tag](https://github.com/gofractally/psisdk/releases) of **this repository**. The small repository holds the launcher, installer, recipes, tests and checksums. GitHub Releases holds the large downloads.
+Run these commands from the extracted directory.
 
 ```sh
-# macOS or Linux, portable editor and CLI
-python3 install.py --dest sdk
+./psidk install --dest sdk
+./sdk/psidk new tickets --example tickets --implementation rust
+./sdk/psidk build tickets --out release --zip tickets.zip -j 3
+./sdk/psidk verify tickets.zip --report json
 ./sdk/psidk web
 ```
 
-Open the loopback address printed by the last command. Pick an example, edit it, build it and use the Tests tab. Stop the server with Ctrl+C.
+Open the loopback URL printed by the last command. Use the editor to open the project folder, build the app or run browser tests. Stop the local server with Ctrl+C. Signing and deployment are disabled on this loopback site.
 
-On Linux x86-64 with glibc 2.39+ and libgcc, add `--with-clpsi` to the installation command to include the native launcher and Vault. On Windows run `node sdk/ide/pside.mjs web`. The shell launcher uses native clpsi for build and verify when installed. Without clpsi it uses PsiDE's Node entry point. The installation does not change your PATH, configure a wallet, start a node or enable signing.
+To compare the C++ implementation, create a second project using `--implementation cpp`. C++ Tickets includes Rust components, so keep both compiler packs. For a smaller installation, use `install --sdk cpp` for freestanding C++ apps or `install --sdk rust` for Rust apps. Use `install --offline DIR` with the original [common and compiler archives](https://github.com/gofractally/psisdk/releases/tag/v0.1.0-rc.1) to install without a network.
 
-| Installation | Add to the install command |
-|---|---|
-| Both toolchains, including both implementations of Tickets | Default |
-| C++ services and web tools | `--sdk cpp` |
-| Rust, Cargo profiles and web tools | `--sdk rust` |
-| Use downloaded release archives without network access | `--offline /path/to/archives` |
-
-The first candidate downloads 212.4 MiB for the complete Linux installation. The portable C++ selection downloads 64.4 MiB, the portable Rust selection 162.3 MiB. See [inputs.json](inputs.json) for the four compiler digests, two native files and SDK profile identities.
-
-The installer verifies size and SHA-256 against [release.json](release.json), rejects unsafe archive entries and checks the SDK locks before making a new directory visible. Use a fresh directory per version. Keep the previous one to roll back. Upgrading the installation leaves project locks untouched. A project pinned to a different SDK may need its original SDK or an intentional lock migration.
+The Rust executable is versioned separately from the compiler and browser inputs. This release uses the original RC1 [archives](release.json) and [SDK profiles](inputs.json). A complete installation downloads about 206 MiB. The launcher checks archive hashes and the installed inventory, then publishes the new directory. Use `doctor` to check it again. Keep each SDK in its own directory to roll back without rewriting project locks. `PSIDK_HOME` can select an installation explicitly.
 
 ## Build and verify
 
 ```sh
-./sdk/psidk build sdk/ide/examples/tickets --clean --out tickets-release
-./sdk/psidk verify tickets-release --report json
+./sdk/psidk new demo --template cpp --account demo
+./sdk/psidk build demo --out demo-release --release --zip demo.zip
+./sdk/psidk verify demo.zip --record demo-release.pside.json
+./sdk/psidk stage-pages public
 ```
 
-The portable CLI uses Node and the same pinned WebAssembly compilers as the browser. It defaults to one worker. Set `export PSIDE_BUILD_THREADS=3` to use three compiler jobs on a suitable Mac or Linux host. The native clpsi launcher chooses a parallelism level automatically and supports `-j 3` instead. Neither path needs local Rust, Cargo or LLVM installations.
+- The templates are `react`, `cpp`, `rust` and `funding` (account `give`). Examples include `headcount`, `gate`, `oneseat` and `tickets`. Use `lock PROJECT` to add a missing SDK lock. It refuses to replace a different one.
+- Choose an output folder outside the project. A bundle includes the source snapshot, generated files, static assets, schemas and Wasm. Use a directory for large SDK releases. The portable archive reader has the same 64 MiB limit as the pinned browser reader.
+- `--release` creates a clean build and a detached record for the deterministic Git snapshot of the exact files. The commit represents a new single-commit snapshot. It makes no claim about an upstream branch, signer or repository history. No Git installation is needed.
+- Verify accepts a directory or ZIP. It always rebuilds from source without reading or writing cached compiler products. Mismatches, opaque inputs and incomplete verification fail with a nonzero status. A matching rebuild does not authenticate a chain deployment.
+- The default is up to three parallel jobs based on available CPUs. Override with `-j N` or `PSIDE_BUILD_THREADS`. Every build validates the installed inputs. `--clean` bypasses project products and `--no-jit-cache` disables disk reuse of compiled tools. [See the benchmark and hashes](verification/native.md).
+- `stage-pages` prepares a new static site directory for a dedicated origin, including the editor, pinned tools, examples and notices. The assets are local to the site. No signing bridge, account or live publication is involved.
 
-For the complete integration test with both languages and native Linux clpsi, run the following from the source checkout.
+### Limit a build
 
 ```sh
-node tests/tickets.mjs sdk qa-tickets 2
+./sdk/psidk build tickets --out measured --sandbox --measure-gas
+./sdk/psidk verify tickets.zip --max-memory 8GiB --max-disk 2GiB --max-cpu 600
+./sdk/psidk build demo --out bounded --gas-limit 100000000
 ```
 
-This test exercises the native launcher. It builds and verifies each Tickets implementation, writes canonical release ZIPs and compares the schemas and behavior. C++ Tickets also has a Rust client plugin. Verification compares against the selected SDK and does not authenticate a deployment.
+| Option | Scope | Default with `--sandbox` |
+|---|---|---|
+| `--max-memory SIZE` or `--max-mem SIZE` | Peak worker RSS and aggregate live compiler Wasm memory | 8 GiB |
+| `--max-disk SIZE` | Logical scratch files and requested release files | 2 GiB |
+| `--max-cpu SECONDS` | User plus kernel CPU time across worker threads | 600 seconds |
+| `--measure-gas` | Count Wasmtime fuel and report peak compiler memory | Off |
+| `--gas-limit N` | Enforce one fuel budget across the compiler and linker invocations | Unlimited |
 
-## Stage the editor for a static host
+The options work independently and accept positive integers. Sizes may use bytes, KiB, MiB or GiB. Explicit limits override the defaults. Measure a representative build before choosing a fuel cap. All metered and resource-limited builds bypass cached project products. The disk limit also disables JIT disk caching.
+
+**Gas covers Wasmtime execution of rustc, Clang, LLD and Binaryen.** Native work, JIT compilation, WASI host calls, V8, TypeScript, schema reflection and web bundling are outside that count. A web-only project can use zero fuel. Fuel varies with the host and installed tools. It is a local budget, unsuitable as a consensus fee. Measurement alone allows parallel jobs. A hard fuel limit serializes compiler calls so each receives the remaining balance.
+
+The compiler modules have private WASI mounts, fixed arguments and no network or host subprocess access. With CPU, memory or disk limits, a separate worker builds in private scratch. The parent cleans up after failure and publishes only successful results. The OS enforces CPU and per-file limits. Wasm linear memory is checked on allocation and growth. Process peak RSS is checked every 10 ms. Aggregate disk checks run during input staging, at compiler boundaries and by polling. Temporary spikes are possible. Disk counts exclude preinstalled tools, metadata and unlinked files. The supervising process and final copy are outside the worker's CPU and memory accounting. Use OS quotas and additional process isolation for multi-tenant services.
+
+## Implementation
+
+The [Rust driver](native/src/build.rs) builds the dependency graph, runs pinned compiler Wasm through Wasmtime, handles reflection passes and controls linking, optimizations, type checking, packaging and verification. [Platform profiles](native/src/hosted.rs) cover Git, GitHub, PsiDE and App Store. The [embedded V8 isolate](native/src/vm.rs) retains the SDK's validators, Cargo manifest resolver, schema and PQL codecs, TypeScript, SWC and Rollup tools. Its module loader admits pinned SDK code. Project source is passed as data. The browser continues to use its own worker-based implementation. This standalone launcher does not change an existing clpsi binary or replace wallet, remote deployment and AI commands.
+
+The two caches live in separate directories under `~/Library/Caches/wasm-toolkit` on macOS and `$XDG_CACHE_HOME/wasm-toolkit` on Linux (normally `~/.cache/wasm-toolkit`). Set `WASM_TOOLKIT_CACHE_DIR` to an absolute private path to override. Wasmtime caches native code for the compiler. The locked project cache stores individual compiler products keyed by inputs, arguments, dependencies and SDK identity. Keep both outside the source checkout. Never load JIT caches from third parties.
+
+## Build the launcher
+
+Use Rust 1.100.0 with the locked dependencies and the platform linker. Building the launcher from source can download a prebuilt V8 archive and requires the dependencies of its build scripts. Those tools are only needed by maintainers.
 
 ```sh
-python3 install.py --dest portable
-node tools/stage-pages.mjs portable public
+cargo build --release --locked --manifest-path native/Cargo.toml
+cargo test --release --locked --manifest-path native/Cargo.toml
+./native/target/release/psidk install --dest sdk
+tests/native-tickets.sh "$PWD/sdk/psidk" results
+tests/native-limits.sh "$PWD/sdk/psidk" limits
 ```
 
-Use the generated `public/` as the site root in an artifact-based Pages deployment. Keep the large binaries out of Git. The staging step copies the real editor, examples, templates and verified web assets. It excludes native binaries, sets the deployment target to null and restricts network requests to the same origin. Serve ES modules with a JavaScript MIME type. Use a dedicated origin for untrusted projects. Pages paths under one organization share browser storage.
+The test harness runs the installed CLI with an empty tool search path. Set `PSIDK_METER_VERIFY=1` for clean verification fuel counts. Pass a third directory with `rust/browser.zip` and `cpp/browser.zip` to compare fresh browser exports. See [native notices](native/NOTICE.md) and [SDK notices](NOTICE.md).
 
-The release download happens **before** publication. Direct browser requests to GitHub Releases can fail CORS at a redirect. The editor uses relative paths so a project subdirectory works. Budget for [Pages limits](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits) before enabling a public site. One dependency is larger than 100 MiB. No Pages deployment or account integration is required to use the CLI.
+## Reproduce the original SDK inputs
 
-## Reproduction and provenance
-
-* [Linux CLI build](tools/build-linux.sh) fetches the pinned Psibase and psio sources. Use Rust 1.100.0 with the wasm32-unknown-unknown target. Run `tools/build-linux.sh new-build` outside a Cargo workspace.
-* [Compiler sources](https://github.com/gofractally/wasm-toolchain) contain the upstream pins, downstream patches and separate Linux builds for Clang, LLD, Rust and Binaryen.
-* [Rebuild the editor](tools/rebuild.py) with `python3 tools/rebuild.py sdk new-tree`. This restores the tracked editor from the public commit, takes prepared inputs from the full installation, regenerates locks and compares every editor file. Add `--native new-build/bin` to check a native rebuild.
-* Repack with `python3 tools/pack.py new-tree/kit repacked`. Compare the four archive hashes with the release. The archive writer uses Python tarfile and liblzma. The installer tests run with `python3 tests/test_install.py`.
-
-Both native artifacts were built in separate Linux directories with different worker counts and matched byte for byte. The build places the pinned psio crates under the Cargo workspace to make dependency paths relative. No Rust source, dependencies or lockfiles are changed. It was tested on Ubuntu 25.10 x86-64. A host with another system linker or C library can produce a different native executable.
-
-The first distribution retains prepared Cargo libraries, the C++ service sysroot, web tools, test services and reference fixtures. The source for the compiler is separate from those prepared inputs. [Relocation](tools/relocate.py) documents the bootstrap conversion from the reviewed development kit. Fixed-width path changes to diagnostic data, compiler replacements and regenerated manifests are recorded in the installed `relocation.json`. The distributed SDK has its own identities. See [notices](NOTICE.md).
+The [compiler family](https://github.com/gofractally/wasm-toolchain) tracks upstream pins, local patches and Linux build procedures. [RC1](https://github.com/gofractally/psisdk/tree/v0.1.0-rc.1) documents the historical Node and Python workflows. They remain available for reconstructing those exact archives under `tools/rc1`, [rebuild.py](tools/rebuild.py) and [pack.py](tools/pack.py). Regenerating the compiler libraries and SDK itself is a separate maintainer task. Those scripts have no role in native application builds or verification.

@@ -1,0 +1,287 @@
+//! Read-only loopback host for the portable editor. No project directory,
+//! signing endpoint, deployment target, credentials or outbound proxy.
+use anyhow::{Context, Result, ensure};
+use std::{
+    collections::BTreeSet,
+    io::{self, Read, Write},
+    net::{Ipv4Addr, TcpListener, TcpStream},
+    path::Path,
+    thread,
+    time::{Duration, Instant},
+};
+
+// Match tools/stage-pages.mjs. Send as a header to keep the index bytes pinned.
+pub(crate) const CSP: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' data:; worker-src 'self'; connect-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' data:; frame-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+fn mime(key: &str) -> &'static str {
+    match key.rsplit('.').next().unwrap_or_default() {
+        "html" => "text/html; charset=utf-8",
+        "css" => "text/css; charset=utf-8",
+        "mjs" | "js" => "text/javascript; charset=utf-8",
+        "json" => "application/json",
+        "svg" => "image/svg+xml",
+        "wasm" => "application/wasm",
+        "jpg" | "jpeg" => "image/jpeg",
+        "png" => "image/png",
+        _ => "application/octet-stream",
+    }
+}
+
+// RC1 shares a literal list of hosted modules across its CLI and browser.
+// Parse only the pinned JSON strings. Never run source code on the host.
+pub(crate) fn site_sources(source: &str) -> Result<BTreeSet<String>> {
+    let (_, array) = source
+        .split_once("export const siteSources = [")
+        .context("missing siteSources")?;
+    let (array, _) = array.split_once("];").context("unterminated siteSources")?;
+    let mut sources = BTreeSet::new();
+    for line in array.lines() {
+        let line = line.split("//").next().unwrap_or_default();
+        for item in line.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+            sources.insert(serde_json::from_str::<String>(item)?);
+        }
+    }
+    ensure!(
+        sources.contains("index.html") && sources.contains("desk.mjs"),
+        "incomplete editor"
+    );
+    Ok(sources)
+}
+
+struct Site<'a> {
+    ide: &'a Path,
+    host: String,
+    sources: BTreeSet<String>,
+}
+
+impl Site<'_> {
+    fn content(&self, key: &str) -> Option<(&'static str, Vec<u8>)> {
+        if matches!(key, "target.json" | "ai/session") {
+            return Some(("application/json", b"null\n".to_vec()));
+        }
+        if self.sources.contains(key)
+            || key.starts_with("sdk/")
+            || key.starts_with("templates/")
+            || key.starts_with("examples/")
+        {
+            // This also restricts the three subtrees to pinned inventory files
+            // and rechecks each digest immediately before sending the bytes.
+            return crate::sdk_read(self.ide, key)
+                .ok()
+                .map(|data| (mime(key), data));
+        }
+        None
+    }
+
+    fn respond(&self, mut stream: TcpStream) -> io::Result<()> {
+        stream.set_write_timeout(Some(Duration::from_secs(30)))?;
+        let mut bytes = [0; 16 * 1024];
+        let mut len = 0;
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while len < bytes.len() && Instant::now() < deadline {
+            stream.set_read_timeout(Some(deadline.saturating_duration_since(Instant::now())))?;
+            let n = stream.read(&mut bytes[len..])?;
+            if n == 0 {
+                return Ok(());
+            }
+            len += n;
+            if bytes[..len].ends_with(b"\r\n\r\n") {
+                break;
+            }
+        }
+        let parsed = std::str::from_utf8(&bytes[..len])
+            .ok()
+            .and_then(|s| request(s, &self.host));
+        let (status, mime, data, head) = match parsed {
+            Some((key, head)) => match self.content(key) {
+                Some((media, data)) => ("200 OK", media, data, head),
+                None => ("404 Not Found", "text/plain", Vec::new(), head),
+            },
+            None => ("403 Forbidden", "text/plain", Vec::new(), false),
+        };
+        write!(
+            stream,
+            "HTTP/1.1 {status}\r\n\
+            Content-Type: {mime}\r\nContent-Length: {}\r\n\
+            Content-Security-Policy: {CSP}\r\n\
+            X-Content-Type-Options: nosniff\r\n\
+            X-Frame-Options: DENY\r\n\
+            Cross-Origin-Resource-Policy: same-origin\r\n\
+            Referrer-Policy: no-referrer\r\n\
+            Cache-Control: no-store\r\nConnection: close\r\n\r\n",
+            data.len()
+        )?;
+        if !head {
+            stream.write_all(&data)?;
+        }
+        Ok(())
+    }
+}
+
+// Exactly one bodyless request per connection. No Host aliases, absolute
+// URLs, encoded paths, directory listings, request forwarding or CORS.
+fn request<'a>(raw: &'a str, host: &str) -> Option<(&'a str, bool)> {
+    let mut lines = raw.strip_suffix("\r\n\r\n")?.split("\r\n");
+    let mut parts = lines.next()?.split(' ');
+    let head = match parts.next()? {
+        "GET" => false,
+        "HEAD" => true,
+        _ => return None,
+    };
+    let target = parts.next()?.strip_prefix('/')?;
+    if parts.next()? != "HTTP/1.1" || parts.next().is_some() {
+        return None;
+    }
+    let key = target.split('?').next()?;
+    let key = if key.is_empty() { "index.html" } else { key };
+    if !key
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b"._-/".contains(&b))
+        || key.split('/').any(|s| matches!(s, "" | "." | ".."))
+    {
+        return None;
+    }
+    let mut found_host = false;
+    for line in lines {
+        let (name, raw_value) = line.split_once(':')?;
+        if name.is_empty()
+            || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+            || raw_value.contains(['\r', '\n', '\0'])
+        {
+            return None;
+        }
+        let value = raw_value.trim();
+        match name.to_ascii_lowercase().as_str() {
+            "host" if found_host || value != host => return None,
+            "host" => found_host = true,
+            "origin" if value.strip_prefix("http://") != Some(host) => return None,
+            "sec-fetch-site" if key != "index.html" && !matches!(value, "none" | "same-origin") => {
+                return None;
+            }
+            "transfer-encoding" | "upgrade" => return None,
+            "content-length" if value != "0" => return None,
+            _ => {}
+        }
+    }
+    found_host.then_some((key, head))
+}
+
+pub fn serve(ide: &Path, port: u16) -> Result<()> {
+    let sources = site_sources(std::str::from_utf8(&crate::sdk_read(
+        ide,
+        "site-sources.mjs",
+    )?)?)?;
+    let listener =
+        TcpListener::bind((Ipv4Addr::LOCALHOST, port)).context("binding PsiDE to IPv4 loopback")?;
+    let site = Site {
+        ide,
+        host: listener.local_addr()?.to_string(),
+        sources,
+    };
+    println!("PsiDE  http://{}/", site.host);
+    println!("Local editing, builds and tests only. Signing and deployment are disabled.");
+    io::stdout().flush()?;
+    // Bound concurrent reads of large compilers. A slow or abandoned browser
+    // connection must not stall the entire editor or create unbounded threads.
+    thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| {
+                for stream in listener.incoming() {
+                    let Ok(stream) = stream else { break };
+                    let _ = site.respond(stream);
+                }
+            });
+        }
+    });
+    anyhow::bail!("PsiDE listener stopped")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const HOST: &str = "127.0.0.1:4184";
+
+    #[test]
+    fn browser_requests_and_mime_types() {
+        assert_eq!(
+            request(
+                "GET /?explore HTTP/1.1\r\nHost: 127.0.0.1:4184\r\n\r\n",
+                HOST
+            ),
+            Some(("index.html", false))
+        );
+        assert_eq!(
+            request(
+                "HEAD /sdk/clang.wasm HTTP/1.1\r\nHost: 127.0.0.1:4184\r\nOrigin: http://127.0.0.1:4184\r\n\r\n",
+                HOST
+            ),
+            Some(("sdk/clang.wasm", true))
+        );
+        assert_eq!(mime("sdk/clang.wasm"), "application/wasm");
+        assert!(mime("desk.mjs").starts_with("text/javascript"));
+    }
+
+    #[test]
+    fn deny_cross_origin_writes_and_aliases() {
+        for target in [
+            "//host/asset",
+            "/sdk/../bin/clpsi",
+            "/sdk/%2e%2e",
+            "/a\\b",
+            "/.",
+        ] {
+            assert!(
+                request(
+                    &format!("GET {target} HTTP/1.1\r\nHost: {HOST}\r\n\r\n"),
+                    HOST
+                )
+                .is_none()
+            );
+        }
+        for line in [
+            "Host: evil.test",
+            "Origin: https://evil.test",
+            "Sec-Fetch-Site: cross-site",
+            "Content-Length: 1",
+            "Transfer-Encoding: chunked",
+        ] {
+            assert!(
+                request(
+                    &format!("GET /desk.mjs HTTP/1.1\r\nHost: {HOST}\r\n{line}\r\n\r\n"),
+                    HOST
+                )
+                .is_none()
+            );
+        }
+        assert!(
+            request(
+                &format!("POST /deploy HTTP/1.1\r\nHost: {HOST}\r\n\r\n"),
+                HOST
+            )
+            .is_none()
+        );
+    }
+
+    #[test]
+    fn no_authority_or_native_files() -> Result<()> {
+        let site = Site {
+            ide: Path::new("."),
+            host: HOST.into(),
+            sources: site_sources(
+                "export const siteSources = [\n // modules\n \"index.html\", \"desk.mjs\",\n];",
+            )?,
+        };
+        for key in [
+            "bin/clpsi",
+            "bin/vault.wasm",
+            "deploy",
+            "source-setup.json",
+            "ai/propose",
+        ] {
+            assert!(site.content(key).is_none());
+        }
+        assert_eq!(site.content("target.json").unwrap().1, b"null\n");
+        Ok(())
+    }
+}
