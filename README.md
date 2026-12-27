@@ -4,6 +4,11 @@ A portable distribution of [PsiDE](https://github.com/gofractally/psibase/tree/a
 
 ## Install a pinned release
 
+```sh
+git clone --depth 1 --branch v0.1.0-rc.1 https://github.com/gofractally/psisdk.git
+cd psisdk
+```
+
 Use Python 3.10+ and Node.js 22.13+ on PATH. Start from a reviewed [release tag](https://github.com/gofractally/psisdk/releases) of **this repository**. The small repository holds the launcher, installer, recipes, tests and checksums. GitHub Releases holds the large downloads.
 
 ```sh
@@ -22,6 +27,8 @@ For the portable editor on macOS or other platforms, omit `--with-clpsi`. On Win
 | C++ services and web tools | `--sdk cpp` |
 | Rust, Cargo profiles and web tools | `--sdk rust` |
 | Use downloaded release archives without network access | `--offline /path/to/archives` |
+
+The first candidate downloads 212.4 MiB for the complete Linux installation. The portable C++ selection downloads 64.4 MiB, the portable Rust selection 162.3 MiB. See [inputs.json](inputs.json) for the four compiler digests, two native files and SDK profile identities.
 
 The installer verifies size and SHA-256 against [release.json](release.json), rejects unsafe archive entries and checks the SDK locks before making a new directory visible. Use a fresh directory per version. Keep the previous one to roll back. Upgrading the installation leaves project locks untouched. A project pinned to a different SDK may need its original SDK or an intentional lock migration.
 
@@ -52,5 +59,7 @@ The release download happens **before** publication. Direct browser requests to 
 * [Compiler sources](https://github.com/gofractally/wasm-toolchain) contain the upstream pins, downstream patches and separate Linux builds for Clang, LLD, Rust and Binaryen.
 * [Rebuild the editor](tools/rebuild.py) with `python3 tools/rebuild.py sdk new-tree`. This restores the tracked editor from the public commit, takes prepared inputs from the full installation, regenerates locks and compares every editor file. Add `--native new-build/bin` to check a native rebuild.
 * Repack with `python3 tools/pack.py new-tree/kit repacked`. Compare the four archive hashes with the release. The archive writer uses Python tarfile and liblzma. The installer tests run with `python3 tests/test_install.py`.
+
+Both native artifacts were built in separate Linux directories with different worker counts and matched byte for byte. The build places the pinned psio crates under the Cargo workspace to make dependency paths relative. No Rust source, dependencies or lockfiles are changed. It was tested on Ubuntu 25.10 x86-64. A host with another system linker or C library can produce a different native executable.
 
 The first distribution retains prepared Cargo libraries, the C++ service sysroot, web tools, test services and reference fixtures. The source for the compiler is separate from those prepared inputs. [Relocation](tools/relocate.py) documents the bootstrap conversion from the reviewed development kit. Fixed-width path changes to diagnostic data, compiler replacements and regenerated manifests are recorded in the installed `relocation.json`. The distributed SDK has its own identities. See [notices](NOTICE.md).

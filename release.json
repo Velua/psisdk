@@ -1,0 +1,35 @@
+{
+  "format": 1,
+  "packs": {
+    "common": {
+      "bytes": 21511108,
+      "expanded": 83808661,
+      "files": 850,
+      "name": "psisdk-common.tar.xz",
+      "sha256": "a396e720f10fa4ea4e7f617c799fecb2771d83e7913988a1ae282578207234fe"
+    },
+    "cpp": {
+      "bytes": 46041524,
+      "expanded": 96398396,
+      "files": 3,
+      "name": "psisdk-cpp.tar.xz",
+      "sha256": "405f24d806c0a556fe548da263b87c7d86624d1779c30c45812bb5486e27a6b7"
+    },
+    "linux-x86_64": {
+      "bytes": 6494028,
+      "expanded": 20604069,
+      "files": 2,
+      "name": "clpsi-linux-x86_64.tar.xz",
+      "sha256": "088a9f151caa99da582260c5ffaf654601d09d422a964afcfd9b2dde522811c5"
+    },
+    "rust": {
+      "bytes": 148706700,
+      "expanded": 656668582,
+      "files": 360,
+      "name": "psisdk-rust.tar.xz",
+      "sha256": "fb04b0fcc00b97bf072af5dd472c1b39d4c36ba004295fe4ca3064e1a5e05b17"
+    }
+  },
+  "repository": "gofractally/psisdk",
+  "tag": "v0.1.0-rc.1"
+}
