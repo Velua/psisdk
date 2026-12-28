@@ -1,10 +1,16 @@
+mod agent;
+mod browser_cmd;
 mod build;
 mod cpp;
 mod files;
 mod host;
 mod install;
 mod limits;
+mod locate;
+mod network;
 mod pages;
+mod profile;
+mod project;
 mod sandbox;
 mod single;
 mod verify;
@@ -43,8 +49,20 @@ const HELP: &str = r#"PsiSDK • pinned WebAssembly toolchains for macOS and Lin
   psidk new DIR --example tickets|gate|headcount|oneseat [--implementation rust|cpp]
   psidk new DIR --account NAME [--template react|rust|cpp|funding]
   psidk lock PROJECT
-  psidk build PROJECT --out DIR [--zip FILE] [--clean] [--release] [-j N]
-  psidk verify DIR_OR_ZIP [--report json] [--record FILE] [-j N]
+  psidk build PROJECT --out DIR [--zip FILE] [--profile release|debug] [--clean] [--clear-cache] [--release] [-j N]
+  psidk verify DIR_OR_ZIP [--profile release|debug] [--report json] [--record FILE] [-j N]
+  psidk verify @ACCOUNT --network URL [--report json] [-j N]
+  psidk audit [PROJECT] [--json] [--migrate-deployed]
+  psidk audit --standards [--json]
+  psidk deps list|check|bindings|add|update|remove|export|vendor PROJECT [options]
+  psidk locate DIR_OR_ZIP --module PATH --offset BYTE
+  psidk test PROJECT [options]
+  psidk test-ui PROJECT [options]
+  psidk efficiency PROJECT [options]
+  psidk debug PROJECT [options]
+  psidk agent [--project DIR] --tool TOOL [options]
+  psidk agent [--project DIR] --output NEW_DIR -- "prompt"
+  psidk deploy DIR_OR_ZIP --account NAME --network URL [options]
   psidk web [--port PORT]
   psidk stage-pages DIR
   psidk doctor
@@ -74,14 +92,34 @@ impl Options {
             "install" => &["--dest", "--sdk", "--offline"],
             "web" => &["--port"],
             "build" => &[
+                "--profile",
                 "--release",
                 "--out",
                 "--zip",
                 "--clean",
+                "--clear-cache",
                 "-j",
                 "--no-jit-cache",
             ],
-            "verify" => &["--record", "--report", "-j", "--no-jit-cache"],
+            "locate" => &["--module", "--offset"],
+            "deps" => &[
+                "--use-login",
+                "--network",
+                "--source",
+                "--out",
+                "--report",
+                "--publisher",
+                "--methods",
+                "--account",
+            ],
+            "verify" => &[
+                "--profile",
+                "--network",
+                "--record",
+                "--report",
+                "-j",
+                "--no-jit-cache",
+            ],
             "doctor" | "stage-pages" | "lock" => &[],
             _ => bail!("Unknown command {cmd}\n{HELP}"),
         };
@@ -115,9 +153,8 @@ impl Options {
                 );
             ensure!(budget || allowed.contains(&key), "Unknown option {a}");
             let value = match key {
-                "--release" | "--clean" | "--no-jit-cache" | "--measure-gas" | "--sandbox" => {
-                    String::new()
-                }
+                "--use-login" | "--release" | "--clean" | "--clear-cache" | "--no-jit-cache"
+                | "--measure-gas" | "--sandbox" => String::new(),
                 _ => attached
                     .or_else(|| args.next())
                     .filter(|v| !v.is_empty() && !v.starts_with('-'))
@@ -129,7 +166,11 @@ impl Options {
             );
         }
         ensure!(
-            arg.is_some() == matches!(cmd, "build" | "verify" | "new" | "stage-pages" | "lock"),
+            arg.is_some()
+                == matches!(
+                    cmd,
+                    "deps" | "locate" | "build" | "verify" | "new" | "stage-pages" | "lock"
+                ),
             "Incorrect arguments for {cmd}\n{HELP}"
         );
         Ok(Self { flags, arg })
@@ -296,10 +337,20 @@ fn run(
     if !verify {
         opts.need("--out")?;
     }
-    let bundle = if verify {
-        files::read_bundle(project)?
+    let (bundle, listed) = if verify {
+        match (
+            project.to_str().and_then(|s| s.strip_prefix('@')),
+            opts.get("--network"),
+        ) {
+            (Some(account), Some(origin)) => {
+                let (files, cid) = network::fetch(ide, account, origin)?;
+                (files, Some((account, cid)))
+            }
+            (None, None) => (files::read_bundle(project)?, None),
+            _ => bail!("Use verify @ACCOUNT --network URL or verify DIR_OR_ZIP"),
+        }
     } else {
-        Tree::new()
+        (Tree::new(), None)
     };
     let src = if verify {
         bundle
@@ -310,8 +361,25 @@ fn run(
         files::read_source(project)?
     };
     ensure!(!src.is_empty(), "No source snapshot");
+    let mode = profile::Profile::choose(
+        src.get("build-profiles.json").map(Vec::as_slice),
+        opts.get("--profile"),
+        verify.then_some(&bundle),
+    )?;
+    if opts.get("--release").is_some() || opts.get("--quiet-verify").is_some() {
+        ensure!(
+            !mode.debug,
+            "A development build cannot be published as a release"
+        );
+    }
     let mut vm = vm::Vm::new(ide)?;
     let (meta, _) = vm.call("validate", json!(null), src)?;
+    if let Some((account, _)) = &listed {
+        ensure!(
+            meta["account"].as_str() == Some(*account),
+            "Release belongs to a different account"
+        );
+    }
     let profile = meta["profile"].as_str().context("Missing SDK profile")?;
     let pins: serde_json::Value = serde_json::from_str(include_str!("../../inputs.json"))?;
     ensure!(
@@ -331,7 +399,8 @@ fn run(
         || opts.get("--clean").is_some()
         || meta["locked"] != true;
     let jit = policy.disk.is_none() && opts.get("--no-jit-cache").is_none();
-    let root = if jit || !clean {
+    let purge = opts.get("--clear-cache").is_some();
+    let root = if jit || !clean || purge {
         cache_root()?
     } else {
         PathBuf::new()
@@ -343,6 +412,9 @@ fn run(
         jobs,
         if clean { "clean" } else { "incremental" }
     );
+    if clean {
+        eprintln!("Cache  Clean build");
+    }
     let host = if policy.meter || policy.memory.is_some() {
         host::Host::limited(
             ide,
@@ -354,6 +426,9 @@ fn run(
     } else {
         host::Host::new(ide, jit.then_some(root.as_path()))?
     };
+    if purge {
+        build::clear_cache(&root)?;
+    }
     let builder = build::Builder {
         ide,
         jobs,
@@ -364,7 +439,7 @@ fn run(
             Some(build::store(&root)?)
         },
     };
-    let result = builder.build(&mut vm, &meta);
+    let result = builder.build_with_profile(&mut vm, &meta, &mode);
     if result.is_err() && (policy.meter || policy.memory.is_some()) {
         eprintln!("Resources  {}", builder.host.stats());
     }
@@ -376,6 +451,8 @@ fn run(
         files::fingerprint(&result),
         builder.host.stats()
     );
+    let peak = builder.host.peak_jobs();
+    eprintln!("Compiler jobs  limit {jobs} · peak {peak} · fallbacks 0");
     let receipt = if with_record {
         let (identity, _) = vm.call("identity", json!(null), Tree::new())?;
         Some(
@@ -398,6 +475,13 @@ fn run(
             );
         }
         let mut report = verify::report(&bundle, &result, &meta)?;
+        report["jobs"] = json!({"limit":jobs,"peak":peak,"fallbacks":0});
+        if let Some(marker) = mode.marker() {
+            report["buildProfile"] = marker;
+        }
+        if let Some((_, cid)) = listed {
+            report["cid"] = json!(cid);
+        }
         if policy.meter {
             report["compilerFuel"] = json!(builder.host.gas_used());
         }
@@ -415,7 +499,9 @@ fn run(
             {
                 eprintln!("{}  {}", row["status"], row["path"])
             }
-            println!("{}", report["summary"].as_str().unwrap_or_default());
+            if opts.get("--quiet-verify").is_none() {
+                println!("{}", report["summary"].as_str().unwrap_or_default());
+            }
         }
         ensure!(
             report["ok"] == true,
@@ -460,6 +546,41 @@ fn main() -> Result<()> {
         println!("psidk {} (SDK v0.1.0-rc.1)", env!("CARGO_PKG_VERSION"));
         return Ok(());
     }
+    let root = match env::var_os("PSIDK_HOME") {
+        Some(path) => PathBuf::from(path),
+        None => env::current_exe()?
+            .parent()
+            .context("No installation directory")?
+            .to_path_buf(),
+    };
+    let ide = root.join("ide");
+    if !worker
+        && matches!(
+            cmd.as_str(),
+            "agent"
+                | "test"
+                | "test-ui"
+                | "efficiency"
+                | "debug"
+                | "deploy"
+                | "deps"
+                | "audit"
+                | "locate"
+        )
+    {
+        let words = args.collect::<Vec<_>>();
+        if cmd == "locate" {
+            return locate::run(&words);
+        }
+        install::verify_sdk(&ide)
+            .context("Run psidk install --dest DIR, then use DIR/psidk or set PSIDK_HOME")?;
+        return match cmd.as_str() {
+            "agent" => agent::run(&ide, &words),
+            "deploy" => network::deploy(&ide, &words),
+            "deps" | "audit" => project::run(&ide, &cmd, &words),
+            _ => browser_cmd::run(&ide, &cmd, &words),
+        };
+    }
     let opt = Options::parse(&cmd, args)?;
     let policy = sandbox::Policy::parse(&opt)?;
     if worker {
@@ -476,14 +597,6 @@ fn main() -> Result<()> {
             opt.get("--sdk").unwrap_or("all"),
         );
     }
-    let root = match env::var_os("PSIDK_HOME") {
-        Some(path) => PathBuf::from(path),
-        None => env::current_exe()?
-            .parent()
-            .context("No installation directory")?
-            .to_path_buf(),
-    };
-    let ide = root.join("ide");
     if cmd == "build" {
         check_output(&opt, &ide)?;
     }

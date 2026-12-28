@@ -232,6 +232,8 @@ def main():
         "The bundled Zstandard C library uses its BSD licensing option.",
         "In particular the source for MPL-2.0 components cooked-waker and option-ext",
         "is available at their respective URLs below under the Mozilla Public License 2.0.",
+        "", "PsiDE test runner and project tools",
+        (NATIVE / "src/browser_cmd/tests/LICENSE").read_text().strip(),
         "", "Upstream notices for Deno, V8 and related libraries", ""
     ]
     with concurrent.futures.ThreadPoolExecutor(6) as pool:
@@ -257,6 +259,9 @@ def main():
         notices = set(package["notices"])
         if name in missing:
             notices.add(upstream_ids[missing[name]])
+        # Both alloc crates come from dropbox/rust-alloc-no-stdlib.
+        if name == "alloc-stdlib" and not notices:
+            notices.update(rows["alloc-no-stdlib"])
         if name == "sys_traits_macros":
             notices.update(rows["sys_traits"])
         if not notices and name.startswith(("cranelift-", "wasmtime-", "pulley-")):

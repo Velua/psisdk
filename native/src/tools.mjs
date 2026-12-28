@@ -24,6 +24,21 @@ function add(path,data){
   release.set(path,data);
 }
 const actions={
+  async network(args){return (await import('./network-native.mjs')).network(args,input(),send)},
+  async agent(args){return (await import('./native-agent.mjs')).run(args,input(),send)},
+  async chainTest({script}){
+    const entropy=ops.op_get('entropy',false),previous=globalThis.crypto;
+    let at=0;
+    globalThis.crypto={...previous,getRandomValues(bytes){
+      if(!(bytes instanceof Uint8Array)||at+bytes.length>entropy.length)throw Error('Test entropy exhausted');
+      bytes.set(entropy.subarray(at,at+=bytes.length));
+      return bytes;
+    }};
+    try{return await (await import('./sdk/test-chain.mjs')).execute(script)}
+    finally{globalThis.crypto=previous}
+  },
+  async audit(args){return (await import('./audit-cli.mjs')).auditCLI(args, async()=>input())},
+  async deps(args){return (await import('./native-deps.mjs')).dependencies(args,input(),send)},
   async profile(){return profile(input())},
   async identity(){
     const {releaseIdentity}=await import('./release-git.mjs');
@@ -102,16 +117,16 @@ const actions={
       ops.op_put(path,output);
     }
   },
-  async single({kind,path}){
+  async single({kind,path,debug}){
     const code=project.get(path);
     if(!code)throw Error('Missing '+path);
     read(code);
     if(kind==='cpp'){
-      ops.op_put('work/main.cpp',code);
+      ops.op_put(debug?'work/'+path:'work/main.cpp',code);
       for(const [p,data] of headerFiles(project))ops.op_put('work/'+p,data);
       return [];
     }
-    ops.op_put('work/lib.rs',code);
+    ops.op_put(debug?'work/'+path:'work/lib.rs',code);
     const groups=groupLibraries(project);
     for(const [id,lib] of libraries)if(lib.rust)
       for(const [p,data] of groups.get(id))if(p.endsWith('.rs'))ops.op_put('work/libraries/'+id+'/'+p,data);

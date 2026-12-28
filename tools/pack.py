@@ -37,10 +37,9 @@ def package(source, dest, family, only):
             if any(p.is_symlink() for p in (src / key).rglob("*")):
                 raise ValueError("No symlinks in SDK input")
             shutil.copytree(src / key, root / key)
-        for file in ("LICENSE", "psidk", "NOTICE.md"):
-            source_dir = repo / "tools" / "rc1" if file == "psidk" else repo
-            shutil.copyfile(source_dir / file, root / file)
-        (root / "psidk").chmod(0o755)
+        # Current packs are data only. The native installer supplies itself.
+        for file in ("LICENSE", "NOTICE.md"):
+            shutil.copyfile(repo / file, root / file)
         shutil.copyfile(source / "relocation.json", root / "relocation.json")
         for key in ("cpp", "rust", "optimizer"):
             dst = root / "notices" / key

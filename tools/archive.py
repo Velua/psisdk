@@ -30,7 +30,7 @@ def archive(root,paths,out):
                     raise ValueError('Review nonportable input '+rel)
             info=tarfile.TarInfo(rel)
             info.mtime=946684800
-            info.mode=0o755 if rel in ('ide/bin/clpsi','psidk','ide/test-chain.sh','ide/pside.mjs') else 0o644
+            info.mode=0o755 if rel in ('ide/bin/clpsi','ide/test-chain.sh','ide/pside.mjs') else 0o644
             info.size=len(b)
             t.addfile(info,io.BytesIO(b))
             size+=info.size

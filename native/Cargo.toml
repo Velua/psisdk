@@ -1,6 +1,6 @@
 [package]
 name = "psidk"
-version = "0.2.0-rc.2"
+version = "0.2.0-rc.3.dev"
 edition = "2024"
 publish = false
 
@@ -8,6 +8,7 @@ publish = false
 anyhow = "1"
 libc = "0.2"
 base64 = "0.22"
+brotli-decompressor = "4.0.3"
 crc32fast = "1"
 deno_core = "=0.415.0"
 deno_error = "=0.7.1"
@@ -22,6 +23,7 @@ sha1 = "0.10"
 tar = "0.4"
 tempfile = "3"
 tokio = {version="1",features=["rt","time","macros","sync"]}
+gimli = { version = "0.33", default-features = false, features = ["read"] }
 wasmparser = {version="0.263",default-features=false}
 wasmtime = { version = "51.0.2", default-features = false, features = ["cache", "gc", "gc-drc","cranelift","parallel-compilation","runtime","std"] }
 wasmtime-wasi = {version="=51.0.2",git="https://github.com/gofractally/wasm-toolchain",rev="272c235e64e8df410252074b05890eee100f7a5c",default-features=false,features=["p1"]}

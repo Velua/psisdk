@@ -82,7 +82,7 @@ impl Names {
     }
 }
 
-fn validate(tree: &Tree, bundle: bool) -> Result<()> {
+pub(crate) fn validate(tree: &Tree, bundle: bool) -> Result<()> {
     ensure!(tree.len() <= FILES, "Too many project files");
     let mut names = Names::default();
     let (mut regular, mut sdk) = (0, 0);

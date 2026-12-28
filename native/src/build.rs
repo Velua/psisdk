@@ -80,6 +80,7 @@ impl Builder<'_> {
             eprintln!("Cache  Hit {label}");
             return Ok(bytes[32..].to_vec());
         }
+        eprintln!("Cache  Miss {label}");
         let bytes = compile()?;
         let mut tmp = NamedTempFile::new_in(cache)?;
         tmp.write_all(&Sha256::digest([id.as_bytes(), &bytes].concat()))?;
@@ -523,7 +524,18 @@ impl Builder<'_> {
         // Preserve the profile's insertion order for the imports.json digest list.
         Ok(vm.call("embed", Value::Null, linked)?.1)
     }
-    pub fn build(&self, vm: &mut Vm, meta: &Value) -> Result<Tree> {
+    pub fn build_with_profile(
+        &self,
+        vm: &mut Vm,
+        meta: &Value,
+        mode: &crate::profile::Profile,
+    ) -> Result<Tree> {
+        if mode.marker().is_some() {
+            ensure!(
+                matches!(meta["profile"].as_str(), Some("cpp" | "rust")),
+                "Configurable optimization and DWARF builds require a standalone Rust or C++ project"
+            );
+        }
         let m = &meta["manifest"];
         if m.get("selfHost").is_some() {
             self.hosted(vm, meta)?;
@@ -549,14 +561,19 @@ impl Builder<'_> {
                     names.insert(a["source"].as_str().context("artifact input")?);
                 }
                 for path in names {
-                    let (plan, inputs) =
-                        vm.call("single", json!({"kind":kind,"path":path}), Tree::new())?;
+                    let (plan, inputs) = vm.call(
+                        "single",
+                        json!({"kind":kind,"path":path,"debug":mode.debug}),
+                        Tree::new(),
+                    )?;
                     let bytes = self.cached(
                         path,
-                        json!(["single", kind, fingerprint(&inputs), plan]),
+                        json!(["single", kind, fingerprint(&inputs), plan, mode.marker()]),
                         || match kind {
-                            "cpp" => crate::cpp::standalone(&self.host, &inputs),
-                            _ => crate::single::rust(&self.host, self.ide, &inputs, &plan),
+                            "cpp" => crate::cpp::standalone(&self.host, &inputs, mode, path),
+                            _ => crate::single::rust(
+                                &self.host, self.ide, &inputs, &plan, mode, path,
+                            ),
                         },
                     )?;
                     modules.insert(path.to_owned(), bytes);
@@ -570,9 +587,54 @@ impl Builder<'_> {
         if m["typescript"] == "strict" {
             vm.call("types", Value::Null, Tree::new())?;
         }
-        Ok(vm.call("finish", Value::Null, Tree::new())?.1)
+        let mut result = vm.call("finish", Value::Null, Tree::new())?.1;
+        if let Some(marker) = mode.marker() {
+            ensure!(
+                result
+                    .insert("build-profile.json".into(), serde_json::to_vec(&marker)?)
+                    .is_none(),
+                "Reserved build profile path"
+            );
+        }
+        Ok(result)
     }
 }
 
 #[path = "hosted.rs"]
 mod hosted;
+
+// Clear only completed compiler objects. Do not touch JIT caches, temporary
+// files of concurrent jobs, or other entries in the user-selected directory.
+pub fn clear_cache(root: &Path) -> Result<()> {
+    let path = store(root)?;
+    for item in fs::read_dir(path)? {
+        let item = item?;
+        let name = item.file_name();
+        let Some(name) = name.to_str() else {
+            continue;
+        };
+        if name.len() == 64
+            && name.bytes().all(|c| c.is_ascii_hexdigit())
+            && item.file_type()?.is_file()
+            && let Err(e) = fs::remove_file(item.path())
+            && e.kind() != std::io::ErrorKind::NotFound
+        {
+            return Err(e.into());
+        }
+    }
+    Ok(())
+}
+#[test]
+fn cache_clear_is_scoped_to_compiler_objects() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let cache = store(dir.path())?;
+    let artifact = cache.join("a".repeat(64));
+    let sibling = cache.join("notes");
+    fs::write(&artifact, "test")?;
+    fs::write(&sibling, "keep")?;
+    std::os::unix::fs::symlink(&sibling, cache.join("b".repeat(64)))?;
+    clear_cache(dir.path())?;
+    assert!(!artifact.exists());
+    assert!(sibling.exists() && cache.join("b".repeat(64)).exists());
+    Ok(())
+}

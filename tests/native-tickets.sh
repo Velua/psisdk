@@ -11,7 +11,7 @@ out=$(cd "$2" && pwd -P)
 refs=${3:-}
 mkdir "$out/home" "$out/tmp"
 invoke() {
-  env -i HOME="$out/home" PATH=/nonexistent TMPDIR="$out/tmp" WASM_TOOLKIT_CACHE_DIR="$out/cache-$lang" "$exe" "$@"
+  env -i PSIDK_HOME="${PSIDK_HOME:-$(dirname "$exe")}" HOME="$out/home" PATH=/nonexistent TMPDIR="$out/tmp" WASM_TOOLKIT_CACHE_DIR="$out/cache-$lang" "$exe" "$@"
 }
 for lang in rust cpp; do
   dir=$out/$lang
@@ -33,6 +33,9 @@ for lang in rust cpp; do
   invoke verify "$zip" --report json -j 3 "$@" >"$dir/verify.json" 2>"$dir/verify.log" || { cat "$dir/verify.log"; exit 1; }
   tail -3 "$dir/verify.log"
   grep -q '"ok": true' "$dir/verify.json"
+  invoke deploy "$zip" --network https://example.org --account tickets --list >"$dir/deploy.json"
+  grep -q '"account": "verify-tkt"' "$dir/deploy.json"
+  grep -q '"dryRun": true' "$dir/deploy.json"
   if [ "${PSIDK_METER_VERIFY:-0}" = 1 ]; then
     # These fixtures run with exactly the same inputs on macOS and Linux.
     # Re-measure both hosts when intentionally changing the toolchain.

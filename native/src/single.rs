@@ -45,11 +45,11 @@ fn source(root: &Path, path: &str, data: &[u8]) -> Result<()> {
 fn compile(
     host: &Host,
     root: &Path,
-    has_plan: bool,
     entry: &str,
     out: &str,
     id: Option<&str>,
     options: Vec<String>,
+    mode: &crate::profile::Profile,
 ) -> Result<()> {
     let mut args = [
         "rustc",
@@ -68,25 +68,31 @@ fn compile(
     } else {
         args.push("cdylib".into());
     }
-    args.extend(
-        [
-            "--color",
-            "never",
-            "-Cpanic=abort",
-            "-Copt-level=z",
-            "-Ccodegen-units=1",
-            "-Clinker-plugin-lto",
-            "-Cstrip=symbols",
-        ]
-        .map(str::to_owned),
-    );
-    if id.is_none() {
-        args.extend(["-Clink-arg=--lto-O2", "-Clink-arg=--threads=1"].map(str::to_owned));
+    args.extend(["--color", "never", "-Cpanic=abort"].map(str::to_owned));
+    let level = mode
+        .level
+        .as_deref()
+        .unwrap_or(if mode.debug { "0" } else { "z" });
+    args.push(format!("-Copt-level={level}"));
+    if mode.debug {
+        args.extend(["-Cdebuginfo=2", "-Cdwarf-version=4", "-Cstrip=none"].map(str::to_owned));
+        if id.is_none() {
+            args.extend(["--crate-name", "pside_debug"].map(str::to_owned));
+        }
+    } else {
+        args.extend(
+            [
+                "-Ccodegen-units=1",
+                "-Clinker-plugin-lto",
+                "-Cstrip=symbols",
+            ]
+            .map(str::to_owned),
+        );
+        if id.is_none() {
+            args.extend(["-Clink-arg=--lto-O2", "-Clink-arg=--threads=1"].map(str::to_owned));
+        }
     }
     args.push("-Clink-self-contained=no".into());
-    if has_plan {
-        args.push("-Ldependency=/work".into());
-    }
     args.extend(options);
     args.extend([format!("/{entry}"), "-o".into(), format!("/{out}")]);
     let env = [
@@ -118,9 +124,20 @@ fn compile(
     Ok(())
 }
 
-pub fn rust(host: &Host, ide: &Path, inputs: &Tree, plan: &Value) -> Result<Vec<u8>> {
+pub fn rust(
+    host: &Host,
+    ide: &Path,
+    inputs: &Tree,
+    plan: &Value,
+    mode: &crate::profile::Profile,
+    path: &str,
+) -> Result<Vec<u8>> {
     let libs: Vec<(String, Library)> = serde_json::from_value(plan.clone())?;
-    let has_plan = !libs.is_empty();
+    let search: Vec<String> = if libs.is_empty() {
+        vec![]
+    } else {
+        vec!["-Ldependency=/work".into()]
+    };
     let dir = tempfile::Builder::new()
         .prefix("psidk-rust-")
         .permissions(fs::Permissions::from_mode(0o700))
@@ -128,10 +145,15 @@ pub fn rust(host: &Host, ide: &Path, inputs: &Tree, plan: &Value) -> Result<Vec<
     let root = dir.path();
     fs::create_dir(root.join("tmp"))?;
     bootstrap(ide, root)?;
+    let main = if mode.debug {
+        format!("work/{path}")
+    } else {
+        "work/lib.rs".into()
+    };
     source(
         root,
-        "work/lib.rs",
-        inputs.get("work/lib.rs").context("Missing work/lib.rs")?,
+        &main,
+        inputs.get(&main).context("Missing Rust source")?,
     )?;
 
     let mut crates: Vec<(String, String)> = Vec::new();
@@ -158,7 +180,7 @@ pub fn rust(host: &Host, ide: &Path, inputs: &Tree, plan: &Value) -> Result<Vec<
                 source(root, key, data)?;
             }
         }
-        let mut options = Vec::new();
+        let mut options = search.clone();
         for feature in lib.features {
             ensure!(name_ok(&feature), "Invalid Rust library feature");
             options.extend(["--cfg".into(), format!("feature=\"{feature}\"")]);
@@ -171,22 +193,16 @@ pub fn rust(host: &Host, ide: &Path, inputs: &Tree, plan: &Value) -> Result<Vec<
             options.extend(["--extern".into(), path.clone()]);
         }
         let out = format!("work/lib{id}.rlib");
-        compile(host, root, has_plan, &entry, &out, Some(&id), options)?;
+        compile(host, root, &entry, &out, Some(&id), options, mode)?;
         crates.push((name, format!("{id}=/{out}")));
     }
-    let external = crates
-        .into_iter()
-        .flat_map(|(_, path)| ["--extern".into(), path])
-        .collect();
-    compile(
-        host,
-        root,
-        has_plan,
-        "work/lib.rs",
-        "work/lib.wasm",
-        None,
-        external,
-    )?;
+    let mut external = search;
+    external.extend(
+        crates
+            .into_iter()
+            .flat_map(|(_, path)| ["--extern".into(), path]),
+    );
+    compile(host, root, &main, "work/lib.wasm", None, external, mode)?;
     let code = fs::read(root.join("work/lib.wasm"))?;
     wasmtime::Module::validate(&wasmtime::Engine::default(), &code)
         .map_err(|e| anyhow::anyhow!("Invalid linked Rust module: {e:#}"))?;

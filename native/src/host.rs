@@ -111,6 +111,8 @@ pub struct Host {
     engine: Engine,
     cache: Option<Cache>,
     commands: [Mutex<Option<InstancePre<Job>>>; TOOLS.len()],
+    running: AtomicUsize,
+    peak: AtomicUsize,
     hits: AtomicUsize,
     loads: AtomicUsize,
     budget: meter::Budget,
@@ -136,6 +138,8 @@ impl Host {
             engine: Engine::new(&config).map_err(runtime)?,
             cache,
             commands: std::array::from_fn(|_| Mutex::new(None)),
+            running: AtomicUsize::new(0),
+            peak: AtomicUsize::new(0),
             hits: AtomicUsize::new(0),
             loads: AtomicUsize::new(0),
             budget: meter::Budget::new(max_memory, gas_limit, meter),
@@ -210,7 +214,10 @@ impl Host {
             nanos: 946_684_800_000_000_000,
             seed: (tool == TOOLS[0]).then_some(0x3a81b932),
         };
+        let active = self.running.fetch_add(1, Relaxed) + 1;
+        self.peak.fetch_max(active, Relaxed);
         let result = self.budget.invoke(&command, job);
+        self.running.fetch_sub(1, Relaxed);
         crate::sandbox::before_write(0)?;
         if let Err(err) = result
             && !matches!(err.downcast_ref::<I32Exit>(), Some(I32Exit(0)))
@@ -223,6 +230,10 @@ impl Host {
             );
         }
         Ok(())
+    }
+
+    pub fn peak_jobs(&self) -> usize {
+        self.peak.load(Relaxed)
     }
 
     pub fn gas_used(&self) -> u64 {

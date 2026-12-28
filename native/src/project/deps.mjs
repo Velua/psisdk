@@ -1,0 +1,115 @@
+import { checkDependencies, dependencyTool } from "./dependency-reads.mjs";
+import {
+  resolveInterfaces,
+  describeCheck,
+  readLock,
+} from "./interface-project.mjs";
+import { vendorLibrary, libraryPlan } from "./project-libraries.mjs";
+import { accountName, json } from "./interface-compat.mjs";
+
+function pick(source, id) {
+  accountName(id);
+  for (const name of [
+    "interfaces/" + id + "/service.schema.json",
+    "deps/" + id + "/contract.json",
+    "service/" + id + ".json",
+    id + ".json",
+    "service.schema.json",
+  ])
+    if (source.has(name)) return source.get(name);
+  throw Error("No schema for @" + id + " in the selected folder");
+}
+
+// The native host passes immutable snapshots and writes any resulting tree.
+// No SDK module gets filesystem access.
+export async function dependencies(values, tree, send) {
+  const {action}=values;
+  const partition=prefix=>new Map([...tree].filter(([p])=>p.startsWith(prefix))
+    .map(([p,b])=>[p.slice(prefix.length),b]));
+  const input=partition('project/');
+  const files = input.has("source/pside.json")
+    ? new Map(
+        [...input]
+          .filter(([name]) => name.startsWith("source/"))
+          .map(([name, b]) => [name.slice(7), b]),
+      )
+    : input;
+  if (!files.has("pside.json"))
+    throw Error("Expected a project or source-bearing release.");
+  const source = values.source ? partition('source/') : null;
+  const target = source
+    ? {
+        contract: async (id) => pick(source, id),
+        plugin: async (id) => {
+          const data =
+            source.get(id + ".wasm") ??
+            source.get(id + ".wasm.br") ??
+            source.get("client/client-plugin.wasm");
+          if (!data)
+            throw Error(
+              "Missing client plugin for @" + id + " in the selected folder",
+            );
+          return data;
+        },
+        querySchema: async (id) => {
+          const data =
+            source.get(id + ".bin") ?? source.get("schema/schema.bin");
+          if (!data)
+            throw Error(
+              "Missing query schema for @" + id + " in the selected folder",
+            );
+          return data;
+        },
+      }
+    : undefined;
+  let report, output, message;
+  if (action === "vendor") {
+    if (!source)
+      throw Error(
+        "Choose a library directory with --source and identify its --publisher.",
+      );
+    output = await vendorLibrary(files, source, values.publisher);
+    message = "Vendored source library into a new project snapshot.";
+  } else if (action === "check") {
+    await libraryPlan(files);
+    await resolveInterfaces(files, { partial: true });
+    report = await checkDependencies(files, {
+      target,
+      network: values.network,
+    });
+    if (source) report.target = "Selected local snapshot";
+    message = describeCheck(report);
+  } else if (action === "export") {
+    const id = accountName(values.account);
+    const root = "interfaces/" + id + "/";
+    output = new Map(
+      [...input]
+        .filter(([p]) => p.startsWith(root))
+        .map(([p, b]) => [p.slice(root.length), b]),
+    );
+    if (!output.size)
+      throw Error("Choose a built provider folder with interfaces for @" + id);
+    message = "Exported interface @" + id;
+  } else {
+    const res = await dependencyTool(files, {
+      ...values,
+      action,
+      from: source ? json(pick(source, values.account)) : undefined,
+    });
+    if (action === "list") {
+      report = {
+        ...readLock(files),
+        resolvedLibraries: Object.fromEntries(await libraryPlan(files)),
+      };
+      message = JSON.stringify(report, null, 2);
+    } else message = res.message;
+    output = res.files ?? (values.out ? res.bindings : undefined);
+  }
+  if (output) {
+    if (!values.out)
+      throw Error("Choose --out NEW_DIR for the resulting snapshot.");
+    if(send) send(output);
+  } else if (values.out)
+    throw Error("This command prints a report. Omit --out.");
+  return { report, message, files: send ? undefined : output };
+}

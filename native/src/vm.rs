@@ -116,6 +116,12 @@ impl Vm {
             let mut code = String::from_utf8(sdk_read(ide, path)?)?;
             // Expose pure RC1 validators and profile data to the native scheduler.
             match path.as_str() {
+                "store-read.mjs" => {
+                    code = code.replace(
+                        "signal: controller.signal,",
+                        "signal: controller.signal, nativeLimit: max,",
+                    )
+                }
                 "verify.mjs" => code.push_str(
                     "\nexport {recipe,copyTree,opaqueInput,simpleAsset,metadata,sidecars};",
                 ),
@@ -156,6 +162,21 @@ impl Vm {
             }
             modules.push((origin.join(path)?, code));
         }
+        // These adapters are part of this executable. Never import command
+        // implementations or host capabilities from a project checkout.
+        for (name, code) in [
+            ("native-agent.mjs", include_str!("agent/tool.mjs")),
+            ("network-native.mjs", include_str!("network/codec.mjs")),
+            ("ai-audit.mjs", include_str!("project/ai-audit.mjs")),
+            (
+                "audit-project.mjs",
+                include_str!("project/audit-project.mjs"),
+            ),
+            ("audit-cli.mjs", include_str!("project/audit-cli.mjs")),
+            ("native-deps.mjs", include_str!("project/deps.mjs")),
+        ] {
+            modules.push((origin.join(name)?, code.to_owned()));
+        }
         let executor = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()?;
@@ -193,7 +214,15 @@ impl Vm {
     pub fn call(&mut self, op: &str, args: Value, tree: Tree) -> Result<(Value, Tree)> {
         let _entered = self.executor.enter();
         let state = self.runtime.op_state();
-        state.borrow_mut().borrow_mut::<Data>().input = tree;
+        let mut input = tree;
+        // Only the WASI test chain needs entropy. Keep release builders pure.
+        if op == "chainTest" {
+            use std::io::Read;
+            let mut random = vec![0; 65536];
+            std::fs::File::open("/dev/urandom")?.read_exact(&mut random)?;
+            input.insert("entropy".into(), random);
+        }
+        state.borrow_mut().borrow_mut::<Data>().input = input;
         let script = format!(
             "callTool({}, {})",
             serde_json::to_string(op)?,

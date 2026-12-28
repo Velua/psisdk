@@ -1,11 +1,15 @@
 //! Read-only loopback host for the portable editor. No project directory,
 //! signing endpoint, deployment target, credentials or outbound proxy.
 use anyhow::{Context, Result, ensure};
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 use std::{
     collections::BTreeSet,
     io::{self, Read, Write},
     net::{Ipv4Addr, TcpListener, TcpStream},
-    path::Path,
+    path::{Path, PathBuf},
     thread,
     time::{Duration, Instant},
 };
@@ -48,14 +52,20 @@ pub(crate) fn site_sources(source: &str) -> Result<BTreeSet<String>> {
     Ok(sources)
 }
 
-struct Site<'a> {
-    ide: &'a Path,
+struct Site {
+    ide: PathBuf,
     host: String,
     sources: BTreeSet<String>,
+    tests: bool,
 }
 
-impl Site<'_> {
+impl Site {
     fn content(&self, key: &str) -> Option<(&'static str, Vec<u8>)> {
+        if self.tests
+            && let Some(bytes) = crate::browser_cmd::asset(key)
+        {
+            return Some((mime(key), bytes.to_vec()));
+        }
         if matches!(key, "target.json" | "ai/session") {
             return Some(("application/json", b"null\n".to_vec()));
         }
@@ -66,7 +76,7 @@ impl Site<'_> {
         {
             // This also restricts the three subtrees to pinned inventory files
             // and rechecks each digest immediately before sending the bytes.
-            return crate::sdk_read(self.ide, key)
+            return crate::sdk_read(&self.ide, key)
                 .ok()
                 .map(|data| (mime(key), data));
         }
@@ -174,9 +184,10 @@ pub fn serve(ide: &Path, port: u16) -> Result<()> {
     let listener =
         TcpListener::bind((Ipv4Addr::LOCALHOST, port)).context("binding PsiDE to IPv4 loopback")?;
     let site = Site {
-        ide,
+        ide: ide.to_owned(),
         host: listener.local_addr()?.to_string(),
         sources,
+        tests: false,
     };
     println!("PsiDE  http://{}/", site.host);
     println!("Local editing, builds and tests only. Signing and deployment are disabled.");
@@ -194,6 +205,62 @@ pub fn serve(ide: &Path, port: u16) -> Result<()> {
         }
     });
     anyhow::bail!("PsiDE listener stopped")
+}
+
+/// A test session can own a short-lived read-only site without exposing its
+/// working tree or browser connection over HTTP.
+pub(crate) struct TestSite {
+    pub host: String,
+    stopping: Arc<AtomicBool>,
+    workers: Vec<thread::JoinHandle<()>>,
+}
+
+impl TestSite {
+    pub fn start(ide: &Path) -> Result<Self> {
+        let listener = Arc::new(TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?);
+        let site = Arc::new(Site {
+            ide: ide.to_owned(),
+            host: listener.local_addr()?.to_string(),
+            tests: true,
+            sources: site_sources(std::str::from_utf8(&crate::sdk_read(
+                ide,
+                "site-sources.mjs",
+            )?)?)?,
+        });
+        let mut test = Self {
+            host: site.host.clone(),
+            stopping: Arc::new(AtomicBool::new(false)),
+            workers: Vec::new(),
+        };
+        for _ in 0..4 {
+            let (site, listener, stopping) =
+                (site.clone(), listener.clone(), test.stopping.clone());
+            test.workers.push(thread::Builder::new().spawn(move || {
+                for stream in listener.incoming() {
+                    if stopping.load(Ordering::Acquire) {
+                        break;
+                    }
+                    let Ok(stream) = stream else { break };
+                    let _ = site.respond(stream);
+                }
+            })?);
+        }
+        Ok(test)
+    }
+}
+
+impl Drop for TestSite {
+    fn drop(&mut self) {
+        self.stopping.store(true, Ordering::Release);
+        // Wake the waiting accepts. Each worker observes stopping and exits
+        // without responding, even if the browser is still closing a stream.
+        for _ in &self.workers {
+            let _ = TcpStream::connect(&self.host);
+        }
+        for worker in self.workers.drain(..) {
+            let _ = worker.join();
+        }
+    }
 }
 
 #[cfg(test)]
@@ -266,8 +333,9 @@ mod tests {
     #[test]
     fn no_authority_or_native_files() -> Result<()> {
         let site = Site {
-            ide: Path::new("."),
+            ide: PathBuf::from("."),
             host: HOST.into(),
+            tests: false,
             sources: site_sources(
                 "export const siteSources = [\n // modules\n \"index.html\", \"desk.mjs\",\n];",
             )?,
@@ -278,6 +346,9 @@ mod tests {
             "deploy",
             "source-setup.json",
             "ai/propose",
+            "test-page.html",
+            "test-runner.mjs",
+            "test-bundle-worker.mjs",
         ] {
             assert!(site.content(key).is_none());
         }

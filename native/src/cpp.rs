@@ -197,11 +197,18 @@ pub fn service(host: &Host, ide: &Path, files: &Tree) -> Result<Vec<u8>> {
     )
 }
 
-pub fn standalone(host: &Host, files: &Tree) -> Result<Vec<u8>> {
-    ensure!(
-        files.contains_key("work/main.cpp"),
-        "Missing standalone C++ source"
-    );
+pub fn standalone(
+    host: &Host,
+    files: &Tree,
+    mode: &crate::profile::Profile,
+    path: &str,
+) -> Result<Vec<u8>> {
+    let entry = if mode.debug {
+        format!("work/{path}")
+    } else {
+        "work/main.cpp".into()
+    };
+    ensure!(files.contains_key(&entry), "Missing standalone C++ source");
     let tmp = workspace(files)?;
     let root = tmp.path();
     fs::create_dir(root.join("sysroot"))?;
@@ -209,12 +216,28 @@ pub fn standalone(host: &Host, files: &Tree) -> Result<Vec<u8>> {
         "clang++ --target=wasm32-unknown-unknown -std=c++20 -ffreestanding -fno-exceptions -fno-rtti -nostdinc",
     );
     clang.extend(headers(files).into_iter().map(|p| format!("-I{p}")));
-    clang.extend(words(
-        "-Werror=date-time -Os -flto=full -c /work/main.cpp -o /work/main.o",
-    ));
-    let ld = words(
-        "wasm-ld --threads=1 --no-entry --export-all --strip-all --lto-O2 /work/main.o -o /work/main.wasm",
-    );
+    clang.push("-Werror=date-time".into());
+    let level = mode
+        .level
+        .as_deref()
+        .unwrap_or(if mode.debug { "0" } else { "s" });
+    clang.push(format!("-O{level}"));
+    clang.extend(words(if mode.debug {
+        "-g -gdwarf-4"
+    } else {
+        "-flto=full"
+    }));
+    clang.extend([
+        "-c".into(),
+        format!("/{entry}"),
+        "-o".into(),
+        "/work/main.o".into(),
+    ]);
+    let mut ld = words("wasm-ld --threads=1 --no-entry --export-all");
+    if !mode.debug {
+        ld.extend(words("--strip-all --lto-O2"));
+    }
+    ld.extend(words("/work/main.o -o /work/main.wasm"));
     compile(
         host,
         &[
