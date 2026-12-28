@@ -1,0 +1,247 @@
+{
+  "compilerSha256": "741861e97e67b42a6ae1ff6fe817cad2cc2a90b063e407b588753bbe6a45114b",
+  "target": "wasm32-wasip1",
+  "provenance": {
+    "ipfs-core": {
+      "sources": {
+        "Ipfs/core/Cargo.toml": "e19f29c48f3dc315f16cfbddbf01a50b9b8ef5f36cb7e07c7145701c66acab4a",
+        "Ipfs/core/src/lib.rs": "f02d87bc8b6934301ac0e422fd85672333be39a450c9a6358d35f85b5e730495"
+      },
+      "externs": {
+        "brotli": "libbrotli-3eaee74b25e1cd0e.rlib",
+        "psio": "libpsio-481b101a425cf523.rlib",
+        "serde_json": "libserde_json-43ddabf68936791c.rlib",
+        "sha2": "libsha2-79b376e4b67cd3bd.rlib"
+      }
+    },
+    "profiles-core": {
+      "sources": {
+        "Profiles/core/Cargo.toml": "2fe6acbd5b0ea579895675568f933d0dbe290db37651ea80d1d01a5fdd039d19",
+        "Profiles/core/src/lib.rs": "d54324948e99d03651d8a3e7ded81959b0e8fe168eea591a8be34f7086ae35df"
+      },
+      "externs": {
+        "psibase": "libpsibase.rlib",
+        "psibase_user_workspace_hack": "libpsibase_user_workspace_hack-3bb9e01c0e453152.rlib",
+        "psio": "libpsio-481b101a425cf523.rlib",
+        "serde": "libserde-25a509493fe685aa.rlib"
+      }
+    },
+    "profiles": {
+      "sources": {
+        "Profiles/service/Cargo.toml": "562eb0463ff65870181376f63788c4d12570c039abe0913d1d2a498d0aab36be",
+        "Profiles/service/src/lib.rs": "9980fe2506db218c80ad632881872b7f0afde1e373092510ab0447480c7e35c8",
+        "Profiles/service/src/tests.rs": "3266dcca0b24edfc900a26a9a87573b2ee3b922f13d78d6ba36410e691f9981e"
+      },
+      "externs": {
+        "async_graphql": "libasync_graphql-24628504dd8cb460.rlib",
+        "profiles_core": "@profiles-core",
+        "psibase": "libpsibase.rlib",
+        "psibase_user_workspace_hack": "libpsibase_user_workspace_hack-3bb9e01c0e453152.rlib",
+        "psibase_macros": "libpsibase_macros-59b1ea716d676bac.rlib",
+        "psibase_service": "libpsibase_service-93cb2e1d71b05438.rlib",
+        "psio": "libpsio-481b101a425cf523.rlib",
+        "serde": "libserde-25a509493fe685aa.rlib",
+        "serde_json": "libserde_json-43ddabf68936791c.rlib"
+      }
+    },
+    "ipfs": {
+      "sources": {
+        "Ipfs/service/Cargo.toml": "ad79e8d370f48ab505a84e00b5216641c51f91c841c07a980dd39bc4903bb29d",
+        "Ipfs/service/src/apps.rs": "06c1ad22e917ee15a22ddae1d245efd16697fbf4c9c310fe6e528d26e27bd1e8",
+        "Ipfs/service/src/lib.rs": "00119a360b726d1a7f001a2b8327266ef6191485221b348d6f9daa73d98e2031",
+        "Ipfs/service/src/store.rs": "ac54cf061245d875634c49d82f0d0c0ce4cae18ced21a3c305b5a6abae164f61",
+        "Ipfs/service/src/tests.rs": "66db014cb46d8ed417192f37f72a6c67101dfc65cbb9cf12eda081dcf4084f87",
+        "Ipfs/service/src/tests/apps.rs": "beb10d794fc73c455948e43e6a08ba69df4aed845482a2bce8d683b873f34bb3",
+        "Ipfs/service/src/tests/compressed.rs": "7d589b9001cbb46eba4287b1e302533239e4203e382be4757c2c6ffa16cd1411",
+        "Ipfs/service/src/tests/deploy.rs": "052a57074dad14f89b86441d06065776da359ffa1f149b286949b6d52b9d9a2c",
+        "Ipfs/service/src/tests/install.rs": "1d1369affb6872cc467b1b3d57f27140cfdcc1b72916007555eff805221fac9a",
+        "Ipfs/service/src/tests/published.rs": "3bba33d2b3022c302607c4b8b924dfec1e3e75d8950cb16ab4cdbbbadcb279e4",
+        "Ipfs/service/src/tests/put_stat.rs": "cd334cacb5716cf2382b94f84bbe39d2ffa66820eda292f13f5ab41f1d3c04a7",
+        "Ipfs/service/src/tests/site.rs": "222882358d6985a1a27545c16cf486e23f737a1bc797c87f279bc2f2d36ded9a",
+        "Ipfs/service/src/tests/site_changed.rs": "b3bbef931b4869f2f6c1fbc9bc4fcb43b77a9c5e743acf61f92bc427156c9cfa",
+        "Ipfs/service/src/tests/store_listings.rs": "9062d9659c14f6833d367f2e039a0c8495dbcb769fac89750b0f6a7099293328",
+        "Ipfs/service/src/tests/write_if.rs": "e571349ad716095c8dbe6b7b20b746f354949d10f9dad9680901755a0a541927"
+      },
+      "externs": {
+        "async_graphql": "libasync_graphql-24628504dd8cb460.rlib",
+        "event_wire": "libevent_wire-6f6fb86794d518c2.rlib",
+        "ipfs_core": "@ipfs-core",
+        "psibase": "libpsibase.rlib",
+        "psibase_user_workspace_hack": "libpsibase_user_workspace_hack-3bb9e01c0e453152.rlib",
+        "psibase_macros": "libpsibase_macros-59b1ea716d676bac.rlib",
+        "psibase_service": "libpsibase_service-93cb2e1d71b05438.rlib",
+        "psio": "libpsio-481b101a425cf523.rlib",
+        "serde": "libserde-25a509493fe685aa.rlib",
+        "serde_json": "libserde_json-43ddabf68936791c.rlib"
+      }
+    },
+    "r-ipfs": {
+      "sources": {
+        "Ipfs/query-service/Cargo.toml": "46b7d5669a6821a94835b4f7a2a07fa35b0ddbb4fbb456d39186b04da230242e",
+        "Ipfs/query-service/src/apps.rs": "d2d4d3787152eee3ea994d896f2786fd4baa1e5a443aad40cc4b8a0acf520885",
+        "Ipfs/query-service/src/lib.rs": "b2a5edaafa1757666f5faba1cedbaeee113d3f420580574d5e53780d071a6d80",
+        "Ipfs/query-service/src/site.rs": "54127469d124b54b35c0fcfd44cadf5361ae0cc42994eb711a45fddef2148742"
+      },
+      "externs": {
+        "async_graphql": "libasync_graphql-24628504dd8cb460.rlib",
+        "ipfs": "@ipfs",
+        "ipfs_core": "@ipfs-core",
+        "psibase": "libpsibase.rlib",
+        "psibase_user_workspace_hack": "libpsibase_user_workspace_hack-3bb9e01c0e453152.rlib",
+        "psibase_service": "libpsibase_service-93cb2e1d71b05438.rlib",
+        "psio": "libpsio-481b101a425cf523.rlib",
+        "serde": "libserde-25a509493fe685aa.rlib",
+        "serde_json": "libserde_json-43ddabf68936791c.rlib"
+      }
+    },
+    "psibase_client_plugin": {
+      "sources": {
+        "psibase_client_plugin/Cargo.toml": "3dce623a32d141e2c60e110cd788c03a739ccf309847d45d7687806d4b4a38cb",
+        "psibase_client_plugin/apps.txt": "012b9f4e13adfaa4a59fe1e29b348eae11c5cd6c8161f7a4fc55c1b96181a128",
+        "psibase_client_plugin/src/apps.rs": "1b653b29ab1af975a6bbd1140ad1124091ce39404e51470a6c38824d076323ad",
+        "psibase_client_plugin/src/badge.rs": "21db51dcd4ed8030bc256c71d0f27c651ee977c93e04c3bcf40bc20bcfc2b8a0",
+        "psibase_client_plugin/src/call.rs": "f639d2e302d042ba60be51b28d051d0be8a35aa653f3798cb43f4993e5f96182",
+        "psibase_client_plugin/src/card.rs": "58aece4570aa04b27a81b40001480fd553d9e7ff878e9ef79ff99ddee2297569",
+        "psibase_client_plugin/src/command.rs": "fc764e43bfcf54ec50d1acbf565b721e12270a53c2f35a1f197834315986c392",
+        "psibase_client_plugin/src/envelope.rs": "7fd61a01802effad38702f39e50eaec5b0e1615e1579064d19db79991350e6f0",
+        "psibase_client_plugin/src/host.rs": "9d30eb3372c7e307b921d5fc219209eb6b95513fdffe04c3cb225081a238283e",
+        "psibase_client_plugin/src/lib.rs": "b98773936be6b8d0e57292d4f8385ba376d672acb98db778dd80ad26e8a97ee7",
+        "psibase_client_plugin/src/live.rs": "02772e203ce8c3d6de6839ac1a0cdc73c4726d7c342b56a1078a261a34b0a9d9",
+        "psibase_client_plugin/src/macros.rs": "bf377904e429cd34897e6829c2f51e44c098227b1063e06dbf4c9a2501a5c64b",
+        "psibase_client_plugin/src/message.rs": "5e40ccb3d122eff59c226eacf3f2f04a61593be042253dca88659a8a8f63136c",
+        "psibase_client_plugin/src/message_calls.rs": "2d52ba8e01d44aa8cc89be48339a27d8b5f0065745d8c097b9c39019f2c4d6e2",
+        "psibase_client_plugin/src/names.rs": "cc23fe9fa9eaee218a6ec1a2f613b302150a835a89ee46b59459878cc242ce83",
+        "psibase_client_plugin/src/names/kept.rs": "38f2549ac42b9f3f03792467d4e3430833fd6ca1124c0c2167eecea96f8f4e09",
+        "psibase_client_plugin/src/page.rs": "9b0660f111f3602b10cc8984da08bba020be86a25162c686c5d173352d84489a",
+        "psibase_client_plugin/src/rt.rs": "71a29f24744ef9c12a0400cf2d1c301011006f89d8cb7b04a46fc0ec5ce3b2d8",
+        "psibase_client_plugin/src/stamp.rs": "abbb232294923fe57311f11c2439066db77cdef3c18e4fef97af22aea7446636",
+        "psibase_client_plugin/src/store.rs": "8e691949b6f3f7af8e850e771755768d522a90b4562690f7c767f270023e9ef8",
+        "psibase_client_plugin/src/table.rs": "552daa8d5584e3417f7cb8374c8ab9da5aeaee930007c1eb4d4a2f243fab506e",
+        "psibase_client_plugin/src/term.rs": "5a350c7522e6246b7f117ae2e0144066d82993de29feb15cdb26602c7b033010",
+        "psibase_names/src/account-model.bin": "82661aaada730f9e63ddf819d7c918a96080814bc4ed858d7b2f6d93322f9e5c",
+        "psibase_names/src/account_number.rs": "8fed39e97c0bec5ac75fa6ca368cf92e88c438ecbcf9321b17dfb5cc6daa6b5c",
+        "psibase_names/src/lib.rs": "da6d9107c638a735ac827251b2ebc03fec22026de9b019b9c1d0f265659f484e",
+        "psibase_names/src/name_encoder.rs": "7bed01505de4bd26df0e94125cb097260324f46c20aacdce34efbe530f5904ad",
+        "psibase_names/src/tests.rs": "b884fb065821c41e9f534db495a413a4261d621c44d3bd006e8b0967bf37783f"
+      },
+      "externs": {
+        "paste": "paste-c59ea924b1f243a5.wasm",
+        "psio": "libpsio-481b101a425cf523.rlib",
+        "ratatui": "libratatui-04f75d28458e1c2d.rlib"
+      }
+    },
+    "client-picture": {
+      "sources": {
+        "ClientPicture/Cargo.toml": "b58c81f5c34ed9c65d3030e6e71543acf7fc0d59bef399ae9eaaae1f9cc7454c",
+        "ClientPicture/src/lib.rs": "c694805a1fb0d571a99437a49e81a1302b6e7248cca440d098ff7c1d9dd14ad6"
+      },
+      "externs": {
+        "psibase_client_plugin": "@psibase_client_plugin",
+        "psio": "libpsio-481b101a425cf523.rlib"
+      }
+    },
+    "nft-client-api": {
+      "sources": {
+        "Nft/client-plugin/api/Cargo.toml": "8ee6bb5ec5c20fc1133df026dfafef5691da9f8b6a534bae67ce6f90199e453a",
+        "Nft/client-plugin/api/src/lib.rs": "2bf0db3f8eec0d3a82f4fb0d54bedafdf1c2114160860ab7fb8d726f7aa1a5fa"
+      },
+      "externs": {
+        "psibase_client_plugin": "@psibase_client_plugin",
+        "psio": "libpsio-481b101a425cf523.rlib"
+      }
+    },
+    "tokens-client-api": {
+      "sources": {
+        "Tokens/client-plugin/api/Cargo.toml": "1927e2070623f656c30c0657b9550d921efed4bab7722fa24c75dfa5cb53372c",
+        "Tokens/client-plugin/api/schema.bin": "fbac3a774a065d0bf3402a2f9b19c548b45705c45f3ce58e46a35471036103fc",
+        "Tokens/client-plugin/api/src/lib.rs": "bdbd2e3b104998e192406243556d5693a96fdbe0a519a07c9949b897024c7520",
+        "Tokens/client-plugin/api/src/live_schema.rs": "e867f1996745233eb2616d13394559df5b671280c56d9633de0b66a763e5184c"
+      },
+      "externs": {
+        "psibase_client_plugin": "@psibase_client_plugin",
+        "psio": "libpsio-481b101a425cf523.rlib"
+      }
+    },
+    "ai-client-api": {
+      "sources": {
+        "Ai/client-plugin/api/Cargo.toml": "45c655588e39c31b244db6f93df15460acc72d062f122b1eaccd76c08d50ef44",
+        "Ai/client-plugin/api/src/lib.rs": "4b9909101d6cfaae7a524b5ea0f9e16db221eff985e9f1183d340dbf1cf63517"
+      },
+      "externs": {
+        "psibase_client_plugin": "@psibase_client_plugin",
+        "psio": "libpsio-481b101a425cf523.rlib"
+      }
+    },
+    "xfiles-client-api": {
+      "sources": {
+        "XFiles/api/Cargo.toml": "f0879bf035dbbeb08087e926e71a914cd991e0ae16bca4b3a44b347ef10e4741",
+        "XFiles/api/src/lib.rs": "62fa010d2c6b9a4ac1f90a785451ab9a0a15f12f1529562ad52e15ae664137fd"
+      },
+      "externs": {
+        "psibase_client_plugin": "@psibase_client_plugin",
+        "psio": "libpsio-481b101a425cf523.rlib"
+      }
+    },
+    "ipfs-client-api": {
+      "sources": {
+        "Ipfs/api/Cargo.toml": "adba07117ffaa11656ca9290c59e3f9c6920653ded1dd3093b23aab56194b055",
+        "Ipfs/api/src/apps.rs": "035b4b48d6e068aac4d639b2565f91610748433c9b62032d4a3e851aa965ac23",
+        "Ipfs/api/src/hosts.rs": "464be1c5c4b00975e388d9a722c5b0c074377ec9f4207f190984a8c5342ddd7d",
+        "Ipfs/api/src/lib.rs": "a4f5d6a522905962ee769b989467886327ba63dde3ee9ad925e8bcee561c7e31",
+        "Ipfs/api/src/local.rs": "2c4a1a4369aa8c6adcf7b3b84c2ad41d459a162cd31ea2773f1298767bd331fe"
+      },
+      "externs": {
+        "psibase_client_plugin": "@psibase_client_plugin",
+        "psio": "libpsio-481b101a425cf523.rlib",
+        "sha2": "libsha2-79b376e4b67cd3bd.rlib",
+        "xfiles_client_api": "@xfiles-client-api"
+      }
+    },
+    "git-client-api": {
+      "sources": {
+        "git/api/Cargo.toml": "7eaef46715d97fdbf5ec459fd901f0c3b9617b5a9230c0c0e0742e8073acd0a2",
+        "git/api/src/lib.rs": "351d30d126dacdeb1d78e532ec45985ced5d01cc6f2b61823d0f708cf1638195"
+      },
+      "externs": {
+        "psibase_client_plugin": "@psibase_client_plugin",
+        "psio": "libpsio-481b101a425cf523.rlib"
+      }
+    },
+    "github-client-api": {
+      "sources": {
+        "github/api/Cargo.toml": "3eb8c5c647b870c963c29b30e1dbcc88973c5e3a247ee2107fdb9b85f1cf7705",
+        "github/api/src/lib.rs": "29c830bb183cf16c2cc9c04f92ba43c79009a0be15d6f370c13f6a4fe70983e8"
+      },
+      "externs": {
+        "psibase_client_plugin": "@psibase_client_plugin",
+        "psio": "libpsio-481b101a425cf523.rlib"
+      }
+    },
+    "appstore-client-api": {
+      "sources": {
+        "appstore/api/Cargo.toml": "c1710caffd94031cc2d3ddc10c9d23a942d8cc3f3eb59bb8f680be593f09641a",
+        "appstore/api/schema.bin": "fe4d535e1c4939c3d4838aa1484a62fcbd28c2a0fde251dd38ad1ec567213dcc",
+        "appstore/api/src/lib.rs": "6812cea30c8b543cfbc093b266b6c3d3576e4ae8d52fd10f309906cc9e7906f5"
+      },
+      "externs": {
+        "psibase_client_plugin": "@psibase_client_plugin",
+        "psio": "libpsio-481b101a425cf523.rlib"
+      }
+    },
+    "tickets-core": {
+      "sources": {
+        "Tickets/core/Cargo.toml": "35f018b8c63626670e38adaf1937c54e59084073db526740850bce8fc0a10005",
+        "Tickets/shared/tickets_api.rs": "214e0007d5ba7a397aa2cdaa6791d2054dcd2b784727d840f5dd7a0c521d7925",
+        "Tickets/shared/tickets_live.rs": "07404259e905f6440ee74472b1c535ba308b604f1c98ee89bab5225e30a79210",
+        "Tickets/shared/tickets_read.rs": "6154798a4fe0419b9c40cf1ff062d2925949d6cf1a2f426951cce3cfe6a4c9b5",
+        "Tickets/shared/tickets_types.rs": "92048759d5c69443205902e2bdae417f20f2b6c4e8a30c4a6e092c5c33be338c"
+      },
+      "externs": {
+        "psibase": "libpsibase.rlib",
+        "psibase_user_workspace_hack": "libpsibase_user_workspace_hack-3bb9e01c0e453152.rlib",
+        "psio": "libpsio-481b101a425cf523.rlib",
+        "serde": "libserde-25a509493fe685aa.rlib"
+      }
+    }
+  }
+}
