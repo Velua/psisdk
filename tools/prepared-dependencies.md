@@ -16,6 +16,21 @@ The desktop integration adds four client-plugin methods to the pinned Psibase so
 
 Rebuild the plugin runtime and every precompiled client of that runtime in the same operation. Rust's crate identity can stay the same when the library bytes change. Linking an original consumer alongside a changed runtime then fails even though the package name and version agree. This profile replaces the client runtime, ClientPicture, the NFT API and the Tokens API as a group. It also builds the standalone client APIs against the selected runtime. The packer rejects partial replacements and rewrites explicit base externs.
 
+## Check prepared Rust imports
+
+For the 25 units projects in the acceptance set, the additional [compiler records](base-bindings.json) identify 32 base libraries that otherwise resolve by filename. Each record binds the package version, feature flags and target to the actual compiled bytes. The offline audit loads each project's manifests, verifies the selected archives, replays the SDK planner with the recorded constraints, and requires identical links. A source directory passed to this tool must be a trusted local checkout. This review runs separately from the installed build. The current runtime can still accept a new requirement by unique filename alone.
+
+```sh
+node tools/check-unit-bindings.mjs "$prepared_units" "$apps"/*/ --output requests.json
+```
+
+To reproduce the records, use the retained Cargo build directory and the separate pinned platform build. The script matches compiler arguments to Cargo fingerprints and archive hashes. It maps original build paths to the supplied directories. Those paths are absent from the review output.
+
+```sh
+python3 -B tools/recover-bindings.py requests.json "$cargo_build" "$platform_build" "$PWD" > recovered.json
+cmp recovered.json tools/base-bindings.json
+```
+
 ## Current optimization limit
 
 The pinned base Rust pack contains precompiled WebAssembly objects. The compiler can optimize a project at link time only where it has LLVM bitcode. In particular, a normal app build passing does not establish cross-library LTO. The separate check below currently fails on the base pack because the precompiled `psio` recipe is missing from `libraryProfiles`. Keep this check in the release review.

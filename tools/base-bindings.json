@@ -1,0 +1,362 @@
+{
+  "libaead-8cf0707475650989.rlib": {
+    "package": "aead",
+    "version": "0.5.2",
+    "features": [
+      "alloc"
+    ],
+    "target": "wasm32-wasip1",
+    "sha256": "5546a068c7ea360d880b04beddeda15fc35dfaf699c91605af74f0340a76188c",
+    "compilerRecord": "rustc.jsonl:535"
+  },
+  "libaes_gcm-bc4de8086539ff64.rlib": {
+    "package": "aes-gcm",
+    "version": "0.10.3",
+    "features": [
+      "aes",
+      "alloc"
+    ],
+    "target": "wasm32-wasip1",
+    "sha256": "bdb8761ccf68d23542a533614c57bc27d79d7eba484c093f0840b686e009ac43",
+    "compilerRecord": "rustc.jsonl:544"
+  },
+  "libanyhow-fdbb4c8ae835b84b.rlib": {
+    "package": "anyhow",
+    "version": "1.0.100",
+    "features": [
+      "default",
+      "std"
+    ],
+    "target": "wasm32-wasip1",
+    "sha256": "33a57848fc626b8d1813af9e8b4202d83882391fdb7b331d7a055cf08be87207",
+    "compilerRecord": "rustc.jsonl:360"
+  },
+  "libasync_graphql-24628504dd8cb460.rlib": {
+    "package": "async-graphql",
+    "version": "7.0.17",
+    "features": [
+      "default",
+      "email-validator",
+      "fast_chemail",
+      "graphiql",
+      "handlebars",
+      "playground",
+      "tempfile"
+    ],
+    "target": "wasm32-wasip1",
+    "sha256": "9aadfab46ea5e2366e8125a84f6563478f0a7775dda5d577c14afaa377e96077",
+    "compilerRecord": "rustc.jsonl:410"
+  },
+  "libbase64-a32965daa1fc5c2f.rlib": {
+    "package": "base64",
+    "version": "0.22.1",
+    "features": [
+      "alloc",
+      "default",
+      "std"
+    ],
+    "target": "wasm32-wasip1",
+    "sha256": "a2e2ffc1c679c546d8885ea245c4fe32db2b3bc026edf18382b0dbf93beef029",
+    "compilerRecord": "rustc.jsonl:262"
+  },
+  "libbrotli-3eaee74b25e1cd0e.rlib": {
+    "package": "brotli",
+    "version": "7.0.0",
+    "features": [
+      "alloc-stdlib",
+      "default",
+      "std"
+    ],
+    "target": "wasm32-wasip1",
+    "sha256": "7f618b5981b581b4dfe8b0b696ea6460a6cb493062e566d8323661dcf613e65d",
+    "compilerRecord": "rustc.jsonl:541"
+  },
+  "libcfg_if-bc60a5cb4e611702.rlib": {
+    "package": "cfg-if",
+    "version": "1.0.3",
+    "features": [],
+    "target": "wasm32-wasip1",
+    "sha256": "3d8366bd79b779c9e5fedc4c19b3914e9108f550acdd5be00db91afdc884c3ba",
+    "compilerRecord": "rustc.jsonl:5"
+  },
+  "libcipher-bdaa11f271461792.rlib": {
+    "package": "cipher",
+    "version": "0.4.4",
+    "features": [
+      "zeroize"
+    ],
+    "target": "wasm32-wasip1",
+    "sha256": "146b2261b99734903f12ebc8a727488e46add36f6612b7060dd067a48a5ed390",
+    "compilerRecord": "rustc.jsonl:440"
+  },
+  "libecdsa-d7cd8244abad2c6a.rlib": {
+    "package": "ecdsa",
+    "version": "0.16.9",
+    "features": [
+      "alloc",
+      "arithmetic",
+      "der",
+      "digest",
+      "hazmat",
+      "pem",
+      "pkcs8",
+      "rfc6979",
+      "signing",
+      "spki",
+      "std",
+      "verifying"
+    ],
+    "target": "wasm32-wasip1",
+    "sha256": "cae09a646267f6e1c3cf61ae6d1762ea1d1b7dfc3b337d502e9375b55d95101a",
+    "compilerRecord": "rustc.jsonl:407"
+  },
+  "libevent_wire-6f6fb86794d518c2.rlib": {
+    "package": "event-wire",
+    "version": "0.29.0",
+    "features": [],
+    "target": "wasm32-wasip1",
+    "sha256": "ad16c04ae3980bd05d5602f4992aec7a9fabd2b01549f4a356f32d640163ecfc",
+    "compilerRecord": "rustc.jsonl:555"
+  },
+  "libhkdf-07edcf3db97e3688.rlib": {
+    "package": "hkdf",
+    "version": "0.12.4",
+    "features": [],
+    "target": "wasm32-wasip1",
+    "sha256": "64aa96568a9ec4684927b8b1e815633d46ca81436217db43065cac3b4fbf33fa",
+    "compilerRecord": "rustc.jsonl:320"
+  },
+  "libhmac-363721370c79f636.rlib": {
+    "package": "hmac",
+    "version": "0.12.1",
+    "features": [
+      "reset"
+    ],
+    "target": "wasm32-wasip1",
+    "sha256": "5296ab186c71adc9b0d605f48c8b2af8a4d8c212d8a1f11e8c38164b34071aa0",
+    "compilerRecord": "rustc.jsonl:297"
+  },
+  "libk256-d770cdd0604fd384.rlib": {
+    "package": "k256",
+    "version": "0.13.4",
+    "features": [
+      "alloc",
+      "arithmetic",
+      "digest",
+      "ecdsa",
+      "ecdsa-core",
+      "sha2",
+      "sha256"
+    ],
+    "target": "wasm32-wasip1",
+    "sha256": "0a17d2c9c1331a9c29f8185b140c0b51b7de3f8d18b2a76972157d6c9dba16c2",
+    "compilerRecord": "rustc.jsonl:548"
+  },
+  "libminiz_oxide-5830abbd6d905be1.rlib": {
+    "package": "miniz_oxide",
+    "version": "0.8.9",
+    "features": [
+      "simd",
+      "simd-adler32",
+      "with-alloc"
+    ],
+    "target": "wasm32-wasip1",
+    "sha256": "48f83ee40cf30b8620c4facc59c98492800cbf8a9ed5ba6e4d04961141502726",
+    "compilerRecord": "rustc.jsonl:442"
+  },
+  "libopaque_debug-560b57012da43872.rlib": {
+    "package": "opaque-debug",
+    "version": "0.3.1",
+    "features": [],
+    "target": "wasm32-wasip1",
+    "sha256": "abc14285d55a49b2214a48faaee33ac544b07b62be8dc6bf21a50a603272c2cc",
+    "compilerRecord": "rustc.jsonl:475"
+  },
+  "libp256-ab825fa2b1b768ab.rlib": {
+    "package": "p256",
+    "version": "0.13.2",
+    "features": [
+      "alloc",
+      "arithmetic",
+      "default",
+      "digest",
+      "ecdh",
+      "ecdsa",
+      "ecdsa-core",
+      "pem",
+      "pkcs8",
+      "sha2",
+      "sha256",
+      "std"
+    ],
+    "target": "wasm32-wasip1",
+    "sha256": "17154c67e749c12d48cbded2322521beeb273d550d5d0fc3e7ca83c07159486e",
+    "compilerRecord": "rustc.jsonl:488"
+  },
+  "libpsibase.rlib": {
+    "package": "psibase",
+    "version": "0.29.0",
+    "features": [],
+    "target": "wasm32-wasip1",
+    "sha256": "a70195a0f4e01b28a8f5d098a038c9c9b0f910ff5c1a76cac65e3d6d2becac97",
+    "compilerRecord": "release-plan.json:psibase"
+  },
+  "libpsibase_macros-59b1ea716d676bac.rlib": {
+    "package": "psibase_macros",
+    "version": "0.29.0",
+    "features": [],
+    "target": "wasm32-wasip1",
+    "sha256": "7ea1172f247b7cac3dcd7242b3ec2ba3cfc00e500b087ba43740004b56ca2f01",
+    "compilerRecord": "rustc.jsonl:520"
+  },
+  "libpsibase_names-e7d9e3edf5f1c3df.rlib": {
+    "package": "psibase_names",
+    "version": "0.29.0",
+    "features": [],
+    "target": "wasm32-wasip1",
+    "sha256": "1a828c2825d06d799c52a845110699b2211605905615146020db94439d32ffcf",
+    "compilerRecord": "rustc.jsonl:528"
+  },
+  "libpsibase_service-93cb2e1d71b05438.rlib": {
+    "package": "psibase_service",
+    "version": "0.29.0",
+    "features": [],
+    "target": "wasm32-wasip1",
+    "sha256": "ee19d25f8215c07a4a9537b9dd295a15991b366e440667eb1337e608a164160a",
+    "compilerRecord": "release-plan.json:psibase_service"
+  },
+  "libpsibase_user_workspace_hack-3bb9e01c0e453152.rlib": {
+    "package": "psibase-user-workspace-hack",
+    "version": "0.1.0",
+    "features": [],
+    "target": "wasm32-wasip1",
+    "sha256": "c513587969947a50e53fc7b860e4107be4506f91d813435fed1a006a335cc94e",
+    "compilerRecord": "rustc.jsonl:562"
+  },
+  "libpsio-481b101a425cf523.rlib": {
+    "package": "psio",
+    "version": "0.1.0",
+    "features": [
+      "async-graphql",
+      "chrono",
+      "default",
+      "pjson"
+    ],
+    "target": "wasm32-wasip1",
+    "sha256": "7c502899ea4d69ba55b194429d1c8c08297ac7e0cb5b78c912d59cde67f38445",
+    "compilerRecord": "rustc.jsonl:549"
+  },
+  "libratatui-04f75d28458e1c2d.rlib": {
+    "package": "ratatui",
+    "version": "0.29.0",
+    "features": [],
+    "target": "wasm32-wasip1",
+    "sha256": "9e16ec8b3b07c01bb1fb4bdb018605a96b8aeb77076a392777f92261c666bf75",
+    "compilerRecord": "rustc.jsonl:533"
+  },
+  "libserde-25a509493fe685aa.rlib": {
+    "package": "serde",
+    "version": "1.0.228",
+    "features": [
+      "alloc",
+      "default",
+      "derive",
+      "rc",
+      "serde_derive",
+      "std"
+    ],
+    "target": "wasm32-wasip1",
+    "sha256": "a4ea079eb277f9c76599ab48e5889e1997b4816e62bc34e79095e18148c0a0aa",
+    "compilerRecord": "rustc.jsonl:124"
+  },
+  "libserde_json-43ddabf68936791c.rlib": {
+    "package": "serde_json",
+    "version": "1.0.145",
+    "features": [
+      "default",
+      "indexmap",
+      "preserve_order",
+      "raw_value",
+      "std"
+    ],
+    "target": "wasm32-wasip1",
+    "sha256": "9edea785361230b6382955f73c6eb7dc3e3afc8ea234a1f77d1cd51cd81ad254",
+    "compilerRecord": "rustc.jsonl:176"
+  },
+  "libsha2-79b376e4b67cd3bd.rlib": {
+    "package": "sha2",
+    "version": "0.10.9",
+    "features": [
+      "default",
+      "std"
+    ],
+    "target": "wasm32-wasip1",
+    "sha256": "a638fb25931d0bfc74e7110e99675f1cf57dd8e00f69ddd015cbc92444d2cbad",
+    "compilerRecord": "rustc.jsonl:424"
+  },
+  "libthiserror-b4927b953bed801a.rlib": {
+    "package": "thiserror",
+    "version": "1.0.69",
+    "features": [],
+    "target": "wasm32-wasip1",
+    "sha256": "508657afc3cec3599a77c2124943e4779250f6d669f77b9d530e0a483f6b2951",
+    "compilerRecord": "rustc.jsonl:157"
+  },
+  "libuniversal_hash-3f835ee14741b366.rlib": {
+    "package": "universal-hash",
+    "version": "0.5.1",
+    "features": [],
+    "target": "wasm32-wasip1",
+    "sha256": "e3e236127659ea5b654bcca7cde463a8df0d0ca21c7463963e85ee61fa863509",
+    "compilerRecord": "rustc.jsonl:464"
+  },
+  "libwasm_encoder-c2a6bd3f32b1fe00.rlib": {
+    "package": "wasm-encoder",
+    "version": "0.215.0",
+    "features": [
+      "wasmparser"
+    ],
+    "target": "wasm32-wasip1",
+    "sha256": "a0e5690321b98e4815e0d2453dcb12c0ad90c68688d02aab1a13ad9c206cf54c",
+    "compilerRecord": "rustc.jsonl:565"
+  },
+  "libwasmparser-f3f0ec59749dc1cc.rlib": {
+    "package": "wasmparser",
+    "version": "0.215.0",
+    "features": [
+      "default",
+      "serde",
+      "std",
+      "validate"
+    ],
+    "target": "wasm32-wasip1",
+    "sha256": "af7a6b1f54e78c6e27f271faf30c17ce676a0d44d586c5529ec1cf5bcd5af1f5",
+    "compilerRecord": "rustc.jsonl:550"
+  },
+  "libzeroize-eb300b57641f7006.rlib": {
+    "package": "zeroize",
+    "version": "1.8.2",
+    "features": [
+      "alloc",
+      "default",
+      "zeroize_derive"
+    ],
+    "target": "wasm32-wasip1",
+    "sha256": "ee56d5e40b5c8ad30cef6121ff776c966b931fddacccb0cb288083833b56c74e",
+    "compilerRecord": "rustc.jsonl:94"
+  },
+  "libzip-b332027fe5840768.rlib": {
+    "package": "zip",
+    "version": "9.0.5",
+    "features": [
+      "_deflate-any",
+      "deflate",
+      "deflate-flate2",
+      "deflate-flate2-zlib-rs",
+      "deflate-zopfli"
+    ],
+    "target": "wasm32-wasip1",
+    "sha256": "4539e792b9c58223cf30047a209ec582d05dde3b5b7da958462a68b248e04e2b",
+    "compilerRecord": "rustc.jsonl:525"
+  }
+}
