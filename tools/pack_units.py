@@ -17,8 +17,8 @@ import tarfile
 
 
 REPO = Path(__file__).resolve().parents[1]
-CLEAN_SDK = "15ed3ae2b56af3610eddd292193f24de76bd46d03b7a6bf8090f592911e3d0d8"
-CLEAN_INVENTORY = "4ad235c595df3fd867b97b2739a5bf85bd1b7285b5efc320b19dceb8702ad839"
+CLEAN_SDK = "9867b575fc69f15832564241569bb783c898f356d26cef4faf907df7badafa9e"
+CLEAN_INVENTORY = "7eb3f65725d0676a8c246cf5d8a3e781d55cb5132b1b1f33a62ae22d979962e5"
 INPUTS = "network/sdk/units-inputs.json"
 LOCK = "network/sdk/units.lock"
 GRAPH = "sdk/cargo/manifest.json"
@@ -27,7 +27,7 @@ BLOBS = "sdk/cargo/files/"
 # The profile hashes logical inputs, not the forwarders used to resolve
 # them. Pin the entire reviewed source closure as well as the lock itself.
 INPUTS_SHA = "d3ddedb45c5459c9360b673bb081a4fd5408e3d3cb8aacc3266b42f92541e2aa"
-BASE_SHA = "89f918aa92889bf0146e3109e210d43b885b8eca0d59e4d3aa6cc7dc35ee2f34"
+BASE_SHA = "79c72e08b3ea6477dee096bf027d13eabba1ffc1d752e51a412058ba2f2bd6e2"
 
 # Of the logical inputs, network/project.mjs resolves only these from
 # network/. All others are read from the top level, even if a module

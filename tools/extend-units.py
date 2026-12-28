@@ -25,6 +25,37 @@ def emit(dest, data):
     put(dest, (json.dumps(data, indent=2) + "\n").encode())
 
 
+# These four crates form a single versioned set in the pinned base SDK.
+# rustc cannot link two incompatible instances of the client runtime.
+CLIENT_SET = ("psibase_client_plugin", "client_picture", "nft_client_api", "tokens_client_api")
+
+
+def replace_clients(graph, entries, original, bindings, supplied):
+    if "psibase_client_plugin" not in supplied:
+        return
+    missing = set(CLIENT_SET) - supplied
+    if missing:
+        raise ValueError("Rebuild all runtime consumers: " + ", ".join(sorted(missing)))
+    changes = {}
+    for symbol in CLIENT_SET:
+        if len(original.get(symbol, [])) != 1 or len(bindings[symbol]) != 1:
+            raise ValueError("Expected one client runtime binding for " + symbol)
+        before = original[symbol][0]
+        after = bindings[symbol][0]['filename']
+        if before != after:
+            changes[before] = after
+            del entries["/deps/" + before]
+    for unit in graph["crates"].values():
+        for key, value in unit["externs"].items():
+            if value in changes:
+                unit["externs"][key] = changes[value]
+    for symbol in CLIENT_SET:
+        candidates = [path for path in entries if re.fullmatch(
+            r'/deps/lib' + symbol + r'(?:-[0-9a-f]{16})?\.rlib', path)]
+        if candidates != ["/deps/" + bindings[symbol][0]["filename"]]:
+            raise ValueError("Conflicting client library " + symbol)
+
+
 def assemble(base, root, sources, fixture=None, assets=()):
     graph = json.loads(base.read_bytes())
     cargo = root / "sdk/cargo"
@@ -48,6 +79,7 @@ def assemble(base, root, sources, fixture=None, assets=()):
         put(cargo / "files" / digest, data)
         entries[path] = record
 
+    supplied = set()
     for src in sources:
         lib = json.loads((src / 'manifest.json').read_bytes())
         for key in ('target', 'compilerSha256'):
@@ -63,20 +95,46 @@ def assemble(base, root, sources, fixture=None, assets=()):
             if sha(data) != digest or len(data) != f['size']:
                 raise ValueError("Invalid supplemental library " + name)
             blob(name, data)
+        declared = lib.get('bindings', {})
+        if set(declared) != set(lib['direct']):
+            raise ValueError("Supply explicit version and feature bindings for each direct crate")
         for symbol, filename in lib['direct'].items():
-            choices = lib.get('bindings', {}).get(symbol, [dict(filename=filename, features=[], version='0.29.0')])
+            choices = declared[symbol]
+            if (not re.fullmatch(r'[a-z][a-z0-9_]*', symbol)
+                    or not isinstance(choices, list) or not choices
+                    or filename not in [c.get('filename') for c in choices]):
+                raise ValueError("Invalid direct binding for " + symbol)
             if symbol in bindings and bindings[symbol] != choices:
                 raise ValueError("Conflicting bindings for " + symbol)
             for c in choices:
+                features = c.get("features")
+                if (not re.fullmatch(r'lib' + symbol + r'(?:-[0-9a-f]{16})?\.rlib', c['filename'])
+                        or not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', c.get("version", ""))
+                        or not isinstance(features, list)
+                        or not all(isinstance(x, str) and x for x in features)
+                        or len(set(features)) != len(features)):
+                    raise ValueError("Invalid direct binding metadata for " + symbol)
                 if '/deps/'+c['filename'] not in entries:
                     raise ValueError("Missing direct binding for " + symbol)
             bindings[symbol] = choices
+            supplied.add(symbol)
+    replace_clients(graph, entries, original, bindings, supplied)
     for name, files in original.items():
         if len(files) == 1 and name not in bindings and any(
             p.startswith('/deps/lib'+name+'-') and p != '/deps/'+files[0] for p in entries
         ):
             bindings[name] = files[0]
     if fixture:
+        # The simulator uses the same compressed service bytes as the SDK.
+        # Validate the complete declared set before recording any fixture.
+        expected = Path(__file__).resolve().parent / "simulator/kit"
+        for source in expected.glob("*.json"):
+            if (fixture/source.name).read_bytes() != source.read_bytes():
+                raise ValueError("Unexpected simulator metadata " + source.name)
+        streams = json.loads((expected/"streams.json").read_bytes())
+        actual = {p.stem:sha(p.read_bytes()) for p in fixture.glob("*.z")}
+        if actual != streams:
+            raise ValueError("Simulator services differ from the pinned package set")
         for f in sorted(fixture.iterdir()):
             if f.is_file() and re.fullmatch(r"[a-z0-9_+-]+\.(?:json|z)", f.name):
                 blob('/work/kit/'+f.name, f.read_bytes())

@@ -1,0 +1,49 @@
+# Preparing the multi-service SDK
+
+The editor and psidk share one units graph. A project selects local crates through Cargo manifests and selects prepared artifacts through this graph. A normal project build runs offline. The preparation steps below are for SDK maintainers.
+
+## What to review
+
+* Pin the Psibase checkout, the provider schema catalog, each standalone client API source tree, the compiler, and the prepared base libraries. For a coordinated deployment, include the interfaces of the providers that will actually run together. An application that requires a newer Files method cannot assume every stock network has it.
+* Generate the [Accounts C++ targets](prepare-accounts.md) from the reviewed headers and compiler. The service and query source files remain in the application. Building Accounts requires the C++ and Rust packs.
+* Build the [Rust supplements](supplements/README.md) with the same compiler and target as the base. A direct crate binding records its version, features and exact compiled filename. The planner resolves enabled optional dependencies and local paths before scheduling the jobs. An unprepared feature set needs a new SDK build.
+* Review the service hashes and scenario metadata in the [simulator](simulator/README.md). Materialize its compressed fixture using the pinned packages. The release contains the fixture and can compile the test-chain modules offline.
+* Review each binary site dependency by its Files handle and SHA-256. The filename under the asset input directory is its SHA-256. A project declares a reference such as `site/example.wasm.handle`. A build and a browser test both verify the referenced bytes. Directory names on the maintainer's machine do not appear in the application descriptor.
+
+## Runtime changes
+
+The desktop integration adds four client-plugin methods to the pinned Psibase source through [desktop-host.patch](desktop-host.patch). It requires a compatible Supervisor and Vault at runtime. A compilation check does not exercise the host permissions or sign a request.
+
+Rebuild the plugin runtime and every precompiled client of that runtime in the same operation. Rust's crate identity can stay the same when the library bytes change. Linking an original consumer alongside a changed runtime then fails even though the package name and version agree. This profile replaces the client runtime, ClientPicture, the NFT API and the Tokens API as a group. It also builds the standalone client APIs against the selected runtime. The packer rejects partial replacements and rewrites explicit base externs.
+
+## Current optimization limit
+
+The pinned base Rust pack contains precompiled WebAssembly objects. The compiler can optimize a project at link time only where it has LLVM bitcode. In particular, a normal app build passing does not establish cross-library LTO. The separate check below currently fails on the base pack because the precompiled `psio` recipe is missing from `libraryProfiles`. Keep this check in the release review.
+
+```sh
+node --test --test-name-pattern='the pinned platform rlibs' "$installed/ide/test/rust-lto.test.mjs"
+```
+
+A future LTO pack needs all platform recipes, including `psibase_checker_list`, compiled from the same platform revision. Rebuild the dependent libraries, select consistent compiler flags for the browser and native units drivers, and regenerate the inventories before changing any project locks.
+
+## Rebuild and check
+
+Use disposable input trees. For the current target the Psibase checkout is `becb3265e6d1c9854b3ae8d80a005c6088356b3d`. Include the reviewed Ai client API in `packages/user/Ai/client-plugin/api` from `aa4856120b383fa9ed389eef5193d2b5895290dd`. Apply the desktop patch inside that disposable tree. Supply the standalone Git, GitHub and App Store sources as sibling projects under the apps directory. Tickets points at the reviewed source snapshot including its core and shared files.
+
+```sh
+git -C "$pin" apply "$PWD/tools/desktop-host.patch"
+node --max-old-space-size=10000 tools/prepare-platform.mjs \
+  "$base/ide" "$pin" "$apps" "$tickets" "$platform" --desktop
+python3 tools/extend-units.py "$base_graph" "$prepared_units" \
+  "$platform" "$supplements" --fixture "$kit" --asset "$asset"
+python3 -B tests/test_supplements.py
+node --stack-size=12288 tests/check-client-bindings.mjs "$installed"
+PSI_EDITOR="$installed/ide" node --test tests/cpp-units.mjs \
+  tests/unit-roles.mjs tests/fixture-order.test.mjs
+```
+
+Start with the reviewed base units graph and its existing blobs. The command writes an extended manifest, new content-addressed files and the site asset inventory into the staging directory. Keep the platform source digests and supplement recipe with the maintainer record. Compare the regenerated graph with the approved graph before packaging. Use the standard SDK lock process to review changed inputs. The packer checks the complete inventory and lock.
+
+For an existing full install, the independent repack check uses `tools/rebuild.py` for the base and `tools/pack_units.py` for the units profile. Supply `--base-ide` when the installed units tree reuses compiler files from the base. Compare the archive digests and Files handles, including the native inventory. The browser routing table is derived from the checked inputs. It does not include itself in its own digest list.
+
+Finally run a clean deployment-folder comparison on the same source and lock across both tools. The editor's Tests view and `psidk test` must run the same checks. For the self-hosted editor, open its generated site, verify the editor package using its own worker, cache the Rust tools, disconnect, and verify a second project. Use [the hosted editor check](../tests/hosted-pside.mjs) for that last step.

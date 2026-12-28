@@ -176,43 +176,54 @@ export async function apiCatalog() {
 // Read the current build, never an installed lookalike from the SDK.
 export function builtAccounts(outputs) {
   const result = new Map();
+  const app = decode(outputs?.get("psibase.json"));
+  const rank = path => path.startsWith("server/") ? 2 : path.startsWith("interfaces/") ? 0 : 1;
   for (const [path, data] of outputs ?? []) {
     if (path.startsWith("source/")) continue;
-    if (
-      !/^schema\/[^/]+\.json$/.test(path) &&
-      !path.endsWith("/service.schema.json")
-    )
+    const stem = /^server\/([^/]+)\.schema\.json$/.exec(path)?.[1];
+    if (!stem && !/^schema\/[^/]+\.json$/.test(path) && !path.endsWith("/service.schema.json"))
       continue;
-    const schema = decode(data)?.schema;
+    const value = decode(data);
+    const schema = value?.schema ?? (stem ? value : null);
     const name = schema?.service;
     if (typeof name !== "string" || !accountPattern.test(name)) continue;
-    // Service exports duplicate the linked schema for downstream consumers.
-    // Prefer the project's local schema and its checked documentation.
+    if (stem && (!Array.isArray(schema.types?.types) || !schema.actions ||
+        typeof schema.actions !== "object" || Array.isArray(schema.actions))) continue;
+    if (stem && app?.code) {
+      const sub = record(app.code, "server/" + stem + ".wasm");
+      if (typeof sub !== "string" || name !== app.account + sub) continue;
+    }
+    // Prefer the actual deployment, even if an export was visited first.
+    if (result.has(name) && rank(result.get(name).path) >= rank(path)) continue;
     const exported = path.startsWith("interfaces/");
-    if (
-      result.has(name) &&
-      (exported || !result.get(name).path.startsWith("interfaces/"))
-    )
-      continue;
+    const sidecar = stem
+      ? outputs.get("schema/" + stem + ".docs.json") ??
+        outputs.get("schema/" + name.replace(/\+1$/, "-rpc") + ".docs.json") ??
+        outputs.get(path.replace(/\.schema\.json$/, ".docs.json"))
+      : outputs.get(exported
+        ? path.replace(/\.schema\.json$/, ".docs.json")
+        : path.replace(/\.json$/, ".docs.json"));
     const ui = decode(outputs.get("schema/" + name + ".ui-events.json"));
-    const sdl =
-      name === decode(outputs.get("psibase.json"))?.account
-        ? text(outputs.get("schema/node.graphql"))
-        : "";
     result.set(name, {
       name,
       path,
       schema,
       ui,
-      sdl,
+      sdl:"",
       bytes: data,
-      docs: outputs.get(
-        exported
-          ? path.replace(/\.schema\.json$/, ".docs.json")
-          : path.replace(/\.json$/, ".docs.json"),
-      ),
+      docs: sidecar,
     });
   }
+  // A node projection belongs to the primary service. A separate query
+  // service owns the query SDL. A combined service can expose either.
+  const primary = result.get(app?.account);
+  const query = result.get(app?.account + "+1");
+  const nodeSDL = text(outputs?.get("schema/node.graphql"));
+  // A Cargo build can place the client's live-query SDL beside schema.bin.
+  // The corresponding service SDL is node.graphql in that layout.
+  const querySDL = outputs?.has("schema/schema.bin") ? "" : text(outputs?.get("schema/schema.graphql"));
+  if (primary) primary.sdl = nodeSDL || (!query ? querySDL : "");
+  if (query) query.sdl = querySDL;
   return [...result.values()];
 }
 export async function projectService({ schema, ui, sdl, docs, bytes }) {

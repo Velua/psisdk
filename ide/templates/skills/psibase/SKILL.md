@@ -12,6 +12,10 @@ Read `app.toml` and `pside.lock` before editing. The root `app.toml` is the sing
 
 The SDK checks the lock before interpreting the layout. Its `handle` identifies exact content. Optional `locations` are retrieval hints. Use the same installed SDK profile in PsiDE and psidk. Resolve mismatches by installing the requested SDK or deliberately migrating and retesting. Never rewrite a digest, path or handle to bypass a mismatch.
 
+For a multi-service project, follow the local Cargo dependency graph and the prepared SDK versions and features. Reuse service types via path dependencies. Keep each client library on the SDK's selected plugin runtime. Declare indexers such as `[index.1]` in the root manifest. Check typed service imports with the dependency tools against the intended providers. Preserve the reasons for client-only dependencies. Report an unavailable feature, library or provider mismatch instead of weakening checks.
+
+Use one explicit `<script type="module" src="/ui/approve.ts"></script>` in a secondary page such as `site/approve.html`. Check for its generated `site/approve.js`. Place browser worker sources under `ui/workers/`. Treat the signed-out preview as a UI check. Verify the built files, run the project's tests and check actual account and permission interactions separately.
+
 The build produces a Psibase app folder. Its `psibase.json` identifies the target account, site policy and deployed services. Set page policy in `[pages.policy]` when authorized. Let the SDK generate the deployment manifest and policy files. A browser module belongs under `site/`. Only a deployed service belongs in the generated `code` map. For a service project, check the primary mapping `server/a.wasm` → `""`, the query mapping `server/a-query.wasm` → `"+1"` and any validator mapping `server/a-validate.wasm` → `"+255"`, where `a` is the app account. Each server Wasm needs an adjacent raw `.schema.json` with the same stem. Keep human-readable docs and client PQL schemas separate from the raw service schemas. Check all artifacts by rebuilding from the release snapshot.
 
 ## Find the source

@@ -54,7 +54,7 @@ In the Home PWA, install **both** compiler packs in PsiDE before going offline. 
 
 To compare the C++ implementation, create a second project using `--implementation cpp`. C++ Tickets includes Rust components, so keep both compiler packs. For a smaller installation, use `install --sdk cpp` for freestanding C++ apps or `install --sdk rust` for Rust apps. Use `install --offline DIR` with all four [SDK archives from the same release](https://github.com/gofractally/psisdk/releases/tag/v0.2.0-preview) to install without a network.
 
-The [pack manifest](release.json) and [units inventory](native/units.json) pin the exact archives, sizes, file hashes and common dependencies. A units installation reuses the Rust and common packs. The extra download is about 10 MiB. Use `doctor` to check the installation. `PSIDK_HOME` can select a specific installation.
+The [pack manifest](release.json) and [units inventory](native/units.json) pin the exact archives, sizes, file hashes and common dependencies. A units installation reuses the Rust and common packs. The extra download in this candidate is about 44 MiB. For a project with both C++ and Rust targets, install all packs. Use `doctor` to check the installation. `PSIDK_HOME` can select a specific installation.
 
 ## One project description
 
@@ -79,7 +79,15 @@ style-src = "'self'"
 
 PsiDE and psidk use [one Wasm reader](tools/app-reader) adapted from Psibase app-build at 8816592cb4. It produces a plan and the deployment manifest. It reports unknown keys with their source line. The compiler writes `psibase.json`, the content policy and sidecars to the built folder. Keep them out of source. The browser and CLI read each Rust part's `Cargo.toml` as data. They never run the project's scripts, Cargo, Yarn or CMake.
 
-The reader understands more than the released compiler profiles. The units driver compiles Rust crates against its prepared dependencies. Unsupported crates are reported by name. Tickets has a prepared mixed-language graph. Arbitrary C++ library linking, custom stack settings, platform self-builds and arbitrary package versions still require additional SDK support. A valid TOML declaration alone does not make a new compiler profile available.
+### Multi-service projects
+
+The units profile builds crates in local dependency order, including a plugin importing service types, index services such as `[index.1]`, and `[validate]`. Each dependency under `[dependencies]` should explain why the app links to that account. A client-only link does not require a service ABI. Pin the interfaces used by server calls, then run `psidk deps check .` before building. The build checks them against the selected provider catalog and records the imports. A different network may supply different interfaces.
+
+Local Rust libraries use Cargo path dependencies. The SDK resolves active features against prepared crates. Missing versions or features need an SDK update. The C++ support includes the prepared Accounts targets and the mixed-language Tickets project. See [prepared dependencies](tools/prepared-dependencies.md) for the compiler inputs and runtime requirements.
+
+For a second page such as `site/approve.html`, give it a single module entry like `<script type="module" src="/ui/approve.ts"></script>`. The compiler writes `site/approve.js` and updates the generated HTML. A script in `ui/workers/name.ts` produces a separate `site/name.js`. For a Rust browser worker under `rust/name`, set `worker = "name"` in `[package.metadata.pside]` in its Cargo manifest and include `cdylib` in the library crate types. The SDK places the worker in `site/name.wasm`.
+
+The static preview runs local modules in an isolated frame. It can display the signed-out Home state. It cannot grant permissions or establish that credentials, a real Supervisor or live services work. Use the test chain or the intended host for those checks.
 
 ### Migrate an existing checkout
 
@@ -117,7 +125,7 @@ This kit targets the [Psibase revision selected by psinet](https://github.com/go
 | `server/tickets-query.wasm` | `+1` | `server/tickets-query.schema.json` |
 | `server/tickets-validate.wasm` | `+255` | `server/tickets-validate.schema.json` |
 
-Each schema next to a module is the raw reflected service schema. The SDK also exports typed bindings with their own interface metadata. Dev Store uses the first two roles. Tickets uses all three. To use a different account, rebuild the project for it before deployment.
+A units project can also declare an indexer. For example, `[index.1]` builds `server/sample-index1.wasm` on `sample+2` for an app named `sample`. Each schema next to a module is the raw reflected service schema. The SDK also exports typed bindings with their own interface metadata. Dev Store uses the first two roles. Tickets uses all three. To use a different account, rebuild the project for it before deployment.
 
 ## Build and verify
 

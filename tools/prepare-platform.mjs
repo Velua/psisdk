@@ -56,6 +56,9 @@ const user=join(pin,"packages/user");
 for(const path of ["Ipfs/core","Profiles/core","Profiles/service","Ipfs/service","Ipfs/query-service"]) add(join(user,path),path);
 if (process.argv.includes("--desktop")) {
   add(join(pin,"rust/psibase_client_plugin"),"psibase_client_plugin","src/lib.rs",['feature="view"']);
+  // These crates also link the runtime. They must agree on one crate ID.
+  for (const path of ["ClientPicture","Nft/client-plugin/api","Tokens/client-plugin/api"])
+    add(join(user,path),path);
   const input=join(pin,"rust/psibase_names/src");
   for(const path of readdirSync(input).sort()) if (/\.(rs|bin)$/.test(path)){
     const key="psibase_names/src/"+path,bytes=read(join(input,path));
@@ -72,7 +75,6 @@ const driver=await lockedDriver({projectRoot:"/work/sdk",graph,project,tools,uni
 const out={compilerSha256:graph.compilerSha256,target:graph.target,files:[],direct:{},bindings:{},provenance};
 mkdirSync(join(dest,"files"),{recursive:true});
 for(const name of units.keys()){
-  if (process.argv.includes("--api-only") && !["psibase_client_plugin", "appstore-client-api"].includes(name)) continue;
   const data=await driver.compile(name);
   const sha256=hash(data),symbol=name.replaceAll("-","_"),file="lib"+symbol+"-"+sha256.slice(0,16)+".rlib";
   out.files.push({path:"/deps/"+file,size:data.length,sha256});
