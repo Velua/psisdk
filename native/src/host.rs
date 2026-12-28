@@ -19,11 +19,13 @@ use wasmtime_wasi::{
     p2::pipe::MemoryOutputPipe,
 };
 
-const TOOLS: [&str; 4] = [
+const TOOLS: [&str; 6] = [
     "sdk/rust/rustc.wasm",
     "sdk/cpp/clang.wasm",
     "sdk/cpp/wasm-ld.wasm",
     "sdk/cargo/wasm-opt.wasm",
+    "units/sdk/rust/rustc.wasm",
+    "units/sdk/cargo/wasm-opt.wasm",
 ];
 const WASI: &str = "wasi_snapshot_preview1";
 const FAULT: i32 = 21;
@@ -212,7 +214,7 @@ impl Host {
             memory: None,
             wasi,
             nanos: 946_684_800_000_000_000,
-            seed: (tool == TOOLS[0]).then_some(0x3a81b932),
+            seed: (tool == TOOLS[0] || tool == TOOLS[4]).then_some(0x3a81b932),
         };
         let active = self.running.fetch_add(1, Relaxed) + 1;
         self.peak.fetch_max(active, Relaxed);

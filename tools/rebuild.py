@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Reconstruct SDK tree from a pinned public Psibase checkout + prepared binary inputs.
 
-Requires a full --with-clpsi install of this release. This regenerates the SDK
-locks and verifies the prepared inputs. Source compiler builds are separate.
+Requires all three SDK data packs. This regenerates the SDK locks and
+verifies the prepared inputs. Source compiler and terminal builds are separate.
 """
 import argparse
 import hashlib
@@ -21,7 +21,6 @@ def main():
     parser.add_argument("installation", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--checkout", type=Path, help="optional existing Git checkout of psibase")
-    parser.add_argument("--native", type=Path, help="take clpsi and vault.wasm from this rebuild instead")
     args = parser.parse_args()
     dest = args.output.resolve()
     dest.mkdir()
@@ -56,19 +55,31 @@ def main():
     vectors = Path("doc/consensus/vectors/stored-code.json")
     (tree / vectors).parent.mkdir(parents=True)
     (tree / vectors).write_bytes(read_source(vectors.as_posix()))
-    pins = json.loads((kit / "ide/source-setup.json").read_text())["files"]
+    # The bootstrap manifest describes optional host programs too. Preserve the
+    # pinned manifest verbatim without requiring those files to be installed.
+    # The old --print-manifest always tries to open both programs.
+    manifest = kit / "ide/source-setup.json"
+    repo = Path(__file__).resolve().parents[1]
+    hashes = json.loads((repo / "native/ide-hashes.json").read_text())
+    if digest(manifest) != hashes["source-setup.json"]:
+        raise ValueError("Unexpected bootstrap manifest")
+    pins = json.loads(manifest.read_text())["files"]
+    native = json.loads((repo / "inputs.json").read_text())["native"]
+    inputs = 0
     for key, record in pins.items():
         if ".." in Path(key).parts or Path(key).is_absolute():
             raise ValueError(key)
+        if key.startswith("bin/"):
+            if native.get(key.removeprefix("bin/")) != record["sha256"]:
+                raise ValueError("Unknown bootstrap metadata " + key)
+            continue
         src = kit / "ide" / key
-        if args.native and key.startswith("bin/"):
-            src = args.native / Path(key).name
         if src.stat().st_size != record["bytes"] or digest(src) != record["sha256"]:
             raise ValueError("Incorrect prepared input " + key)
         target = editor / key
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src, target)
-    (editor / "bin/clpsi").chmod(0o755)
+        inputs += 1
     # The known bootstrap release also relocated debug path prefixes in
     # reference modules. Map the corresponding reference hashes explicitly.
     records = json.loads((kit / "relocation.json").read_text())["changedInputs"]
@@ -88,19 +99,19 @@ def main():
         for path in (editor / folder).glob("*/pside.lock"):
             profile = json.loads(path.read_text())["profile"].removeprefix("pside-")
             shutil.copyfile(editor / "sdk" / (profile + ".lock"), path)
-    manifest = subprocess.check_output(["node", "source-setup.mjs", "--print-manifest"], cwd=editor)
-    (editor / "source-setup.json").write_bytes(manifest)
-    subprocess.run(["node", "source-setup.mjs", "--check", "--with-clpsi"], cwd=editor, check=True)
+    shutil.copyfile(manifest, editor / "source-setup.json")
+    subprocess.run(["node", "source-setup.mjs", "--check"], cwd=editor, check=True)
     for root in [editor, tree / "doc"]:
         files = {f.relative_to(tree) for f in root.rglob("*") if f.is_file()}
         expected = {f.relative_to(kit) for f in (kit / root.name).rglob("*") if f.is_file()}
+        expected -= {Path("ide/bin") / name for name in native}
         if files != expected:
             raise ValueError("Unexpected file inventory " + str(sorted(files ^ expected)[:5]))
         for f in sorted(files):
             if digest(tree / f) != digest(kit / f):
                 raise ValueError("Changed output " + str(f))
     print(f"Matched {len(names)} tracked PsiDE files after lock generation, "
-          f"{len(pins)} prepared inputs and the consensus fixture.")
+          f"{inputs} prepared inputs and the consensus fixture.")
 
 
 if __name__ == "__main__":

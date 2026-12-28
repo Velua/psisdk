@@ -8,7 +8,8 @@
     "cargo": "20357599b0100bab02ab83b20f73098b5c361cefba366e792b6244efa8b0d753",
     "cpp": "8f41d465a5ed6743bb9d0f41d359372bc2b6287ac5ffe51b34be646a8d664857",
     "rust": "ddd80a7c7338e83688412433fe725458146e91aac4b4da85e1433726dfe34aa1",
-    "self": "a5624c129cb7da2a6e810fb7e3dfd09238101a2a142470b64bae9c63bf2581de",
+    "self": "4dea83700b1861563b260d8eba523bf4ebc56476102ec430c3084f17db1f1f23",
+    "units": "721549d94692c2e4a9ce1868b68bde664b7f3f2dfe0215bfa647f0628d30f0d1",
     "web": "eaded629ecda56449d15237a9435ff1e3b27c465743f3d6dcd1a691dd89efefb"
   },
   "psio": "https://github.com/gofractally/psio/tree/c9504032f069cdb49c6d6b7f6cf6a7add4a0413d",
@@ -30,5 +31,6 @@
       "bytes": 8833128,
       "sha256": "6bd192a8a2f93885a60a82160c16c7762a3b0b86a86682074c8339bcb74a8099"
     }
-  }
+  },
+  "unitsSource": "https://github.com/gofractally/pside/tree/bd33776767573b82718f9f9a99feb1f19cfc4e8e"
 }

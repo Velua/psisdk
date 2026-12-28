@@ -15,6 +15,11 @@ use std::{
     path::Path,
     time::Duration,
 };
+use std::{
+    os::unix::fs::{DirBuilderExt, OpenOptionsExt},
+    path::PathBuf,
+    sync::OnceLock,
+};
 
 #[derive(Deserialize)]
 struct Release {
@@ -32,6 +37,9 @@ struct Pack {
     sha256: String,
 }
 
+pub(crate) fn pack_tag() -> Result<String> {
+    Ok(release()?.tag)
+}
 fn release() -> Result<Release> {
     Ok(serde_json::from_str(include_str!("../../release.json"))?)
 }
@@ -113,10 +121,7 @@ fn extract(reader: impl Read, pack: &Pack, root: &Path) -> Result<()> {
         );
         count += 1;
         total += size;
-        if name == "psidk" {
-            // RC1's shell launcher is replaced by this executable.
-            continue;
-        }
+        ensure!(name != "psidk", "Unexpected executable in data pack");
         let path = root.join(name);
         fs::create_dir_all(path.parent().unwrap())?;
         let mut out = File::create_new(path)?;
@@ -151,12 +156,150 @@ pub(crate) fn cache(dest: &Path) -> Result<()> {
     provision(dest, None, "all", false)
 }
 
+fn fetch(
+    pack: &Pack,
+    release: &Release,
+    offline: Option<&Path>,
+    http: Option<&Client>,
+    scratch: &Path,
+    root: &Path,
+) -> Result<()> {
+    eprintln!("Checking {} ({} bytes)", pack.name, pack.bytes);
+    let file = if let Some(dir) = offline {
+        let path = dir.join(&pack.name);
+        let file = File::from(
+            openat(CWD, &path, READ, Mode::empty())
+                .with_context(|| format!("opening {}", path.display()))?,
+        );
+        ensure!(
+            file.metadata()?.is_file(),
+            "expected a regular archive file"
+        );
+        checked_archive(file, pack, scratch)
+    } else {
+        let url = format!(
+            "https://github.com/{}/releases/download/{}/{}",
+            release.repository, release.tag, pack.name
+        );
+        let response = http
+            .context("No download client")?
+            .get(url)
+            .send()?
+            .error_for_status()?;
+        checked_archive(response, pack, scratch)
+    }
+    .with_context(|| format!("verifying {}", pack.name))?;
+    extract(XzReader::new(BufReader::new(file), false), pack, root)
+        .with_context(|| format!("extracting {}", pack.name))?;
+    Ok(())
+}
+
+#[derive(Deserialize)]
+pub(crate) struct Units {
+    pub(crate) files: BTreeMap<String, String>,
+    aliases: BTreeMap<String, String>,
+    archive: Pack,
+}
+pub(crate) fn units() -> &'static Units {
+    static MANIFEST: OnceLock<Units> = OnceLock::new();
+    MANIFEST.get_or_init(|| {
+        serde_json::from_str(include_str!("../units.json")).expect("embedded units inventory")
+    })
+}
+
+fn units_home(ide: &Path) -> Result<PathBuf> {
+    let manual = ide.parent().context("Invalid SDK")?.join("profiles");
+    if manual.join(&units().archive.sha256).try_exists()? {
+        return Ok(manual);
+    }
+    Ok(crate::cache_root()?.join("psisdk-profiles"))
+}
+
+pub(crate) fn units_input(ide: &Path, key: &str) -> Result<PathBuf> {
+    let u = units();
+    if let Some(alias) = u.aliases.get(key) {
+        return Ok(ide.join(alias));
+    }
+    Ok(units_home(ide)?
+        .join(&u.archive.sha256)
+        .join("ide/units")
+        .join(key))
+}
+
+pub(crate) fn ensure_units(ide: &Path) -> Result<()> {
+    let root = units_home(ide)?;
+    if !root.join(&units().archive.sha256).try_exists()? {
+        provision_units(&root, None)?;
+    }
+    Ok(())
+}
+
+// Publish the optional profile independently. No paths or download URLs
+// come from the app. Every read is checked against the compiled inventory.
+fn provision_units(parent: &Path, offline: Option<&Path>) -> Result<()> {
+    let pack = &units().archive;
+    ensure!(parent.is_absolute(), "Expected an absolute SDK cache root");
+    fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(parent)?;
+    let meta = parent.symlink_metadata()?;
+    ensure!(
+        meta.is_dir()
+            && meta.uid() == rustix::process::geteuid().as_raw()
+            && meta.mode() & 0o022 == 0,
+        "Unsafe SDK cache directory"
+    );
+    let lock = fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .mode(0o600)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(parent.join("install.lock"))?;
+    ensure!(lock.metadata()?.is_file(), "Invalid SDK install lock");
+    lock.lock()?;
+    let dest = parent.join(&pack.sha256);
+    if dest.try_exists()? {
+        return Ok(());
+    }
+    let temp = tempfile::tempdir_in(parent)?;
+    let root = temp.path().join("profile");
+    let http = if offline.is_none() {
+        Some(client()?)
+    } else {
+        None
+    };
+    fetch(
+        pack,
+        &release()?,
+        offline,
+        http.as_ref(),
+        temp.path(),
+        &root,
+    )?;
+    for (key, digest) in &units().files {
+        if let Some(alias) = units().aliases.get(key) {
+            ensure!(
+                crate::hashes().get(alias) == Some(digest),
+                "Inconsistent profile alias {key}"
+            );
+        } else {
+            ensure!(
+                &hash(File::open(root.join("ide/units").join(key))?)? == digest,
+                "Invalid profile file {key}"
+            );
+        }
+    }
+    renameat_with(CWD, &root, CWD, dest, RenameFlags::NOREPLACE)?;
+    Ok(())
+}
+
 fn provision(dest: &Path, offline: Option<&Path>, profile: &str, executable: bool) -> Result<()> {
     let packs: &[&str] = match profile {
         "all" => &["common", "cpp", "rust"],
         "cpp" => &["common", "cpp"],
-        "rust" => &["common", "rust"],
-        _ => bail!("expected SDK profile all, cpp or rust"),
+        "rust" | "units" => &["common", "rust"],
+        _ => bail!("expected SDK profile all, cpp, rust or units"),
     };
     match fs::symlink_metadata(dest) {
         Ok(_) => bail!("destination already exists: {}", dest.display()),
@@ -182,29 +325,17 @@ fn provision(dest: &Path, offline: Option<&Path>, profile: &str, executable: boo
             .packs
             .get(*key)
             .context("missing SDK pack in release")?;
-        eprintln!("Checking {} ({} bytes)", pack.name, pack.bytes);
-        let file = if let Some(dir) = offline {
-            let path = dir.join(&pack.name);
-            let file = File::from(
-                openat(CWD, &path, READ, Mode::empty())
-                    .with_context(|| format!("opening {}", path.display()))?,
-            );
-            ensure!(
-                file.metadata()?.is_file(),
-                "expected a regular archive file"
-            );
-            checked_archive(file, pack, scratch.path())
-        } else {
-            let url = format!(
-                "https://github.com/{}/releases/download/{}/{}",
-                release.repository, release.tag, pack.name
-            );
-            let response = http.as_ref().unwrap().get(url).send()?.error_for_status()?;
-            checked_archive(response, pack, scratch.path())
-        }
-        .with_context(|| format!("verifying {}", pack.name))?;
-        extract(XzReader::new(BufReader::new(file), false), pack, &root)
-            .with_context(|| format!("extracting {}", pack.name))?;
+        fetch(
+            pack,
+            &release,
+            offline,
+            http.as_ref(),
+            scratch.path(),
+            &root,
+        )?;
+    }
+    if profile == "units" {
+        provision_units(&root.canonicalize()?.join("profiles"), offline)?;
     }
 
     fs::write(root.join(".psidk-profile"), profile)?;
@@ -220,10 +351,7 @@ fn provision(dest: &Path, offline: Option<&Path>, profile: &str, executable: boo
 // Keep the profile split identical to tools/pack.py. Some drivers belong to
 // common even when the corresponding language compiler was not requested.
 fn group(path: &str) -> &'static str {
-    if path.starts_with("bin/") {
-        "linux-x86_64"
-    } else if path.starts_with("sdk/cpp/") && !matches!(path, "sdk/cpp/fs.mjs" | "sdk/cpp/wasi.mjs")
-    {
+    if path.starts_with("sdk/cpp/") && !matches!(path, "sdk/cpp/fs.mjs" | "sdk/cpp/wasi.mjs") {
         "cpp"
     } else if path.starts_with("sdk/rust/")
         || (path.starts_with("sdk/cargo/") && path != "sdk/cargo/psidk.json")
@@ -245,16 +373,7 @@ struct Inventory {
 
 impl Inventory {
     fn pinned() -> Result<Self> {
-        let mut pending: Index = serde_json::from_str(include_str!("../ide-hashes.json"))?;
-        // Accept the legacy Linux pack only as a complete, verified pair.
-        #[derive(Deserialize)]
-        struct Inputs<'a> {
-            #[serde(borrow)]
-            native: BTreeMap<&'a str, &'a str>,
-        }
-        let inputs: Inputs = serde_json::from_str(include_str!("../../inputs.json"))?;
-        pending.insert("bin/clpsi", inputs.native["clpsi"]);
-        pending.insert("bin/vault.wasm", inputs.native["vault.wasm"]);
+        let pending: Index = serde_json::from_str(include_str!("../ide-hashes.json"))?;
         let dirs = pending
             .keys()
             .flat_map(|&key| key.match_indices('/').map(move |(i, _)| &key[..i]))
@@ -336,8 +455,30 @@ pub fn verify_sdk(ide: &Path) -> Result<()> {
                 meta.is_file() && meta.nlink() == 1,
                 "invalid SDK profile marker"
             );
-            file.take(5).read_to_string(&mut profile)?;
-            ensure!(actual == profile, "SDK profile mismatch (found {actual})");
+            file.take(6).read_to_string(&mut profile)?;
+            if profile == "units" {
+                ensure!(actual == "rust", "Incomplete units installation");
+                let base = ide
+                    .parent()
+                    .context("Missing kit")?
+                    .join("profiles")
+                    .join(&units().archive.sha256)
+                    .join("ide/units");
+                for (name, expected) in &units().files {
+                    if !units().aliases.contains_key(name) {
+                        let file = File::from(
+                            openat(CWD, base.join(name), READ, Mode::empty())
+                                .with_context(|| format!("Missing installed units file {name}"))?,
+                        );
+                        ensure!(
+                            file.metadata()?.is_file() && hash(file)? == *expected,
+                            "Invalid installed units file {name}"
+                        );
+                    }
+                }
+            } else {
+                ensure!(actual == profile, "SDK profile mismatch (found {actual})");
+            }
         }
         Err(rustix::io::Errno::NOENT) => {}
         Err(err) => return Err(err.into()),
@@ -355,6 +496,21 @@ pub fn verify_sdk(ide: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn release_and_units_are_consistent() -> Result<()> {
+        assert_eq!(pack_tag()?, concat!("v", env!("CARGO_PKG_VERSION")));
+        let pins: serde_json::Value = serde_json::from_str(include_str!("../../inputs.json"))?;
+        let extra: serde_json::Value = serde_json::from_str(include_str!("../units.json"))?;
+        assert_eq!(pins["profiles"]["units"], extra["sdk"]);
+        let u = units();
+        assert_eq!(u.archive.files as usize + u.aliases.len(), u.files.len());
+        for (key, alias) in &u.aliases {
+            assert_eq!(u.files.get(key), crate::hashes().get(alias));
+            assert_ne!(group(alias), "cpp");
+        }
+        Ok(())
+    }
 
     #[test]
     fn release_hosts_and_paths_are_restricted() {
@@ -398,7 +554,7 @@ mod tests {
     fn pinned_inventory_matches_language_packs() -> Result<()> {
         let files = Inventory::pinned()?.pending;
         let release = release()?;
-        for pack in ["cpp", "rust", "linux-x86_64"] {
+        for pack in ["cpp", "rust"] {
             assert_eq!(
                 files.keys().filter(|path| group(path) == pack).count() as u64,
                 release.packs[pack].files

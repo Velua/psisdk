@@ -69,7 +69,26 @@ impl Site {
         if matches!(key, "target.json" | "ai/session") {
             return Some(("application/json", b"null\n".to_vec()));
         }
+        if key == "pinned.mjs" && self.sources.contains(key) {
+            return Some((mime(key), include_bytes!("web-pinned.mjs").to_vec()));
+        }
+        if key == "worker.mjs" && self.sources.contains(key) {
+            let bytes = crate::sdk_read(&self.ide, key).ok()?;
+            // Both entry points must select from the source, including verify.
+            let worker = std::str::from_utf8(&bytes)
+                .ok()?
+                .replace(
+                    "verifyBundle, extractSource } = await toolchain()",
+                    "verifyBundle, extractSource } = await toolchain(bundle)",
+                )
+                .replace(
+                    "buildWithArtifacts, withSource } = await toolchain()",
+                    "buildWithArtifacts, withSource } = await toolchain(files)",
+                );
+            return Some((mime(key), worker.into_bytes()));
+        }
         if self.sources.contains(key)
+            || key.starts_with("units/")
             || key.starts_with("sdk/")
             || key.starts_with("templates/")
             || key.starts_with("examples/")

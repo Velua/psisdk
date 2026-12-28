@@ -63,6 +63,7 @@ impl Builder<'_> {
             key: format!("{id}/{}", fingerprint(&project)),
             project: format!("/work/{name}"),
             b: self,
+            recipe: None,
         };
         let mut libs = Tree::new();
         let mut pending = ws

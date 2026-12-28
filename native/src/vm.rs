@@ -102,8 +102,39 @@ pub struct Vm {
 }
 impl Vm {
     pub fn new(ide: &Path) -> Result<Self> {
+        Self::for_project(ide, false)
+    }
+    pub fn for_project(ide: &Path, units: bool) -> Result<Self> {
         let origin = ModuleSpecifier::parse("https://sdk.invalid/")?;
         let mut modules = vec![];
+        if units {
+            crate::install::ensure_units(ide)?;
+            for path in crate::install::units()
+                .files
+                .keys()
+                .filter(|p| p.ends_with(".mjs") || p.ends_with(".js"))
+            {
+                let key = format!("units/{path}");
+                let mut code = String::from_utf8(sdk_read(ide, &key)?)?;
+                if path == "network/unit-project.mjs" {
+                    code.push_str("\nexport {site};");
+                }
+                if path == "network/units.mjs" {
+                    // Obtain the exact schema helper source from the locked driver.
+                    let helper = code
+                        .split_once("const source = `")
+                        .and_then(|(_, s)| s.split_once("`;"))
+                        .context("Unit reflection helper")?
+                        .0
+                        .to_owned();
+                    code.push_str(&format!(
+                        "\nexport const reflectionSource={};",
+                        serde_json::to_string(&helper)?
+                    ));
+                }
+                modules.push((origin.join(&key)?, code));
+            }
+        }
         for path in hashes().keys() {
             if !(path.ends_with(".mjs") || path.ends_with(".js"))
                 || path.starts_with("test/")
@@ -165,6 +196,7 @@ impl Vm {
         // These adapters are part of this executable. Never import command
         // implementations or host capabilities from a project checkout.
         for (name, code) in [
+            ("native-units.mjs", include_str!("units.mjs")),
             ("native-agent.mjs", include_str!("agent/tool.mjs")),
             ("network-native.mjs", include_str!("network/codec.mjs")),
             ("ai-audit.mjs", include_str!("project/ai-audit.mjs")),

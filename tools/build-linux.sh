@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the one Linux native pair, independently of the prebuilt SDK.
+# Build the generic terminal and its Vault separately from the SDK data packs.
 # Requires git, gcc, g++, pkg-config, Rust 1.100.0 and wasm32-unknown-unknown.
 set -euo pipefail
 [[ $(uname -sm) == "Linux x86_64" ]] || { echo "Expected Linux x86_64" >&2; exit 1; }
@@ -15,7 +15,7 @@ snapshot() {
     test "$(git -C "$cache" rev-parse FETCH_HEAD)" = "$revision"
     git -C "$cache" archive --prefix="$prefix" "$revision" -- "$@" | tar xf -
 }
-snapshot psibase aa4856120b383fa9ed389eef5193d2b5895290dd '' rust packages/user/PsiDE/starter_names.rs packages/user/Ipfs/core doc/consensus
+snapshot psibase c5d328851e9a617d3a70ddd4302b2c1e926b5b66 '' rust packages/user/Ipfs/core doc/consensus
 snapshot psio c9504032f069cdb49c6d6b7f6cf6a7add4a0413d external/psio/ rust
 # Cargo uses the absolute path of out-of-workspace path dependencies in
 # package IDs. Keep psio under the workspace and change only the relative
@@ -35,4 +35,6 @@ cargo build --locked --release -p psibase_vault --target wasm32-unknown-unknown 
 mkdir -p bin
 cp target/release/clpsi bin/
 cp target/wasm32-unknown-unknown/release/psibase_vault.wasm bin/vault.wasm
-sha256sum bin/*; bin/clpsi pside build --help; bin/clpsi pside verify --help
+sha256sum bin/clpsi bin/vault.wasm
+bin/clpsi --version
+bin/clpsi --help

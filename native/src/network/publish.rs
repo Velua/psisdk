@@ -146,7 +146,11 @@ impl<'a> Release<'a> {
             .filter(|(key, _)| {
                 matches!(
                     key.as_str(),
-                    "profile.json" | "psibase.json" | "server" | "source/pside.json"
+                    "profile.json"
+                        | "psibase.json"
+                        | "server"
+                        | "source/pside.json"
+                        | "source/pside.lock"
                 ) || key.starts_with("server/")
                     || key.starts_with("schema/") && key.ends_with(".json")
                     || key.starts_with("interfaces/")

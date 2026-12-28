@@ -16,7 +16,8 @@ def group(path):
     if path.startswith("ide/bin/"):
         if path not in ("ide/bin/clpsi", "ide/bin/vault.wasm"):
             raise ValueError("Unexpected host artifact")
-        return "linux-x86_64"
+        # Older prepared trees can have a separate terminal installed.
+        return None
     if (path.startswith(("ide/sdk/cargo/", "ide/sdk/rust/"))
             and path != "ide/sdk/cargo/psidk.json"):
         return "rust"
@@ -27,7 +28,7 @@ def group(path):
 
 
 def package(source, dest, family, only):
-    subprocess.run(["node", "source-setup.mjs", "--check", "--with-clpsi"],
+    subprocess.run(["node", "source-setup.mjs", "--check"],
                    cwd=source / "ide", check=True)
     dest.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
@@ -48,18 +49,20 @@ def package(source, dest, family, only):
             else:
                 start = source / "notices" / key
             shutil.copytree(start, dst)
-        groups = {"common": [], "cpp": [], "rust": [], "linux-x86_64": []}
+        groups = {"common": [], "cpp": [], "rust": []}
         for f in root.rglob("*"):
             if not f.is_file():
                 continue
             if f.name in (".DS_Store", ".env", ".netrc") or ".git" in f.parts:
                 raise ValueError("Unintended input " + f.name)
             key = f.relative_to(root).as_posix()
-            groups[group(key)].append(key)
+            pack = group(key)
+            if pack is not None:
+                groups[pack].append(key)
         for key, files in groups.items():
             if only and key not in only:
                 continue
-            name = ("clpsi-" if key.startswith("linux") else "psisdk-") + key + ".tar.xz"
+            name = f"psisdk-{key}.tar.xz"
             rec = archive(root, files, dest / name)
             write_json(dest / (key + ".json"), rec)
             print(key, json.dumps(rec), flush=True)
@@ -70,6 +73,6 @@ if __name__ == "__main__":
     p.add_argument("input", type=Path)
     p.add_argument("out", type=Path)
     p.add_argument("--toolchain", type=Path, help="checkout of the matching wasm-toolchain for notices")
-    p.add_argument("--only", choices=["common", "cpp", "rust", "linux-x86_64"], action="append")
+    p.add_argument("--only", choices=["common", "cpp", "rust"], action="append")
     a = p.parse_args()
     package(a.input, a.out, a.toolchain, a.only)

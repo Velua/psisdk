@@ -172,7 +172,15 @@ fn sidecars(bundle: &Tree, rows: &mut [Value]) {
         };
         let dir = &path[..path.rfind('/').map_or(0, |i| i + 1)];
         for (name, expected) in records {
-            let key = format!("{dir}{name}");
+            let mut key = format!("{dir}{name}");
+            if name == "service.schema.json" && dir == "server/" && !bundle.contains_key(&key) {
+                let service = path.trim_start_matches("server/").trim_end_matches(".wasm");
+                let base = service
+                    .strip_suffix("+1")
+                    .map(|v| format!("{v}-rpc"))
+                    .unwrap_or_else(|| service.to_owned());
+                key = format!("schema/{base}.json");
+            }
             if let (Some(row), Some(actual)) = (index.get_mut(&key), bundle.get(&key)) {
                 row["embeddedIn"] = path.as_str().into();
                 if expected != actual {

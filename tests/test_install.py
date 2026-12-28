@@ -1,14 +1,19 @@
-"""Offline extraction boundary tests. No network or SDK needed."""
+"""Offline SDK data pack tests. The native installer tests live in native/src/install.rs."""
+import contextlib
 import hashlib
 import io
+import json
 from pathlib import Path
+import subprocess
 import sys
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools" / "rc1"))
-import install
+TOOLS = Path(__file__).resolve().parents[1] / "tools"
+sys.path.insert(0, str(TOOLS))
+import pack
 
 
 class TestRelease(unittest.TestCase):
@@ -16,64 +21,77 @@ class TestRelease(unittest.TestCase):
         work = tempfile.TemporaryDirectory()
         self.addCleanup(work.cleanup)
         self.tmp = Path(work.name)
-        self.tree = self.tmp / "stage"
-        self.tree.mkdir()
+        self.tree = self.tmp / "tree"
+        self.dist = self.tmp / "out"
+        for kind in ("cpp", "optimizer", "rust"):
+            (self.tree / "notices" / kind).mkdir(parents=True)
+        for name in ("doc/vector", "relocation.json", "ide/sdk/cpp/clang.wasm",
+                     "ide/sdk/cpp/fs.mjs", "ide/sdk/cpp/wasi.mjs", "ide/sdk/cargo/psidk.json",
+                     "ide/sdk/cargo/crates", "ide/sdk/rust/rustc.wasm"):
+            self.add(name)
 
-    def asset(self, name="assets/input.wasm", kind=tarfile.REGTYPE, repeat=1):
-        path = self.tmp / "test.tar.xz"
-        with tarfile.open(path, "w:xz") as tf:
-            for _ in range(repeat):
-                entry = tarfile.TarInfo(name)
-                entry.type = kind
-                entry.size = 4
-                entry.linkname = "../target" if kind in (tarfile.LNKTYPE, tarfile.SYMTYPE) else ""
-                tf.addfile(entry, io.BytesIO(b"test"))
-        return path, dict(sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
-                          name=path.name, bytes=path.stat().st_size, files=repeat, expanded=4*repeat)
+    def add(self, name):
+        path = self.tree / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"fixture")
 
-    def test_valid(self):
-        path, record = self.asset()
-        copy = install.acquire(record, "v1", self.tree, self.tmp)
-        install.extract(copy, record, self.tree)
-        self.assertEqual((self.tree / "assets/input.wasm").read_bytes(), b"test")
+    def assemble(self):
+        # The real bootstrap checker needs a fully prepared compiler kit.
+        with patch.object(pack.subprocess, "run") as checker, contextlib.redirect_stdout(io.StringIO()):
+            pack.package(self.tree, self.dist, None, None)
+        checker.assert_called_once_with(["node", "source-setup.mjs", "--check"],
+                                        cwd=self.tree / "ide", check=True)
 
-    def test_wrong_digest(self):
-        path, record = self.asset()
-        record["sha256"] = "0"*64
-        with self.assertRaisesRegex(ValueError, "checksum"):
-            install.acquire(record, "v1", self.tree, self.tmp)
+    def record(self):
+        return subprocess.run([sys.executable, "-B", TOOLS / "record.py", "v1.0.0", self.dist],
+                              capture_output=True, text=True)
 
-    def test_wrong_length(self):
-        path, record = self.asset()
-        record["bytes"] -= 1
-        with self.assertRaises(ValueError):
-            install.acquire(record, "v1", self.tree, self.tmp)
+    def test_data_only_release(self):
+        self.assemble()
+        result = self.record()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        release = json.loads((self.dist / "release.json").read_text())
+        self.assertEqual(set(release["packs"]), {"common", "cpp", "rust"})
+        for kind, info in release["packs"].items():
+            path = self.dist / info["name"]
+            self.assertEqual(path.name, f"psisdk-{kind}.tar.xz")
+            self.assertEqual(info["sha256"], hashlib.sha256(path.read_bytes()).hexdigest())
+            with tarfile.open(path, "r:xz") as tf:
+                self.assertEqual(len(tf.getnames()), info["files"])
+                self.assertTrue(all(pack.group(name) == kind for name in tf.getnames()))
+        self.assertEqual(pack.group("ide/sdk/cargo/psidk.json"), "common")
+        self.assertEqual(pack.group("ide/sdk/cpp/fs.mjs"), "common")
+        self.assertEqual(pack.group("ide/sdk/cpp/wasi.mjs"), "common")
+        self.assertEqual(release["packs"]["cpp"]["files"], 1)
+        self.assertEqual(release["packs"]["rust"]["files"], 2)
 
-    def test_no_escape(self):
-        for name in ["../target", "sub/../../target", "/target", "C:/target", "..\\target"]:
-            with self.subTest(name=name), self.assertRaises(ValueError):
-                install.extract(*self.asset(name), self.tree)
-        self.assertFalse((self.tmp / "target").exists())
+    def test_separate_terminal_excluded(self):
+        for name in ("clpsi", "vault.wasm"):
+            self.add("ide/bin/" + name)
+        self.assemble()
+        archives = list(self.dist.glob("*.tar.xz"))
+        self.assertEqual(len(archives), 3)
+        for archive in archives:
+            with tarfile.open(archive, "r:xz") as tf:
+                self.assertFalse(any(name.startswith("ide/bin/") for name in tf.getnames()))
 
-    def test_no_links_or_devices(self):
-        for kind in [tarfile.LNKTYPE, tarfile.SYMTYPE, tarfile.FIFOTYPE, tarfile.CHRTYPE]:
-            with self.subTest(kind=kind), self.assertRaises(ValueError):
-                install.extract(*self.asset(kind=kind), self.tree)
+    def test_unexpected_host_artifact(self):
+        self.add("ide/bin/other")
+        with self.assertRaisesRegex(ValueError, "host artifact"):
+            self.assemble()
 
-    def test_inventory(self):
-        path, record = self.asset()
-        for key, value in [("expanded", 1), ("files", 0), ("files", 3)]:
-            with self.subTest(key=key), self.assertRaises(ValueError):
-                install.extract(path, {**record, key:value}, self.tree)
+    def test_symlink_rejected(self):
+        (self.tree / "ide/link").symlink_to(self.tree / "doc/vector")
+        with self.assertRaisesRegex(ValueError, "symlinks"):
+            self.assemble()
 
-    def test_no_overwrite(self):
-        with self.assertRaises(FileExistsError):
-            install.extract(*self.asset(repeat=2), self.tree)
-
-    def test_redirect(self):
-        for url in ["http://github.com/", "https://github.com.invalid/", "https://user@github.com/"]:
-            with self.assertRaises(ValueError):
-                install.allow(url)
+    def test_record_rejects_wrong_digest(self):
+        self.assemble()
+        archive = self.dist / "psisdk-rust.tar.xz"
+        data = archive.read_bytes()
+        archive.write_bytes(bytes([data[0] ^ 1]) + data[1:])
+        self.assertIn("Wrong archive for rust", self.record().stderr)
+        self.assertFalse((self.dist / "release.json").exists())
 
 
 if __name__ == "__main__":

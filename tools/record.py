@@ -7,8 +7,6 @@ from archive import digest, write_json
 import json
 
 repo = "psisdk"
-names = {"cpp":"psisdk-cpp", "rust":"psisdk-rust", "common":"psisdk-common",
-         "linux-x86_64":"clpsi-linux-x86_64"}
 p = argparse.ArgumentParser(description=__doc__)
 p.add_argument("tag")
 p.add_argument("dist", type=Path)
@@ -16,9 +14,9 @@ args = p.parse_args()
 if not re.fullmatch(r"v[0-9][0-9a-zA-Z._-]+",args.tag):
     raise ValueError("Invalid tag")
 records = {}
-for kind, stem in names.items():
+for kind in ("common", "cpp", "rust"):
     rec = json.loads((args.dist / (kind + ".json")).read_text())
-    archive = args.dist / (stem + ".tar.xz")
+    archive = args.dist / f"psisdk-{kind}.tar.xz"
     if (rec["name"] != archive.name or rec["bytes"] != archive.stat().st_size
             or rec["sha256"] != digest(archive)):
         raise ValueError("Wrong archive for " + kind)

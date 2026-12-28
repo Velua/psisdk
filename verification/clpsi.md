@@ -1,22 +1,14 @@
 # Network SDK and compiler fuel in PsiSDK 0.2 RC 2
 
-[Download the release](https://github.com/gofractally/psisdk/releases/tag/v0.2.0-rc.2) · [clpsi implementation](https://github.com/gofractally/psibase/tree/03d0f77e6f5efd1cf65768b038861a05e9be278a/rust/clpsi#manage-a-network-sdk) · [Measured results and release hashes](clpsi.json)
+**Historical report.** RC 2 ran SDK commands inside a specialized build of `clpsi`. The [current guide](../README.md) explains how to build and verify with `psidk` and sign in with generic `clpsi`.
 
-## What the client checks
+[RC 2 source and test commands](https://github.com/gofractally/psisdk/blob/4c7313bf4b8e65ad1ad1ecf2da1c4826015af520/verification/clpsi.md) · [clpsi implementation](https://github.com/gofractally/psibase/tree/03d0f77e6f5efd1cf65768b038861a05e9be278a/rust/clpsi#manage-a-network-sdk) · [Measured results and release hashes](clpsi.json)
 
-The client fetches the chain ID and five PsiDE locks concurrently. It matches the entire set against the [built-in catalog](https://github.com/gofractally/psibase/blob/03d0f77e6f5efd1cf65768b038861a05e9be278a/rust/clpsi/src/pside_sdk/releases.json). A server can select a known toolchain through the locks it advertises. It cannot supply a new executable URL or digest. The versioned runner and compiler packs are checked before use. Online failures and unknown profiles stop selection. An older network with a different compiler family needs a reviewed catalog entry.
+## What the RC 2 client checked
 
-For a new installation, extract the clpsi archive and replace the example address with the chain root. Run the first command in the extracted folder. The SDK and compiler cache are managed separately from wallet login.
+The client fetched the chain ID and five PsiDE locks concurrently and matched the entire set against the [built-in catalog](https://github.com/gofractally/psibase/blob/03d0f77e6f5efd1cf65768b038861a05e9be278a/rust/clpsi/src/pside_sdk/releases.json). The server could select a known toolchain through the locks it advertised. The catalog fixed the executable URL and digest. The client checked the versioned runner and compiler packs before use. Online failures and unknown profiles stopped selection. An older network with a different compiler family needed a reviewed catalog entry.
 
-```sh
-./clpsi -a https://network.example pside sdk use
-./clpsi pside new tickets --example tickets --implementation cpp --offline
-./clpsi pside build tickets --out release --release --zip tickets.zip --offline -j 3
-./clpsi pside verify tickets.zip --offline --record release.pside.json --measure-gas --report json -j 3
-./clpsi pside verify @tickets --report json
-```
-
-The last command reads the network's own listing. The listing can contain a different implementation from your local example.
+The workflow selected the network SDK, built the local Tickets example offline and verified its ZIP with three workers and fuel metering. A separate check verified the network's own App Store listing, which could contain a different implementation.
 
 ## Release identity
 

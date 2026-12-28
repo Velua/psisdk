@@ -12,8 +12,25 @@ use std::{
     thread,
 };
 
-const PROFILES: [&str; 5] = ["web", "rust", "cpp", "cargo", "self"];
+// Units is a separate profile published by the network SDK. Its presence is
+// neither required nor probed for ordinary projects or `doctor`.
+const STANDARD: [(&str, &str); 4] = [
+    ("web", "/sdk/web.lock"),
+    ("rust", "/sdk/rust.lock"),
+    ("cpp", "/sdk/cpp.lock"),
+    ("cargo", "/sdk/cargo.lock"),
+];
+const SELF_HOSTED: [(&str, &str); 1] = [("self", "/sdk/self.lock")];
+const UNITS: [(&str, &str); 1] = [("units", "/network/sdk/units.lock")];
 const LIMIT: usize = 4096;
+
+pub(super) fn lock_path(path: &str) -> bool {
+    STANDARD
+        .iter()
+        .chain(&SELF_HOSTED)
+        .chain(&UNITS)
+        .any(|&(_, p)| path == p)
+}
 
 #[derive(Deserialize)]
 struct Lock {
@@ -62,17 +79,31 @@ pub(super) fn identify(public: &Public) -> Result<String> {
 // Return only the selected inputs and their provenance to the build.
 pub(crate) struct Network {
     pub(crate) id: String,
+    /// The lock set checked for this network. A local tree can change
+    /// between preflight and the build's snapshot read.
+    pub(crate) profile: Option<&'static str>,
     pub(crate) release: Option<(crate::files::Tree, String)>,
 }
 
-fn check_profiles(public: &Public) -> Result<()> {
+fn check_profiles(
+    profile: Option<&str>,
+    fetch: impl Fn(&str) -> Result<Vec<u8>> + Sync,
+) -> Result<()> {
+    let check = |(name, path)| {
+        let bytes = fetch(path)?;
+        check_lock(name, &bytes).with_context(|| format!("Checking @pside{path}"))
+    };
+    if let Some(profile) = profile {
+        let target = STANDARD
+            .into_iter()
+            .chain(SELF_HOSTED)
+            .chain(UNITS)
+            .find(|(name, _)| *name == profile)
+            .context("No network SDK path for selected profile")?;
+        return check(target);
+    }
     thread::scope(|scope| {
-        let checks = PROFILES.map(|name| {
-            scope.spawn(move || {
-                let bytes = read(public, "pside", &format!("/sdk/{name}.lock"))?;
-                check_lock(name, &bytes).with_context(|| format!("Checking @pside/sdk/{name}.lock"))
-            })
-        });
+        let checks = STANDARD.map(|item| scope.spawn(move || check(item)));
         for check in checks {
             check
                 .join()
@@ -80,6 +111,19 @@ fn check_profiles(public: &Public) -> Result<()> {
         }
         Ok(())
     })
+}
+
+fn release_profile(files: &crate::files::Tree) -> Result<&'static str> {
+    // Generated outputs and the listing cannot select the SDK. Inspect only
+    // the two source files used by preflight, without copying the payload.
+    let source = ["pside.lock", "pside.json"]
+        .into_iter()
+        .filter_map(|name| {
+            let bytes = files.get(&format!("source/{name}"))?;
+            Some((name.to_owned(), bytes.clone()))
+        })
+        .collect();
+    crate::profile::preflight(&source)
 }
 
 pub(crate) fn prepare(cmd: &str, opts: &Options) -> Result<(PathBuf, Option<Network>)> {
@@ -94,35 +138,56 @@ pub(crate) fn prepare(cmd: &str, opts: &Options) -> Result<(PathBuf, Option<Netw
     if let Some(name) = account {
         ensure!(account_name(name), "Invalid account name");
     }
+    let local = if account.is_none() && matches!(cmd, "build" | "verify") {
+        let headers = crate::files::descriptors(
+            opts.arg.as_deref().context("Missing project")?,
+            cmd == "verify",
+        )?;
+        Some(crate::profile::preflight(&headers)?)
+    } else {
+        None
+    };
     let explicit = ["--network", "--ca", "--proxy", "--use-login"]
         .iter()
         .any(|k| opts.get(k).is_some());
     if account.is_none() && !explicit {
+        if local == Some("units") {
+            // The source lock was matched to this release. No chain is
+            // needed to acquire the local compiler inputs.
+            return Ok((resolve(true)?, None));
+        }
         // A local build never depends on the health of a previously used network.
         if !matches!(cmd, "new" | "build" | "verify" | "doctor") || installed()? {
             return Ok((resolve(false)?, None));
         }
     }
     super::session::read(opts, |public, id| {
-        check_profiles(public)?;
-        eprintln!(
-            "Matched PsiDE SDK on {} (chain {id})",
-            public.origin.origin().ascii_serialization()
-        );
-        let ide = resolve(true)?;
-        let release = account
-            .map(|name| super::read_release(&ide, name, public))
-            .transpose()?;
-        if release.is_some() {
+        let fetch = |path: &str| read(public, "pside", path);
+        let (ide, release, profile) = if let Some(name) = account {
+            // The pinned App Store reader needs the local SDK. The actual
+            // source snapshot determines which chain locks must match.
+            let ide = resolve(true)?;
+            let release = super::read_release(&ide, name, public)?;
+            let profile = Some(release_profile(&release.0)?);
+            check_profiles(profile, fetch)?;
             ensure!(
                 identify(public)? == id,
                 "Network changed during App Store download"
             );
-        }
+            (ide, Some(release), profile)
+        } else {
+            check_profiles(local, fetch)?;
+            (resolve(true)?, None, local)
+        };
+        eprintln!(
+            "Matched PsiDE SDK on {} (chain {id})",
+            public.origin.origin().ascii_serialization()
+        );
         Ok((
             ide,
             Some(Network {
                 id: id.to_owned(),
+                profile,
                 release,
             }),
         ))
@@ -211,11 +276,64 @@ pub(crate) fn resolve(download: bool) -> Result<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn lock(name: &str) -> serde_json::Value {
+        let pins: serde_json::Value =
+            serde_json::from_str(include_str!("../../../inputs.json")).unwrap();
+        serde_json::json!({
+            "format":1, "profile":format!("pside-{name}"),
+            "algorithm":"sha256-file-list-v1","sdk":pins["profiles"][name]
+        })
+    }
+
+    #[test]
+    fn check_only_the_selected_chain_locks() -> Result<()> {
+        for (profile, expected) in [
+            (None, STANDARD.as_slice()),
+            (Some("units"), UNITS.as_slice()),
+            (Some("self"), SELF_HOSTED.as_slice()),
+            (Some("cargo"), &STANDARD[3..4]),
+        ] {
+            let pending = std::sync::Mutex::new(expected.to_vec());
+            check_profiles(profile, |path| {
+                assert!(lock_path(path));
+                let mut paths = pending.lock().unwrap();
+                let i = paths
+                    .iter()
+                    .position(|&(_, p)| p == path)
+                    .context("Unexpected or repeated profile request")?;
+                Ok(serde_json::to_vec(&lock(paths.swap_remove(i).0))?)
+            })?;
+            assert!(pending.into_inner().unwrap().is_empty());
+        }
+        assert_eq!(UNITS[0].1, "/network/sdk/units.lock");
+        assert!(!lock_path("/sdk/units.lock"));
+        assert!(!lock_path("/network/sdk/web.lock"));
+        assert!(check_profiles(Some("units"), |_| Ok(serde_json::to_vec(&lock("rust"))?)).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn select_units_from_source_only() -> Result<()> {
+        let lock = serde_json::to_vec(&lock("units"))?;
+        let manifest = br#"{"format":"units-v1","units":[]}"#.to_vec();
+        let mut tree = crate::files::Tree::from([
+            ("pside.lock".into(), lock.clone()),
+            ("pside.json".into(), manifest.clone()),
+        ]);
+        assert_eq!(release_profile(&tree)?, "web");
+        tree.insert("source/pside.lock".into(), lock);
+        tree.insert("source/pside.json".into(), manifest);
+        assert_eq!(release_profile(&tree)?, "units");
+        tree.insert("source/pside.lock".into(), b"{}".to_vec());
+        assert!(release_profile(&tree).is_err());
+        Ok(())
+    }
+
     #[test]
     fn reject_wrong_profile_algorithm_and_pin() -> Result<()> {
-        let pins: serde_json::Value = serde_json::from_str(include_str!("../../../inputs.json"))?;
-        for name in PROFILES {
-            let mut lock = serde_json::json!({"format":1, "profile":format!("pside-{name}"),"algorithm":"sha256-file-list-v1","sdk":pins["profiles"][name]});
+        for (name, _) in STANDARD.into_iter().chain(SELF_HOSTED).chain(UNITS) {
+            let mut lock = lock(name);
             check_lock(name, &serde_json::to_vec(&lock)?)?;
             assert!(check_lock("unknown", &serde_json::to_vec(&lock)?).is_err());
             for field in ["sdk", "format", "profile", "algorithm"] {

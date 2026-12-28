@@ -109,14 +109,32 @@ impl Builder<'_> {
         Ok(out)
     }
     fn optimize(&self, name: &str, input: &[u8]) -> Result<Vec<u8>> {
-        self.cached(name,json!(["opt",format!("{:x}",Sha256::digest(input))]),||{
-        let dir=scratch()?;let root=dir.path();
-        write(root,"input.wasm",input)?;
-        let args="wasm-opt /input.wasm -O2 --shrink-level=1 --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-simd --enable-wide-arithmetic --enable-multivalue -o /output.wasm".split_whitespace().map(str::to_owned).collect::<Vec<_>>();
-        eprintln!("Binaryen  {name}");
-        self.host.run("sdk/cargo/wasm-opt.wasm",&[("/",root,true)],&args,&[("LANG".into(),"C".into()),("BINARYEN_CORES".into(),"1".into())])?;
-        output(&root.join("output.wasm"))
-    })
+        self.optimize_with(name, input, "sdk/cargo/wasm-opt.wasm", None)
+    }
+    fn optimize_with(
+        &self,
+        name: &str,
+        input: &[u8],
+        tool: &str,
+        level: Option<&str>,
+    ) -> Result<Vec<u8>> {
+        if level == Some("0") {
+            return Ok(input.to_owned());
+        }
+        let digest = if let Some(key) = tool.strip_prefix("units/") {
+            &crate::install::units().files[key]
+        } else {
+            &crate::hashes()[tool]
+        };
+        self.cached(name,json!(["opt",digest,level,format!("{:x}",Sha256::digest(input))]),||{
+            let dir=scratch()?;let root=dir.path();
+            write(root,"input.wasm",input)?;
+            let opt=level.map(|level|format!("-O{level}")).unwrap_or_else(||"-O2 --shrink-level=1".to_owned());
+            let args=format!("wasm-opt /input.wasm {opt} --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-simd --enable-wide-arithmetic --enable-multivalue -o /output.wasm").split_whitespace().map(str::to_owned).collect::<Vec<_>>();
+            eprintln!("Binaryen  {name}");
+            self.host.run(tool,&[("/",root,true)],&args,&[("LANG".into(),"C".into()),("BINARYEN_CORES".into(),"1".into())])?;
+            output(&root.join("output.wasm"))
+        })
     }
 }
 pub fn store(dir: &Path) -> Result<PathBuf> {
@@ -151,6 +169,7 @@ struct Unit {
     edition: String,
     pkg_version: String,
     out_dir: String,
+    role: String,
 }
 #[derive(Deserialize)]
 struct Graph {
@@ -168,7 +187,10 @@ fn dependencies(unit: &Unit) -> impl Iterator<Item = &str> {
     unit.externs.values().filter_map(|s| s.strip_prefix('@'))
 }
 pub(crate) fn bootstrap(ide: &Path, dir: &Path) -> Result<()> {
-    let libs = sdk_read(ide, "sdk/rust/libs.mjs")?;
+    mount_bootstrap(ide, dir, "")
+}
+fn mount_bootstrap(ide: &Path, dir: &Path, prefix: &str) -> Result<()> {
+    let libs = sdk_read(ide, &format!("{prefix}sdk/rust/libs.mjs"))?;
     let list = std::str::from_utf8(&libs)?
         .trim()
         .strip_prefix("export default ")
@@ -178,7 +200,7 @@ pub(crate) fn bootstrap(ide: &Path, dir: &Path) -> Result<()> {
         write(
             dir,
             &format!("sysroot/lib/rustlib/{TARGET}/lib/{name}"),
-            &sdk_read(ide, &format!("sdk/rust/{name}"))?,
+            &sdk_read(ide, &format!("{prefix}sdk/rust/{name}"))?,
         )?;
     }
     Ok(())
@@ -189,6 +211,7 @@ struct Workspace<'a> {
     project: String,
     key: String,
     b: &'a Builder<'a>,
+    recipe: Option<&'a crate::profile::Profile>,
 }
 impl Workspace<'_> {
     fn compile(&self, u: &Unit, ty: &str, helper: Option<&[u8]>, libs: &Tree) -> Result<Vec<u8>> {
@@ -220,11 +243,13 @@ impl Workspace<'_> {
         };
         let v = version.split('.').collect::<Vec<_>>();
         ensure!(v.len() >= 3, "Malformed package version");
+        let debug = self.recipe.is_some_and(|r| r.debug);
+        let cwd = if debug { &self.project } else { &dir };
         let env = [
             ("RUST_SYSROOT", "/sysroot"),
             ("TMPDIR", "/tmp"),
-            ("PSISERVE_WASM_CWD", &dir),
-            ("PWD", &dir),
+            ("PSISERVE_WASM_CWD", cwd),
+            ("PWD", cwd),
             ("HOME", "/work"),
             ("LANG", "C"),
             ("CARGO", "/sdk/cargo"),
@@ -259,7 +284,7 @@ impl Workspace<'_> {
             ),
             ("TARGET", TARGET),
             ("HOST", TARGET),
-            ("PROFILE", "release"),
+            ("PROFILE", if debug { "debug" } else { "release" }),
         ]
         .map(|(k, v)| (k.to_owned(), v.to_owned()));
         let mut args = [
@@ -281,16 +306,39 @@ impl Workspace<'_> {
             "--crate-type",
             ty,
             "-Clink-arg=--import-undefined",
-            "-Copt-level=z",
-            "-Ccodegen-units=1",
-            "-Clinker-plugin-lto",
-            "-Cstrip=symbols",
         ]
         .map(str::to_owned)
         .to_vec();
-        if ty == "cdylib" {
-            args.extend(["-Clink-arg=--lto-O2", "-Clink-arg=--threads=1"].map(str::to_owned));
-        }
+        let compiler = if let Some(recipe) = self.recipe {
+            let level = recipe
+                .level
+                .as_deref()
+                .unwrap_or(if debug { "0" } else { "s" });
+            args.push(format!("-Copt-level={level}"));
+            args.extend(["-Ccodegen-units=1", "-Cembed-bitcode=no"].map(str::to_owned));
+            if debug {
+                args.extend(
+                    ["-Cdebuginfo=2", "-Cdwarf-version=4", "-Cstrip=none"].map(str::to_owned),
+                )
+            } else {
+                args.push("-Cstrip=symbols".to_owned())
+            }
+            "units/sdk/rust/rustc.wasm"
+        } else {
+            args.extend(
+                [
+                    "-Copt-level=z",
+                    "-Ccodegen-units=1",
+                    "-Clinker-plugin-lto",
+                    "-Cstrip=symbols",
+                ]
+                .map(str::to_owned),
+            );
+            if ty == "cdylib" {
+                args.extend(["-Clink-arg=--lto-O2", "-Clink-arg=--threads=1"].map(str::to_owned));
+            }
+            RUST
+        };
         args.extend(
             [
                 "-Cpanic=abort",
@@ -347,7 +395,7 @@ impl Workspace<'_> {
                 self.b
                     .host
                     .run(
-                        RUST,
+                        compiler,
                         &[
                             ("/", root, true),
                             ("/work", &base.join("work"), false),
@@ -406,6 +454,7 @@ impl Builder<'_> {
             key: fingerprint(&project),
             project: format!("/work/{name}"),
             b: self,
+            recipe: None,
         };
         let mut libs = Tree::new();
         let mut unbuilt = ws
@@ -530,6 +579,9 @@ impl Builder<'_> {
         meta: &Value,
         mode: &crate::profile::Profile,
     ) -> Result<Tree> {
+        if meta["profile"] == "units" {
+            return self.units(vm, meta, mode);
+        }
         if mode.marker().is_some() {
             ensure!(
                 matches!(meta["profile"].as_str(), Some("cpp" | "rust")),
@@ -599,6 +651,9 @@ impl Builder<'_> {
         Ok(result)
     }
 }
+
+#[path = "units.rs"]
+mod units;
 
 #[path = "hosted.rs"]
 mod hosted;

@@ -64,7 +64,16 @@ const digest = async data => Array.from(
 // any of those principals as a subaccount the owner can sign for.
 async function namedServices(input, paths, account) {
   const project = decode(input.get("source/pside.json"));
+  const units = project.format === "units-v1";
   const components = new Map();
+  if (units) {
+    if (project.components !== undefined || decode(input.get("source/pside.lock")).profile !== "pside-units")
+      throw Error("Invalid units project.");
+    for (const {role} of project.units) {
+      if (role === "service") components.set(account,role);
+      if (role === "query") components.set(account+"+1",role);
+    }
+  }
   for (const component of project.components ?? []) {
     const {role, language} = component;
     if (!["service","query","verify"].includes(role)) continue;
@@ -84,7 +93,7 @@ async function namedServices(input, paths, account) {
     const embedded = extractSchemas(data).get("service.schema.json");
     if (!embedded) throw Error("Missing embedded service schema in " + name);
     const schemaPath = "schema/" + target.replace(/\+1$/,"-rpc") + ".json";
-    for (const key of [schemaPath, prefix + "service.schema.json"]) {
+    for (const key of units ? [schemaPath] : [schemaPath, prefix + "service.schema.json"]) {
       const published = input.get(key);
       if (published?.length !== embedded.length || !embedded.every((b,i)=>b===published[i]))
         throw Error("Embedded schema differs from " + key);
@@ -95,6 +104,12 @@ async function namedServices(input, paths, account) {
         (role === "query" && !schema.actions.serveSys) ||
         (role === "verify" && !(schema.actions.verifySys && reflection.flags?.includes("isVerify"))))
       throw Error("Unexpected service role or schema in " + name);
+    if (units) {
+      // The units recipe embeds the schema and writes one matching sidecar.
+      // This preview grants no authority to install named services.
+      modules.push({name,target,role,schemaHash:await digest(embedded)});
+      continue;
+    }
     const receipt = decode(input.get(prefix + "interface.json"));
     if (receipt.format !== 1 || receipt.account !== target || receipt.module !== name ||
         receipt.wasm !== await digest(data) || receipt.schema !== await digest(embedded))

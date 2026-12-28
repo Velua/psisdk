@@ -50,8 +50,13 @@ const actions={
     (await import('./app-view.mjs')).selectImplementation(files,language);
     send(files);
   },
+  async unitPlan(){return (await import('./native-units.mjs')).plan(log,send)},
+  async unitLink({debug}){(await import('./native-units.mjs')).link(input(),debug,send)},
+  async unitFinish(recipe){await (await import('./native-units.mjs')).finish(input(),recipe,send)},
   async validate(){
     original=copyTree(input());
+    if(metadata(original,'pside.json').format==='units-v1')
+      return (await import('./native-units.mjs')).validate(original);
     source=sourceLayout(original);
     manifest=recipe(source);
     app=metadata(source,'release/psibase.json');

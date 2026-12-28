@@ -25,10 +25,15 @@ fn hashes() -> &'static BTreeMap<String, String> {
     PINS.get_or_init(|| serde_json::from_str(include_str!("../ide-hashes.json")).unwrap())
 }
 fn sdk_read(ide: &Path, key: &str) -> Result<Vec<u8>> {
-    let expected = hashes()
-        .get(key)
-        .with_context(|| format!("Untrusted SDK file {key}"))?;
-    let file = ide.join(key);
+    let (expected, file) = if let Some(name) = key.strip_prefix("units/") {
+        (
+            install::units().files.get(name),
+            install::units_input(ide, name)?,
+        )
+    } else {
+        (hashes().get(key), ide.join(key))
+    };
+    let expected = expected.with_context(|| format!("Untrusted SDK file {key}"))?;
     ensure!(
         std::fs::symlink_metadata(&file)?.is_file(),
         "not a regular SDK input"
@@ -45,7 +50,7 @@ use files::Tree;
 use std::{env, io::Write, path::PathBuf, time::Instant};
 const HELP: &str = r#"PsiSDK • pinned WebAssembly toolchains for macOS and Linux
 
-  psidk install --dest DIR [--offline DIR] [--sdk all|rust|cpp]
+  psidk install --dest DIR [--offline DIR] [--sdk all|rust|cpp|units]
   psidk new DIR --example tickets|gate|headcount|oneseat [--implementation rust|cpp]
   psidk new DIR --account NAME [--template react|rust|cpp|funding]
   psidk lock PROJECT
@@ -305,11 +310,21 @@ fn check_output(opts: &Options, ide: &Path) -> Result<()> {
 }
 fn lock(ide: &Path, dir: &Path) -> Result<()> {
     let src = files::read_source(dir)?;
-    let (profile, _) = vm::Vm::new(ide)?.call("profile", json!(null), src)?;
-    let bytes = sdk_read(
-        ide,
-        &format!("sdk/{}.lock", profile.as_str().context("SDK profile")?),
-    )?;
+    let bytes = if src
+        .get("pside.json")
+        .map(|raw| serde_json::from_slice::<serde_json::Value>(raw))
+        .transpose()?
+        .is_some_and(|v| v["format"] == "units-v1")
+    {
+        install::ensure_units(ide)?;
+        sdk_read(ide, "units/network/sdk/units.lock")?
+    } else {
+        let (profile, _) = vm::Vm::new(ide)?.call("profile", json!(null), src)?;
+        sdk_read(
+            ide,
+            &format!("sdk/{}.lock", profile.as_str().context("SDK profile")?),
+        )?
+    };
     let dest = dir.join("pside.lock");
     if !dest.try_exists()? {
         create(&dest, &bytes)?
@@ -378,6 +393,12 @@ fn run(
         files::read_source(project)?
     };
     ensure!(!src.is_empty(), "No source snapshot");
+    let selected = profile::preflight(&src)?;
+    let units = selected == "units";
+    ensure!(
+        network.as_ref().is_none_or(|c| c.profile == Some(selected)),
+        "SDK profile changed while selecting the network"
+    );
     let mode = profile::Profile::choose(
         src.get("build-profiles.json").map(Vec::as_slice),
         opts.get("--profile"),
@@ -389,7 +410,7 @@ fn run(
             "A development build cannot be published as a release"
         );
     }
-    let mut vm = vm::Vm::new(ide)?;
+    let mut vm = vm::Vm::for_project(ide, units)?;
     let (meta, _) = vm.call("validate", json!(null), src)?;
     if let Some((account, _)) = &listed {
         ensure!(
@@ -582,8 +603,8 @@ fn main() -> Result<()> {
     }
     if matches!(cmd.as_str(), "--version" | "-V") {
         println!(
-            "psidk {} (SDK packs v0.1.0-rc.1)",
-            env!("CARGO_PKG_VERSION")
+            concat!("psidk ", env!("CARGO_PKG_VERSION"), " (SDK packs {})"),
+            install::pack_tag()?
         );
         return Ok(());
     }

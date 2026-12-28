@@ -202,6 +202,42 @@ fn root_file(root: &Path) -> Result<File> {
     Ok(openat(CWD, path, READ, Mode::empty())?.into())
 }
 
+// A local selection probe must not walk an entire checkout or read unrelated
+// output files. The build rechecks the exact snapshot after SDK selection.
+pub fn descriptors(path: &Path, bundle: bool) -> Result<Tree> {
+    let dir = root_file(path)?;
+    if bundle && dir.metadata()?.is_file() {
+        let mut entries = unpack(&read_file(dir, MAX)?)?;
+        return Ok(["pside.lock", "pside.json"]
+            .into_iter()
+            .filter_map(|name| {
+                entries
+                    .remove(&format!("source/{name}"))
+                    .map(|bytes| (name.to_owned(), bytes))
+            })
+            .collect());
+    }
+    let dir = if bundle {
+        File::from(
+            openat(&dir, "source", READ | OFlags::DIRECTORY, Mode::empty())
+                .context("No source snapshot")?,
+        )
+    } else {
+        dir
+    };
+    let mut tree = Tree::new();
+    for (name, max) in [("pside.lock", 4096), ("pside.json", 256 * 1024)] {
+        match openat(&dir, name, READ, Mode::empty()) {
+            Ok(file) => {
+                tree.insert(name.to_owned(), read_file(file.into(), max).context(name)?);
+            }
+            Err(Errno::NOENT) => (),
+            Err(e) => return Err(e).context(name),
+        }
+    }
+    Ok(tree)
+}
+
 pub fn read_source(root: &Path) -> Result<Tree> {
     let dir = root_file(root)?;
     ensure!(dir.metadata()?.is_dir(), "Expected a project directory");

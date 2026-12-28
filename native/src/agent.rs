@@ -291,12 +291,13 @@ fn save(path: &Path, mut tree: Tree) -> Result<()> {
 
 fn build_once(ide: &Path, tree: Tree, clean: bool) -> Result<(Value, Tree)> {
     files::validate(&tree, false)?;
+    let units = crate::profile::preflight(&tree)? == "units";
     let mode = crate::profile::Profile::choose(
         tree.get("build-profiles.json").map(Vec::as_slice),
         None,
         None,
     )?;
-    let mut vm = Vm::new(ide)?;
+    let mut vm = Vm::for_project(ide, units)?;
     let (meta, _) = vm.call("validate", Value::Null, tree)?;
     let profile = meta["profile"].as_str().context("Missing SDK profile")?;
     let pins: Value = serde_json::from_str(include_str!("../../inputs.json"))?;

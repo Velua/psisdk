@@ -184,13 +184,8 @@ impl Public {
             "Invalid public request path"
         );
         let max = match (account, url.path(), content) {
-            ("transact", "/common/chainid", None)
-            | (
-                "pside",
-                "/sdk/web.lock" | "/sdk/rust.lock" | "/sdk/cpp.lock" | "/sdk/cargo.lock"
-                | "/sdk/self.lock",
-                None,
-            ) => 4096,
+            ("transact", "/common/chainid", None) => 4096,
+            ("pside", p, None) if sdk::lock_path(p) && p == path => 4096,
             ("ipfs", p, None) if p.starts_with("/ipfs/") => 512 << 20,
             ("packages", "/schema", None) => 4 << 20,
             (_, "/pql-schema", None) => 2 << 20,
