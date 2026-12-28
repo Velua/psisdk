@@ -51,7 +51,8 @@ const HELP: &str = r#"PsiSDK • pinned WebAssembly toolchains for macOS and Lin
   psidk lock PROJECT
   psidk build PROJECT --out DIR [--zip FILE] [--profile release|debug] [--clean] [--clear-cache] [--release] [-j N]
   psidk verify DIR_OR_ZIP [--profile release|debug] [--report json] [--record FILE] [-j N]
-  psidk verify @ACCOUNT --network URL [--report json] [-j N]
+  psidk -a URL [--use-clpsi | --use-login] [--ca FILE] verify @ACCOUNT [--report json] [-j N]
+  psidk -a URL [--use-clpsi | --use-login] [--ca FILE] doctor
   psidk audit [PROJECT] [--json] [--migrate-deployed]
   psidk audit --standards [--json]
   psidk deps list|check|bindings|add|update|remove|export|vendor PROJECT [options]
@@ -77,7 +78,10 @@ Build / verify resource controls
 Use positive integers. Sizes accept bytes, KiB, MiB or GiB. Limits can
 be set individually. Metering bypasses the project cache.
 
-Run the installed executable, or set PSIDK_HOME to the SDK installation.
+Use -a URL or --network URL to select the chain SDK for doctor, build, new
+or verify. Missing packs download once. --use-clpsi uses the matching clpsi
+login and its TLS settings. --use-login reads PSIBASE_TOKEN. --ca is optional.
+Use PSIDK_HOME to select a manual SDK installation.
 Use WASM_TOOLKIT_CACHE_DIR for a private absolute cache path. Verification
 always recompiles from source. --no-jit-cache disables the Wasmtime disk cache.
 "#;
@@ -132,7 +136,9 @@ impl Options {
                 arg = Some(PathBuf::from(a));
                 continue;
             }
-            let (key, attached) = if a == "--max-mem" {
+            let (key, attached) = if a == "-a" {
+                ("--network", None)
+            } else if a == "--max-mem" {
                 ("--max-memory", None)
             } else if a == "--jobs" {
                 ("-j", None)
@@ -151,10 +157,18 @@ impl Options {
                         | "--measure-gas"
                         | "--gas-limit"
                 );
-            ensure!(budget || allowed.contains(&key), "Unknown option {a}");
+            let network_option = matches!(cmd, "doctor" | "build" | "verify" | "new")
+                && matches!(
+                    key,
+                    "--network" | "--ca" | "--proxy" | "--use-login" | "--use-clpsi"
+                );
+            ensure!(
+                budget || network_option || allowed.contains(&key),
+                "Unknown option {a}"
+            );
             let value = match key {
-                "--use-login" | "--release" | "--clean" | "--clear-cache" | "--no-jit-cache"
-                | "--measure-gas" | "--sandbox" => String::new(),
+                "--use-login" | "--use-clpsi" | "--release" | "--clean" | "--clear-cache"
+                | "--no-jit-cache" | "--measure-gas" | "--sandbox" => String::new(),
                 _ => attached
                     .or_else(|| args.next())
                     .filter(|v| !v.is_empty() && !v.starts_with('-'))
@@ -326,6 +340,7 @@ fn run(
     project: &Path,
     opts: &Options,
     verify: bool,
+    network: Option<&network::sdk::Network>,
     policy: &sandbox::Policy,
 ) -> Result<()> {
     let jobs = opts.jobs()?;
@@ -338,15 +353,13 @@ fn run(
         opts.need("--out")?;
     }
     let (bundle, listed) = if verify {
-        match (
-            project.to_str().and_then(|s| s.strip_prefix('@')),
-            opts.get("--network"),
-        ) {
-            (Some(account), Some(origin)) => {
-                let (files, cid) = network::fetch(ide, account, origin)?;
+        match (project.to_str().and_then(|s| s.strip_prefix('@')), network) {
+            (Some(account), Some(connection)) => {
+                let (files, cid) = network::fetch_selected(ide, account, connection)?;
+                eprintln!("Rebuilding @{account} from App Store release {cid}");
                 (files, Some((account, cid)))
             }
-            (None, None) => (files::read_bundle(project)?, None),
+            (None, _) => (files::read_bundle(project)?, None),
             _ => bail!("Use verify @ACCOUNT --network URL or verify DIR_OR_ZIP"),
         }
     } else {
@@ -479,6 +492,9 @@ fn run(
         if let Some(marker) = mode.marker() {
             report["buildProfile"] = marker;
         }
+        if let Some(net) = network {
+            report["chainId"] = json!(net.id);
+        }
         if let Some((_, cid)) = listed {
             report["cid"] = json!(cid);
         }
@@ -534,7 +550,25 @@ fn main() -> Result<()> {
     let start = Instant::now();
     let mut args = env::args().skip(1).peekable();
     let worker = args.next_if_eq(&"--build-worker".to_owned()).is_some();
+    let mut global = vec![];
+    while args.peek().is_some_and(|s| {
+        matches!(
+            s.as_str(),
+            "-a" | "--network" | "--ca" | "--proxy" | "--use-login" | "--use-clpsi"
+        )
+    }) {
+        let flag = args.next().unwrap();
+        if matches!(flag.as_str(), "--use-login" | "--use-clpsi") {
+            global.push(flag);
+        } else {
+            let value = args
+                .next()
+                .with_context(|| format!("Expected value for {flag}"))?;
+            global.extend([flag, value]);
+        }
+    }
     let Some(cmd) = args.next() else {
+        ensure!(global.is_empty(), "Expected a command, for example doctor");
         print!("{HELP}");
         return Ok(());
     };
@@ -543,17 +577,16 @@ fn main() -> Result<()> {
         return Ok(());
     }
     if matches!(cmd.as_str(), "--version" | "-V") {
-        println!("psidk {} (SDK v0.1.0-rc.1)", env!("CARGO_PKG_VERSION"));
+        println!(
+            "psidk {} (SDK packs v0.1.0-rc.1)",
+            env!("CARGO_PKG_VERSION")
+        );
         return Ok(());
     }
-    let root = match env::var_os("PSIDK_HOME") {
-        Some(path) => PathBuf::from(path),
-        None => env::current_exe()?
-            .parent()
-            .context("No installation directory")?
-            .to_path_buf(),
-    };
-    let ide = root.join("ide");
+    ensure!(
+        global.is_empty() || matches!(cmd.as_str(), "doctor" | "build" | "verify" | "new"),
+        "Global network options apply to doctor, new, build and verify"
+    );
     if !worker
         && matches!(
             cmd.as_str(),
@@ -572,8 +605,7 @@ fn main() -> Result<()> {
         if cmd == "locate" {
             return locate::run(&words);
         }
-        install::verify_sdk(&ide)
-            .context("Run psidk install --dest DIR, then use DIR/psidk or set PSIDK_HOME")?;
+        let ide = network::sdk::resolve(false)?;
         return match cmd.as_str() {
             "agent" => agent::run(&ide, &words),
             "deploy" => network::deploy(&ide, &words),
@@ -581,7 +613,7 @@ fn main() -> Result<()> {
             _ => browser_cmd::run(&ide, &cmd, &words),
         };
     }
-    let opt = Options::parse(&cmd, args)?;
+    let opt = Options::parse(&cmd, global.into_iter().chain(args))?;
     let policy = sandbox::Policy::parse(&opt)?;
     if worker {
         ensure!(policy.supervise(), "Invalid build worker");
@@ -597,14 +629,19 @@ fn main() -> Result<()> {
             opt.get("--sdk").unwrap_or("all"),
         );
     }
+    if policy.supervise() && !worker {
+        if cmd == "build" {
+            let selection = network::sdk::Network::select(&opt)?;
+            let ide = network::sdk::resolve(selection.is_some())?;
+            check_output(&opt, &ide)?;
+        }
+        return policy.supervise_build(&cmd, &opt);
+    }
+    let network = network::sdk::Network::select(&opt)?;
+    let ide = network::sdk::resolve(network.is_some())?;
     if cmd == "build" {
         check_output(&opt, &ide)?;
     }
-    if policy.supervise() && !worker {
-        return policy.supervise_build(&cmd, &opt);
-    }
-    install::verify_sdk(&ide)
-        .context("Run psidk install --dest DIR, then use DIR/psidk or set PSIDK_HOME")?;
     match cmd.as_str() {
         "stage-pages" => pages::stage(&ide, opt.arg.as_ref().unwrap())?,
         "lock" => lock(&ide, opt.arg.as_ref().unwrap())?,
@@ -616,6 +653,7 @@ fn main() -> Result<()> {
             opt.arg.as_ref().unwrap(),
             &opt,
             cmd == "verify",
+            network.as_ref(),
             &policy,
         )?,
         _ => unreachable!(),

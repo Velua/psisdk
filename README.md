@@ -1,16 +1,32 @@
 # PsiSDK
 
-Build the same Psibase app in [PsiDE](https://github.com/gofractally/psibase/tree/aa4856120b383fa9ed389eef5193d2b5895290dd/packages/user/PsiDE/ide) and from a terminal. The native Rust command downloads the pinned SDK, creates projects, schedules parallel compiler jobs and verifies release bundles offline. **No Node.js, Python, Cargo, LLVM, running node or account is required to use the native distribution.**
+Build the same Psibase app in [PsiDE](https://github.com/gofractally/psibase/tree/aa4856120b383fa9ed389eef5193d2b5895290dd/packages/user/PsiDE/ide) and from a terminal. The native Rust command downloads the pinned SDK, creates projects, schedules parallel compiler jobs and verifies release bundles offline. **Build and verify offline without installing Node.js, Python, Cargo or LLVM.** Reading a live App Store requires network access and may require sign-in.
 
 ## Which command should I use?
 
-Use **psidk** for projects on your computer. The canonical executable lives in [native](native). This branch is a development preview. [Build the CLI from source](#build-the-cli) for the expanded command set. The published RC2 executables predate these commands.
+Use **psidk** for projects on your computer. The canonical executable lives in [native](native). It includes SDK management, release verification, testing, debugging, agent tools and deployment previews.
 
-Use **clpsi** to call a network account’s client plugin and terminal view. For example, `clpsi pside help` lists commands offered by the installed PsiDE account. The [generic client](https://github.com/gofractally/psibase/tree/codex/generic-app-commands/rust/clpsi) gives no account a built-in host program. Plugin preflight checks inspect inputs. To prove a release matches its sources, run `psidk verify` or use **Verify** in PsiDE.
+Use **clpsi** to call a network account’s client plugin and terminal view. For example, `clpsi pside help` lists commands offered by the installed PsiDE account. The [generic client](https://github.com/gofractally/psibase/tree/c5d328851e9a617d3a70ddd4302b2c1e926b5b66/rust/clpsi) gives no account a built-in host program. Plugin preflight checks inspect inputs. To prove a release matches its sources, run `psidk verify` or use **Verify** in PsiDE.
 
 ## Standalone SDK
 
-Download the [Apple Silicon](https://github.com/gofractally/psisdk/releases/download/v0.2.0-rc.2/psidk-macos-arm64.tar.gz) or [Linux x86-64](https://github.com/gofractally/psisdk/releases/download/v0.2.0-rc.2/psidk-linux-x86_64.tar.gz) archive and compare it with [SHA256SUMS](https://github.com/gofractally/psisdk/releases/download/v0.2.0-rc.2/SHA256SUMS). Extract the archive in an empty directory. Linux needs glibc 2.39 or newer and libgcc. The macOS candidate is locally signed and has no Apple notarization. For the development commands below, [build from source](#build-the-cli).
+Download the [Apple Silicon](https://github.com/gofractally/psisdk/releases/download/v0.2.0-rc.3/psidk-macos-arm64.tar.gz) or [Linux x86-64](https://github.com/gofractally/psisdk/releases/download/v0.2.0-rc.3/psidk-linux-x86_64.tar.gz) archive and compare it with [SHA256SUMS](https://github.com/gofractally/psisdk/releases/download/v0.2.0-rc.3/SHA256SUMS). Extract the archive in an empty directory. Linux targets glibc and libgcc on x86-64. The macOS candidate is locally signed and has no Apple notarization.
+
+## Verify a live App Store listing
+
+Extract [clpsi](https://github.com/gofractally/psisdk/releases/tag/v0.2.0-rc.3) in its own directory with its accompanying `vault.wasm`. After signing in with clpsi, use the same HTTPS origin in psidk.
+
+```sh
+./psidk -a https://network.example --use-clpsi verify @tickets
+```
+
+- If your account key is already in the clpsi Vault, run `clpsi -a https://network.example login ACCOUNT`. Otherwise, run `clpsi -a https://network.example` and choose **Sign in**. For a development network, include `--ca /absolute/path/to/issuer.pem` when signing in. The `--use-clpsi` option reads the matching private session, checks the chain ID and reuses that session's TLS settings. It never opens your signing keys. Sign in again if the session expires.
+- For automation with `PSIBASE_TOKEN` set from `psibase login` for this network, use `./psidk -a https://network.example --use-login verify @tickets --report json`. Add `--ca FILE` when needed. Keep the token out of command arguments. Only omit the login option on networks that allow anonymous reads.
+- The command reads the chain ID and compares the five PsiDE SDK locks with the profiles supported by this executable. An unknown profile stops the operation. A matching release downloads its pinned packs from GitHub once, verifies their lengths, SHA-256 digests and extracted inventory, and stores them under the user cache. Network credentials are never sent to GitHub. Two networks with the same SDK can reuse these inputs.
+- Verification reads the listing, checks the content IDs of the Files package, confirms the chain ID and rebuilds the included source from scratch. The JSON report identifies the chain, package CID, bundle fingerprint and file comparisons. This checks the release reported by the selected endpoint. It does not authenticate block finality.
+- For offline work, `./psidk -a https://network.example --use-clpsi doctor` fetches just the SDK. Later, omit the network options for local work such as `./psidk new tickets --example tickets`, `./psidk build tickets --out release` and `./psidk verify release`. The managed SDK shares the private cache base selected by `WASM_TOOLKIT_CACHE_DIR`. A manual installation or `PSIDK_HOME` takes precedence.
+
+## Manual installation
 
 Run these commands from the extracted directory.
 
@@ -60,7 +76,7 @@ Run from the installation’s parent directory. `PSIDK_HOME` can point a separat
 ```
 
 - `audit --standards` describes the source checks. Audit returns 0 for a complete scan without blocking findings, 1 for violations and 2 for incomplete coverage or command errors.
-- `deps --help` covers typed interface changes, compatible updates, binding generation and vendored libraries. Use a new output folder for changes. Public network reads are anonymous. Only explicit `deps ... --network https://… --use-login` reads use `PSIBASE_TOKEN`.
+- `deps --help` covers typed interface changes, compatible updates, binding generation and vendored libraries. Use a new output folder for changes. Public network reads are anonymous. For authenticated dependency reads, use `deps ... --network https://… --use-login` with `PSIBASE_TOKEN`.
 - Chain-only scenarios run in the installed SDK. UI and browser suites, efficiency reports and live debugging require Chrome or Chromium. Set `CHROME` to its absolute path when necessary. The host uses a private browser pipe and a temporary profile. WebKit automation is unavailable in this CLI.
 - `agent --tool` runs an individual editor tool without a model. See `agent --help` for local model settings and explicit remote consent. A prompt writes its draft to a new folder. An example for an existing OpenAI-compatible loopback server is `./sdk/psidk agent --project tickets --output tickets-draft --origin 127.0.0.1:1234 -- 'Add a test for a sold-out event'`. Pass `--browser` to allow the model to exercise the browser tools.
 - `build --clear-cache` clears compiled project objects before rebuilding. It leaves the compiler JIT cache intact.
@@ -101,7 +117,7 @@ The first command fetches the public listing and validates content IDs before a 
 
 The options work independently and accept positive integers. Sizes may use bytes, KiB, MiB or GiB. Explicit limits override the defaults. Measure a representative build before choosing a fuel cap. All metered and resource-limited builds bypass cached project products. The disk limit also disables JIT disk caching.
 
-**Gas covers Wasmtime execution of rustc, Clang, LLD and Binaryen.** Native work, JIT compilation, WASI host calls, V8, TypeScript, schema reflection and web bundling are outside that count. A web-only project can use zero fuel. RC2 uses explicit memory initialization when metering and [sorts WASI directory entries](https://github.com/gofractally/wasm-toolchain/tree/272c235e64e8df410252074b05890eee100f7a5c/native/vendor) before Rust scans them. Clang sees stable per-invocation file IDs. Recheck RC1 budgets. Different tool versions and WASI inputs can still affect the count. It is a local budget, unsuitable as a consensus fee. Measurement alone allows parallel jobs. A hard fuel limit serializes compiler calls so each receives the remaining balance.
+**Gas covers Wasmtime execution of rustc, Clang, LLD and Binaryen.** Native work, JIT compilation, WASI host calls, V8, TypeScript, schema reflection and web bundling are outside that count. A web-only project can use zero fuel. The driver uses explicit memory initialization when metering and [sorts WASI directory entries](https://github.com/gofractally/wasm-toolchain/tree/272c235e64e8df410252074b05890eee100f7a5c/native/vendor) before Rust scans them. Clang sees stable per-invocation file IDs. Recheck RC1 budgets. Different tool versions and WASI inputs can still affect the count. It is a local budget, unsuitable as a consensus fee. Measurement alone allows parallel jobs. A hard fuel limit serializes compiler calls so each receives the remaining balance.
 
 The compiler modules have private WASI mounts, fixed arguments and no network or host subprocess access. With CPU, memory or disk limits, a separate worker builds in private scratch. The parent cleans up after failure and publishes only successful results. The OS enforces CPU and per-file limits. Wasm linear memory is checked on allocation and growth. Process peak RSS is checked every 10 ms. Aggregate disk checks run during input staging, at compiler boundaries and by polling. Temporary spikes are possible. Disk counts exclude preinstalled tools, metadata and unlinked files. The supervising process and final copy are outside the worker's CPU and memory accounting. Use OS quotas and additional process isolation for multi-tenant services.
 

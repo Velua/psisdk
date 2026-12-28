@@ -380,7 +380,14 @@ fn publish(
         arg: Some(snapshot.clone()),
         flags: [("--quiet-verify".to_owned(), String::new())].into(),
     };
-    crate::run(ide, &snapshot, &verify, true, &sandbox::Policy::default())?;
+    crate::run(
+        ide,
+        &snapshot,
+        &verify,
+        true,
+        None,
+        &sandbox::Policy::default(),
+    )?;
     let prior = check_dependencies(ide, &public, files, &Value::Null)?;
     let signed = |words: &[&str]| {
         let mut cmd = Command::new(&program);

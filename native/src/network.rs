@@ -3,6 +3,8 @@
 //! interface checks. They return requests as data and never receive a socket,
 //! filesystem path or signing capability.
 mod publish;
+pub(crate) mod sdk;
+mod session;
 pub(crate) use publish::deploy;
 
 use crate::{
@@ -136,6 +138,11 @@ impl Public {
             "--use-login requires HTTPS"
         );
         let raw = env::var("PSIBASE_TOKEN").context("Set PSIBASE_TOKEN from psibase login")?;
+        self.bearer(&raw)
+    }
+
+    fn bearer(&mut self, raw: &str) -> Result<()> {
+        ensure!(self.origin.scheme() == "https", "Login requires HTTPS");
         let raw = raw.trim();
         let token = match raw.split_once(' ') {
             Some((scheme, value)) if scheme.eq_ignore_ascii_case("bearer") => value.trim_start(),
@@ -177,6 +184,13 @@ impl Public {
             "Invalid public request path"
         );
         let max = match (account, url.path(), content) {
+            ("transact", "/common/chainid", None)
+            | (
+                "pside",
+                "/sdk/web.lock" | "/sdk/rust.lock" | "/sdk/cpp.lock" | "/sdk/cargo.lock"
+                | "/sdk/self.lock",
+                None,
+            ) => 4096,
             ("ipfs", p, None) if p.starts_with("/ipfs/") => 512 << 20,
             ("packages", "/schema", None) => 4 << 20,
             (_, "/pql-schema", None) => 2 << 20,
@@ -255,6 +269,7 @@ impl Request {
             .context("Unexpected network origin")?;
         let (status, data) =
             public.request(account, path, self.content.as_deref(), body, self.limit)?;
+        check_login(account, status)?;
         Ok((self.id, status, data))
     }
 }
@@ -306,11 +321,28 @@ fn reader(ide: &Path, public: &Public, mut args: Value, mut files: Tree) -> Resu
     }
 }
 
-pub(crate) fn fetch(ide: &Path, account: &str, origin: &str) -> Result<(Tree, String)> {
-    let public = Public::new(origin, None, None)?;
+fn check_login(app: &str, status: u16) -> Result<()> {
+    ensure!(
+        !matches!(status, 401 | 403),
+        "@{app} denied access (HTTP {status}). Sign in on this network and retry with --use-clpsi or --use-login"
+    );
+    Ok(())
+}
+
+pub(crate) fn fetch_selected(
+    ide: &Path,
+    account: &str,
+    network: &sdk::Network,
+) -> Result<(Tree, String)> {
+    let output = read_release(ide, account, &network.public)?;
+    network.recheck()?;
+    Ok(output)
+}
+
+fn read_release(ide: &Path, account: &str, public: &Public) -> Result<(Tree, String)> {
     let (result, tree) = reader(
         ide,
-        &public,
+        public,
         json!({"op":"store","account":account}),
         Tree::new(),
     )?;
@@ -343,6 +375,10 @@ pub(crate) fn project(
         json!({"op":"project","options":options}),
         files,
     )
+}
+
+pub(crate) fn fetch(ide: &Path, account: &str, origin: &str) -> Result<(Tree, String)> {
+    read_release(ide, account, &Public::new(origin, None, None)?)
 }
 
 #[cfg(test)]

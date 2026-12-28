@@ -144,6 +144,14 @@ const READ: OFlags = OFlags::RDONLY
     .union(OFlags::NONBLOCK);
 
 pub fn install(dest: &Path, offline: Option<&Path>, profile: &str) -> Result<()> {
+    provision(dest, offline, profile, true)
+}
+
+pub(crate) fn cache(dest: &Path) -> Result<()> {
+    provision(dest, None, "all", false)
+}
+
+fn provision(dest: &Path, offline: Option<&Path>, profile: &str, executable: bool) -> Result<()> {
     let packs: &[&str] = match profile {
         "all" => &["common", "cpp", "rust"],
         "cpp" => &["common", "cpp"],
@@ -201,7 +209,9 @@ pub fn install(dest: &Path, offline: Option<&Path>, profile: &str) -> Result<()>
 
     fs::write(root.join(".psidk-profile"), profile)?;
     verify_sdk(&root.join("ide"))?;
-    fs::copy(std::env::current_exe()?, root.join("psidk"))?;
+    if executable {
+        fs::copy(std::env::current_exe()?, root.join("psidk"))?;
+    }
     renameat_with(CWD, &root, CWD, dest, RenameFlags::NOREPLACE)
         .with_context(|| format!("publishing SDK to {}", dest.display()))?;
     Ok(())

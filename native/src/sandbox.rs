@@ -127,6 +127,15 @@ impl Policy {
             .arg(opt.arg.as_ref().unwrap())
             .env("TMPDIR", root.path());
         for (k, v) in &opt.flags {
+            // The parent already selected and verified the SDK for local builds.
+            if cmd == "build"
+                && matches!(
+                    k.as_str(),
+                    "--network" | "--proxy" | "--ca" | "--use-login" | "--use-clpsi"
+                )
+            {
+                continue;
+            }
             if k == "--zip" || k == "--out" {
                 continue;
             }
