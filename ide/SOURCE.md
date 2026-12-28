@@ -4,6 +4,10 @@ Use Node 22.13 or newer. Start in `packages/user/PsiDE/ide` on the Psibase revis
 
 Git carries the IDE sources and [the input manifest](source-setup.json). A complete setup needs about 758 MiB of prepared files. The installer uses Node built-ins, reads no wallet or account credentials, and executes no code from the donor. There is no npm install step.
 
+## Restore the pinned Tickets example
+
+For an SDK source checkout, run `python3 tools/examples.py` from its root to restore the exact [Tickets](https://github.com/gofractally/tickets) revision in [the catalog](examples/index.json). Add `--checkout /path/to/tickets` to read from a local Git repository offline. This is a maintainer step. Installed SDKs and prepared offline editors already contain the checked source. The application owns its lock, assets and tests. Edit a project copy or contribute changes upstream.
+
 ## Restore from a trusted kit
 
 Use a prepared PsiDE directory or an unpacked source kit from the same release. Pass the directory containing `sdk`, `client`, `cli` and `test`.

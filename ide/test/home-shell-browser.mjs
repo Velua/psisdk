@@ -16,7 +16,7 @@ const data = async (path, type) =>
   (await readFile(new URL(path, import.meta.url))).toString("base64");
 const module = await data("../home-shell.mjs", "text/javascript");
 const icon = await data(
-  "../examples/tickets/appstore/icon.svg",
+  "../examples/tickets/release/appstore/img/icon.svg",
   "image/svg+xml",
 );
 const stylesheet = await readFile(

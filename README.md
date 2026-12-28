@@ -10,11 +10,13 @@ Use **clpsi** to call a network account’s client plugin and terminal view. Use
 
 ## Standalone SDK
 
-Download the [Apple Silicon](https://github.com/gofractally/psisdk/releases/download/v0.2.0-rc.6/psidk-macos-arm64.tar.gz) or [Linux x86-64](https://github.com/gofractally/psisdk/releases/download/v0.2.0-rc.6/psidk-linux-x86_64.tar.gz) archive and compare it with [SHA256SUMS](https://github.com/gofractally/psisdk/releases/download/v0.2.0-rc.6/SHA256SUMS). Extract the archive in an empty directory. Linux targets glibc and libgcc on x86-64. The macOS candidate is locally signed and has no Apple notarization.
+The [rolling preview](https://github.com/gofractally/psisdk/releases/tag/v0.2.0-preview) has a stable download address. Run `psidk --version` to identify the exact SDK by its digest. Each binary checks its own pinned archive hashes and uses a separate cache for different SDK inputs. Keep the executable and its installed SDK together for offline use. To update, download the current executable into a new directory. If an older executable needs a pack that has changed, use its matching offline archives or update the executable.
+
+Download the [Apple Silicon](https://github.com/gofractally/psisdk/releases/download/v0.2.0-preview/psidk-macos-arm64.tar.gz) or [Linux x86-64](https://github.com/gofractally/psisdk/releases/download/v0.2.0-preview/psidk-linux-x86_64.tar.gz) archive and compare it with [SHA256SUMS](https://github.com/gofractally/psisdk/releases/download/v0.2.0-preview/SHA256SUMS). Extract the archive in an empty directory. Linux targets glibc and libgcc on x86-64. The macOS candidate is locally signed and has no Apple notarization.
 
 ## Verify a live App Store listing
 
-Put the [clpsi client](https://github.com/gofractally/psisdk/releases/tag/v0.2.0-rc.6) and psidk on your PATH, or keep the executables in the same directory. Keep `vault.wasm` and `supervisor.wasm` beside `clpsi`. If you already use clpsi, your active login is enough.
+Put the [clpsi client](https://github.com/gofractally/psisdk/releases/tag/v0.2.0-preview) and psidk on your PATH, or keep the executables in the same directory. Keep `vault.wasm` and `supervisor.wasm` beside `clpsi`. If you already use clpsi, your active login is enough.
 
 ```sh
 psidk verify @tickets
@@ -46,7 +48,11 @@ Run these commands from the extracted directory.
 
 Open the loopback URL printed by the last command. Use the editor to open the project folder, build the app or run browser tests. Stop the local server with Ctrl+C. Signing and deployment are disabled on this loopback site. WebKit defaults to one compiler worker to keep repeated builds and clean verification within its memory budget. You can override the worker count in the editor.
 
-To compare the C++ implementation, create a second project using `--implementation cpp`. C++ Tickets includes Rust components, so keep both compiler packs. For a smaller installation, use `install --sdk cpp` for freestanding C++ apps or `install --sdk rust` for Rust apps. Use `install --offline DIR` with the [common and compiler archives from the same release](https://github.com/gofractally/psisdk/releases/tag/v0.2.0-rc.6) to install without a network.
+**Tickets comes from [gofractally/tickets](https://github.com/gofractally/tickets).** The [example catalog](ide/examples/index.json) records the exact commit and project fingerprint. The common SDK pack stores the complete unmodified Git snapshot, including the listing, both ledgers and the project tests. Neither the editor nor `psidk new` needs GitHub access. Each verifies the source before opening an editable copy. A new pin never replaces your working files. Use **Restore** on the built-in example to explicitly discard edits and reload the cached snapshot.
+
+In the Home PWA, install **both** compiler packs in PsiDE before going offline. In the terminal, install the full SDK once, then use `psidk new`, `build` and `verify` with that installation. The Rust project is identical to the Git commit. Selecting C++ changes only `implementation` in `pside.json`. Compare releases for the same language across hosts. The two ledgers compile to different Wasm.
+
+To compare the C++ implementation, create a second project using `--implementation cpp`. C++ Tickets includes Rust components, so keep both compiler packs. For a smaller installation, use `install --sdk cpp` for freestanding C++ apps or `install --sdk rust` for Rust apps. Use `install --offline DIR` with the [common and compiler archives from the same release](https://github.com/gofractally/psisdk/releases/tag/v0.2.0-preview) to install without a network.
 
 The [pack manifest](release.json) and [units inventory](native/units.json) pin the exact archives, sizes, file hashes and common dependencies. A units installation reuses the Rust and common packs. The extra download is about 10 MiB. Use `doctor` to check the installation. `PSIDK_HOME` can select a specific installation.
 
@@ -62,7 +68,7 @@ psidk web
 
 Open the local PsiDE link in a browser. The native Mac and Linux commands run independently of the browser.
 
-The first build fetches the base SDK and the [units profile](https://github.com/gofractally/psisdk/releases/download/v0.2.0-rc.6/psidk-units.tar.xz). It needs no network account. Subsequent local builds and clean verification can run offline. For a portable offline installation, run `psidk install --sdk units --dest ../sdk` or add `--offline DIR` with the common, Rust and units archives. The SDK stays outside the project. Start the local editor with `../sdk/psidk web`. Standard projects need only the base SDK.
+The first build fetches the base SDK and the [units profile](https://github.com/gofractally/psisdk/releases/download/v0.2.0-preview/psidk-units.tar.xz). It needs no network account. Subsequent local builds and clean verification can run offline. For a portable offline installation, run `psidk install --sdk units --dest ../sdk` or add `--offline DIR` with the common, Rust and units archives. The SDK stays outside the project. Start the local editor with `../sdk/psidk web`. Standard projects need only the base SDK.
 
 The `units-v1` manifest declares local Rust crates and dependencies in order, with an optional TypeScript entry and static `site/` assets. The units lock selects the compiler, libraries, web bundler and schema tooling. `--profile release` selects build settings within that SDK. The CLI rejects an unsupported lock before interpreting the project layout. A lock records an input fingerprint, independent of where the SDK and project are installed. It never rewrites a project lock during a build.
 
@@ -177,6 +183,12 @@ tests/native-units.sh "$PWD/units-sdk/psidk" devstore units-results
 ```
 
 The test harness runs the installed CLI with an empty tool search path. Set `PSIDK_METER_VERIFY=1` for clean verification fuel counts. Pass a third directory with `rust/browser.zip` and `cpp/browser.zip` to compare fresh browser exports. See [native notices](native/NOTICE.md) and [SDK notices](NOTICE.md).
+
+## Update the Tickets pin
+
+Edit the application in its own repository. The generated directory `ide/examples/tickets/` is ignored by SDK Git. To populate a source checkout, run `python3 tools/examples.py` at the SDK root. For a disconnected machine, pass `--checkout /path/to/tickets`. This reads committed Git objects, including binary assets, independent of uncommitted edits. The ordinary SDK installation already includes the cache.
+
+To review an upgrade, start from a fresh SDK checkout or move the generated directory aside. Run `python3 tools/examples.py --pin FULL_COMMIT_ID` to fetch that exact commit, compare its declared SDK lock, and regenerate the catalog and input hashes. If the lock needs to change, make that change upstream first. Review the source commit and inventory diff, rebuild the common pack and both launchers, and verify the two language variants. The SDK reconstruction step can also read an offline checkout with `tools/rebuild.py INSTALLATION OUT --tickets-repo /path/to/tickets`.
 
 ## Reproduce SDK inputs
 

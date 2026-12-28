@@ -35,21 +35,4 @@ for f in (base/'build/psio-js/dist').glob('*.js'): shutil.copy(f,sdk/'pql'/f.nam
 assert (sdk/'pql/pql-prepare.js').exists()
 for repo,name in [(base,'PSIBASE'),(base/'external/psio','PSIO')]:
     if (repo/'LICENSE').is_file():shutil.copy(repo/'LICENSE',sdk/(name+'-LICENSE'))
-def copytree(source,dest,match=lambda f: True):
-    for f in sorted(source.rglob('*')):
-        if f.is_file() and match(f):
-            out=dest/f.relative_to(source)
-            out.parent.mkdir(exist_ok=True,parents=True)
-            shutil.copyfile(f,out)
-tickets=base/'packages/user/Tickets'
-out=root/'examples/tickets'
-copytree(tickets/'listing',out/'release')
-copytree(tickets/'site-settings',out/'release/site')
-copytree(tickets/'client-plugin/dist',out/'release',lambda f:f.suffix=='.wasm')
-copytree(tickets/'ui/src',out/'src',lambda f:'generated' not in f.parts and f.suffix in ['.ts','.tsx','.css','.graphql'] and '.test.' not in f.name and not f.name.endswith('.d.ts'))
-markup=out/'src/markdown.tsx'
-markup.write_text(markup.read_text().replace('../../../AppStore/ui/src/lib/markdown','@psibase/markdown'))
-shutil.copyfile(tickets/'ui/index.html',out/'index.html')
-(out/'schema').mkdir(exist_ok=True)
-for f in ['schema.bin','schema.graphql']:shutil.copyfile(tickets/'client-plugin/api'/f,out/'schema'/f)
-(out/'pside.json').write_text(json.dumps(dict(name='Tickets',entry='src/main.tsx',queries='src/queries',schema='schema/schema.bin',sdl='schema/schema.graphql',generated='src/generated'),indent=2)+'\n')
+# Examples are restored independently from reviewed commits by tools/examples.py.

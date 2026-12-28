@@ -23,7 +23,7 @@ const files = await readTree(resolve(home, "examples/tickets"));
 const graph = json(await localInput("sdk/cargo/manifest.json"));
 const tools = await cargoTools();
 const desc = json(files.get("pside.json")),
-  app = json(files.get("psibase.json"));
+  app = json(files.get("release/psibase.json"));
 
 test("isolate LLVM jobs on WebKit and unknown hosts", () => {
   const browser = userAgent => canShareCompiler({ navigator: { userAgent } });

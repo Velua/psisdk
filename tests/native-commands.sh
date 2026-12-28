@@ -20,7 +20,7 @@ invoke deps bindings "$d/tickets" --account tokens --out "$d/bindings"
 test -s "$d/bindings/typescript/index.d.ts"
 test -s "$d/bindings/rust/src/lib.rs"
 test -s "$d/bindings/cpp/include/services/user/Tokens.hpp"
-invoke test "$d/tickets" --json > "$d/chain.json"
+invoke test "$d/tickets" --suite tests/chain.json --json > "$d/chain.json"
 invoke agent --project "$d/tickets" --tool read_file --path pside.json > "$d/manifest.txt"
 grep -q Tickets "$d/manifest.txt"
 for lang in rust cpp; do
@@ -33,7 +33,7 @@ for lang in rust cpp; do
     fi
     grep -q "requested profile" "$project.log"
     invoke build "$project" --out "$project-release" --profile release --clear-cache --zip "$project-release.zip"
-    if cmp -s "$project-release/site/tables.wasm" "$project-dev/site/tables.wasm"; then
+    if cmp -s "$project-release/server/checksub.wasm" "$project-dev/server/checksub.wasm"; then
         echo "Missing debug information" >&2; exit 1
     fi
     invoke agent --project "$project" --tool build >"$project.agent" 2>"$project.cache"

@@ -228,6 +228,32 @@ fn cache_root() -> Result<PathBuf> {
         ".cache/wasm-toolkit"
     }))
 }
+// Verify the pristine source before selecting a language or creating a user directory.
+fn example_source(ide: &Path, name: &str) -> Result<Tree> {
+    let catalog: Vec<serde_json::Value> =
+        serde_json::from_slice(&sdk_read(ide, "examples/index.json")?)?;
+    let item = catalog
+        .iter()
+        .find(|entry| entry["folder"] == name)
+        .context("Unknown example")?;
+    let tree = files::read_source(&ide.join("examples").join(name))?;
+    if let Some(source) = item.get("source") {
+        ensure!(
+            source["fingerprint"] == files::fingerprint(&tree),
+            "Cached {name} source differs from its pinned snapshot"
+        );
+        eprintln!(
+            "Verified {} at {}",
+            source["repository"]
+                .as_str()
+                .context("Missing example repository")?,
+            source["commit"]
+                .as_str()
+                .context("Missing example commit")?
+        );
+    }
+    Ok(tree)
+}
 fn new(ide: &Path, dest: &Path, opts: &Options) -> Result<()> {
     let mut vm = vm::Vm::new(ide)?;
     let source = if let Some(name) = opts.get("--example") {
@@ -235,11 +261,7 @@ fn new(ide: &Path, dest: &Path, opts: &Options) -> Result<()> {
             opts.get("--account").is_none() && opts.get("--template").is_none(),
             "Choose an example or an account template"
         );
-        ensure!(
-            matches!(name, "tickets" | "headcount" | "gate" | "oneseat"),
-            "Unknown example"
-        );
-        let tree = files::read_source(&ide.join("examples").join(name))?;
+        let tree = example_source(ide, name)?;
         if let Some(language) = opts.get("--implementation") {
             ensure!(matches!(language, "rust" | "cpp"), "Expected rust or cpp");
             vm.call("select", json!(language), tree)?.1
@@ -603,8 +625,13 @@ fn main() -> Result<()> {
     }
     if matches!(cmd.as_str(), "--version" | "-V") {
         println!(
-            concat!("psidk ", env!("CARGO_PKG_VERSION"), " (SDK packs {})"),
-            install::pack_tag()?
+            concat!(
+                "psidk ",
+                env!("CARGO_PKG_VERSION"),
+                " (SDK packs {}, digest {})"
+            ),
+            install::pack_tag()?,
+            network::sdk::sdk_digest()
         );
         return Ok(());
     }

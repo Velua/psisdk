@@ -1430,10 +1430,6 @@
       "bytes": 97630,
       "sha256": "acc7e41455a80765b5fd9c7ee1b8078a6d160bbbca455aeae854de65c947d59e"
     },
-    "sdk/legacy-tickets.json": {
-      "bytes": 1433,
-      "sha256": "cd1ed3ff4c0a56a4543f06e3bdc0b89c59a1acc022de055d479b7cad7969f324"
-    },
     "sdk/live-host.mjs": {
       "bytes": 999939,
       "sha256": "c345bb7cd3867bd787571e5f395403b79637b71af2db496ef955ffe6363cd660"
@@ -1619,8 +1615,8 @@
       "sha256": "e474ff20827c5a930ecef9576dc856c90cad6b6c326647d34523dbf71432d84b"
     },
     "sdk/self-assets.json": {
-      "bytes": 71393,
-      "sha256": "dc2bfa9db91e90f4c6f151361cf02c2da505a3762cd35702df5c89e31143fd19"
+      "bytes": 71135,
+      "sha256": "661e957a735b01a9c07b6ffb1c34d95de9a2cf2e3a7135d8f4586ba3c8403743"
     },
     "sdk/self-inputs.json": {
       "bytes": 2979,
@@ -1628,7 +1624,7 @@
     },
     "sdk/self.lock": {
       "bytes": 160,
-      "sha256": "a9da5c8827662a71ebab074484544136d3c96af502583039bd9f4c7a5f630aae"
+      "sha256": "65cab30f00ba2a21bc462cf9b728a4ae964a56275fb3c9a00c796139c40809fb"
     },
     "sdk/store/declarations.json": {
       "bytes": 559223,
@@ -1661,10 +1657,6 @@
     "sdk/test-chain.wasm": {
       "bytes": 5244724,
       "sha256": "1d5c60bec97530e55fc5d5cdd01cb90f1ac55c98a7f18832a6c3946759d03db1"
-    },
-    "sdk/tickets-v1.json": {
-      "bytes": 9565,
-      "sha256": "539c27be498ff057cce0c9205264f580121c6f4fb594eb8ac5b8b07c12efe952"
     },
     "sdk/tokens.wasm": {
       "bytes": 3763459,

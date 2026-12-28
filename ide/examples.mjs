@@ -2,6 +2,9 @@ import { writeFile, readFile, readdir } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 const dir = fileURLToPath(new URL("./examples/", import.meta.url));
+// tools/examples.py owns pinned snapshots. Never regenerate their catalog
+// from an absent, partially restored or edited working directory.
+const pinned = JSON.parse(await readFile(join(dir, "index.json"), "utf8")).filter(item => item.source);
 const examples = [];
 for (const [folder, name, account, summary] of [
   [
@@ -19,13 +22,19 @@ for (const [folder, name, account, summary] of [
   ["tickets", "Tickets"],
   ["oneseat", "One Seat"],
 ]) {
+  const snapshot = pinned.find(item => item.folder === folder);
+  if (snapshot) {
+    examples.push(snapshot);
+    continue;
+  }
+  if (folder === "tickets") throw Error("Missing Tickets source pin");
   const root = join(dir, folder);
   const save = (f, s) =>
     writeFile(
       join(root, f),
       typeof s === "string" ? s : JSON.stringify(s, null, 2) + "\n",
     );
-  if (folder !== "tickets" && folder !== "oneseat") {
+  if (folder !== "oneseat") {
     const policy =
       "default-src 'self';script-src 'self' 'wasm-unsafe-eval';style-src 'self' 'unsafe-inline';frame-ancestors 'self' home.{{root}};base-uri 'none';form-action 'none';object-src 'none';";
     await save("pside.json", {

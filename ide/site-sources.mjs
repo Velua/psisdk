@@ -57,7 +57,7 @@ export const siteSources = [
   "live.mjs",
   "ai-chain.mjs",
   "chain-runtime.mjs",
-  "example-upgrade.mjs",
+  "example-source.mjs",
   "preview-build.mjs",
   "vim.mjs",
   "chain.mjs",

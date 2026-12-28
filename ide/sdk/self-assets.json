@@ -1752,11 +1752,6 @@
       "acc7e41455a80765b5fd9c7ee1b8078a6d160bbbca455aeae854de65c947d59e"
     ],
     [
-      "sdk/legacy-tickets.json",
-      1433,
-      "cd1ed3ff4c0a56a4543f06e3bdc0b89c59a1acc022de055d479b7cad7969f324"
-    ],
-    [
       "sdk/live-host.mjs",
       999939,
       "c345bb7cd3867bd787571e5f395403b79637b71af2db496ef955ffe6363cd660"
@@ -2020,11 +2015,6 @@
       "sdk/test-chain.mjs",
       3145,
       "49af814342fcceccc80e4dc3e62478dcec54f6aa746e2196e5fda7696d29458f"
-    ],
-    [
-      "sdk/tickets-v1.json",
-      9565,
-      "539c27be498ff057cce0c9205264f580121c6f4fb594eb8ac5b8b07c12efe952"
     ],
     [
       "sdk/tokens.wasm",

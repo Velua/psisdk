@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import tempfile
 from archive import archive, write_json
+from examples import check_cache
 
 repo = Path(__file__).resolve().parents[1]
 
@@ -28,6 +29,7 @@ def group(path):
 
 
 def package(source, dest, family, only):
+    check_cache(source / "ide")
     subprocess.run(["node", "source-setup.mjs", "--check"],
                    cwd=source / "ide", check=True)
     dest.mkdir(parents=True, exist_ok=True)

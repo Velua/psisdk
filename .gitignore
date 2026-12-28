@@ -11,3 +11,6 @@ __pycache__/
 
 .local/
 .sdk/
+
+# Restored by tools/examples.py from the reviewed example lock.
+/ide/examples/tickets/

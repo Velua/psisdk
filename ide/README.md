@@ -33,7 +33,7 @@ The terminal plugin handles starter creation and service tests. The web editor h
 
 ## Local test chain
 
-Select **Tickets** for the interactive Home session. **Test UI** exercises the browser project’s `tests/home.json`. The interactive session uses the Home carrier, ClientHost, supervisor, Tickets, NFT and Tokens plugins and local LiveQuery updates. It adds the pinned HTTP, Accounts, NFT and Tokens query services to the portable kit. App transport, identity, decision screens, blocks and camera hardware are simulated. One account is active at a time. For headless UI checks run `./bin/clpsi pside test-ui examples/tickets --sdk "$PWD"` with Node, Playwright Core and a matching Chromium installation.
+Select **Tickets** for the interactive Home session. Its complete source comes from the [pinned Git commit](examples/index.json) in [gofractally/tickets](https://github.com/gofractally/tickets). Install both compiler packs to use both implementations offline. A fresh example is checked against its source fingerprint before the editor opens it. **Test UI** exercises the browser project’s `tests/home.json`. The interactive session uses the Home carrier, ClientHost, supervisor, Tickets, NFT and Tokens plugins and local LiveQuery updates. It adds the pinned HTTP, Accounts, NFT and Tokens query services to the portable kit. App transport, identity, decision screens, blocks and camera hardware are simulated. One account is active at a time. For headless UI checks run `./bin/clpsi pside test-ui examples/tickets --sdk "$PWD"` with Node, Playwright Core and a matching Chromium installation.
 
 Select **Test chain → Run tests** for Tickets. Use **Edit in Tickets** to open the script. The selector lists the active project’s tests/chain.json and tests/NAME.chain.json scripts. Choose branch.chain.json to try a checkpoint, an account change and a PQL assertion. Read [the scripting guide](examples/tickets/tests/README.md).
 
@@ -241,7 +241,8 @@ For a newly prepared dependency pack, see [the packaging tools](cargo-tools/READ
 ```sh
 node install-cargo.mjs /path/to/new/pack
 node lock-sdk.mjs
-cp sdk/cargo.lock examples/tickets/pside.lock
+# The pinned Tickets lock belongs to gofractally/tickets. Check it without rewriting it.
+cmp sdk/cargo.lock examples/tickets/pside.lock
 cp sdk/cargo.lock templates/funding/pside.lock
 cp sdk/rust.lock templates/rust/pside.lock
 node profile-cargo.mjs

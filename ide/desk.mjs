@@ -15,7 +15,7 @@ import { selfPreview } from "./self-preview.mjs";
 import { attachDeveloper } from "./developer-view.mjs";
 import { verification } from "./verify-panel.mjs";
 import { playground } from "./playground.mjs";
-import { upgradeExample, ticketsBuildNote } from "./example-upgrade.mjs";
+import { exampleSource } from "./example-source.mjs";
 import { prompt as promptText, inPreview, decodeChecks, parseReply, } from "./prompt.mjs";
 import { commit, checkout, bundle, normalizeRepo, workingTreeId } from "./git.mjs";
 import { attachBranches } from "./git-panel.mjs";
@@ -485,6 +485,7 @@ function save() {
 }
 function schedule() {
     clearTimeout(saveJob);
+    $("saved").title = "";
     $("saved").textContent = "Editing";
     saveJob = setTimeout(save, 450);
 }
@@ -1295,7 +1296,7 @@ $("copy-prompt").onclick = async () => {
 };
 async function labProject(input) {
     const recipe = examples.find((p) => p.folder === "oneseat");
-    const project = await fetchProject(recipe);
+    const project = await exampleSource(recipe);
     if (input) {
         const reply = parseReply(input);
         project.set("src/main.tsx", encode(reply.main));
@@ -1329,16 +1330,6 @@ for (const id of ["try-sample", "use-reply"])
                 $(key).disabled = false;
         }
     };
-async function fetchProject(item) {
-    if (!item)
-        throw Error("Missing the project in the local examples catalog.");
-    return new Map(await Promise.all(item.files.map(async (name) => {
-        const r = await fetch("./examples/" + item.folder + "/" + name);
-        if (!r.ok)
-            throw Error("Missing " + name);
-        return [name, new Uint8Array(await r.arrayBuffer())];
-    })));
-}
 function present(result, test = false) {
     stopCheck();
     const profile = files.has("pside.json") && JSON.parse(text(files.get("pside.json"))).cargo;
@@ -1481,10 +1472,8 @@ function run(show = true, ready, checked, options = {}) {
                 " files  ·  " +
                 size(byteCount(r.files));
         if (r.account === "tickets")
-            ticketsBuildNote(files).then((note) => {
-                if (at === revision)
-                    say(note);
-            });
+            say("Home  Testing three locally built services and the rebuilt Tickets client · " +
+                (JSON.parse(text(files.get("pside.json"))).implementation === "cpp" ? "C++" : "Rust") + " ledger.");
         present(r);
         if (show)
             pane("preview");
@@ -1518,9 +1507,10 @@ async function activate(key, sourceFiles, reset = false, updatedRepo, deferBuild
     let data = sourceFiles || (!reset && state.files);
     const pristine = !data;
     if (!data)
-        data = await fetchProject(item);
+        data = await exampleSource(item);
     const gitRepo = state.repo;
-    const added = !gitRepo && !pristine && !sourceFiles ? await upgradeExample(item, data) : 0;
+    // Only a fresh open or an explicit Restore reads the SDK snapshot.
+    // Local files and Git history belong to the user, including across SDK upgrades.
     if (turn !== loading)
         return;
     checkOwner(key);
@@ -1538,8 +1528,11 @@ async function activate(key, sourceFiles, reset = false, updatedRepo, deferBuild
     $("restore").hidden = !item;
     document.title = projectName() + " · PsiDE";
     $("saved").textContent = pristine ? "Example" : "Local copy";
+    $("saved").title = pristine && item?.source ? item.source.repository + "/commit/" + item.source.commit : "";
     $("log").textContent = "";
     say("Opened  " + projectName() + " · " + files.size + " files");
+    if (pristine && item?.source)
+        say("Source  " + item.source.repository + " · " + item.source.commit + " · verified offline");
     status("Ready");
     const { entry } = projectInfo(files);
     active = files.has(entry) ? entry : files.keys().next().value;
@@ -1547,7 +1540,7 @@ async function activate(key, sourceFiles, reset = false, updatedRepo, deferBuild
     openFile(active);
     box("Ready", "Build to run a sandboxed preview.");
     const opened = revision;
-    if (!updatedRepo && (reset || added))
+    if (!updatedRepo && reset)
         await save();
     else
         savedRevision = revision;

@@ -119,9 +119,9 @@ test("Generated shows live outputs only and can inspect schema metadata without 
   );
   const output = new Map([
     ["source/pside.json", files.get("pside.json")],
-    ["psibase.json", files.get("psibase.json")],
-    ["appstore/img/icon.svg", files.get("appstore/icon.svg")],
-    ["site/_csp", files.get("ui/_csp")],
+    ["psibase.json", files.get("release/psibase.json")],
+    ["appstore/img/icon.svg", files.get("release/appstore/img/icon.svg")],
+    ["site/_csp", files.get("release/site/_csp")],
     ["site/app.js", enc("export default 1")],
     ["server/tickets.wasm", module],
     ["schema/tickets.json", enc("{}")],

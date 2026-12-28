@@ -9,7 +9,36 @@ import zlib
 def digest(data):
     return sha256(data).hexdigest()
 
+def stage_tickets(kit, tickets, inventory):
+    """Use only the source snapshot shipped with this SDK's Tickets release."""
+    prefix = 'examples/tickets/'
+    expected = {path[len(prefix):]: sha for path, sha in inventory.items()
+                if path.startswith(prefix)}
+    source = tickets / 'source'
+    if not source.is_dir() or source.is_symlink():
+        raise ValueError('Expected a Tickets release containing source/')
+    actual = {}
+    for path in source.rglob('*'):
+        name = path.relative_to(source).as_posix()
+        if path.is_symlink() or not (path.is_file() or path.is_dir()):
+            raise ValueError(f'Unexpected Tickets source entry: {name}')
+        if path.is_file():
+            actual[name] = digest(path.read_bytes())
+    if not expected or expected != actual:
+        changed = sorted(k for k in expected.keys() | actual.keys()
+                         if expected.get(k) != actual.get(k))
+        raise ValueError('Tickets source differs from SDK pin: ' + ', '.join(changed))
+
+    for script in ('chain.json', 'branch.chain.json'):
+        (kit / script).write_bytes((source / 'tests' / script).read_bytes())
+    # The package loader expects an envelope around the release's raw schema.
+    # The services manifest below checks its exact bytes before compilation.
+    schema = (tickets / 'server/tickets.schema.json').read_bytes()
+    (kit / 'tickets.json').write_bytes(b'{"flags":[],"server":"tickets+1","schema":' + schema + b'}')
+
 def stage(kit, mirror, tickets, header):
+    pins = Path(__file__).resolve().parents[2] / 'native/ide-hashes.json'
+    stage_tickets(kit, tickets, json.loads(pins.read_bytes()))
     compressed = json.loads((kit/'streams.json').read_bytes())
     for manifest in ('services.json','live.json'):
         for item in json.loads((kit/manifest).read_bytes())['services']:

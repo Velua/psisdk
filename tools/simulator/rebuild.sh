@@ -16,7 +16,7 @@ cd "$root"
 user=trial/demo/packages/user
 host="$user/PsiDE/test-chain"
 tickets="$user/Tickets"
-mkdir -p "$host/src" "$tickets" trial/demo/external stage/ide/sdk stage/ide/examples/tickets/tests
+mkdir -p "$host/src" "$tickets" trial/demo/external stage/ide/sdk
 cp -R "$src/rust" trial/demo/
 cp -R "$src/external/psio" trial/demo/external/
 cp -R "$src/packages/system" trial/demo/packages/
@@ -53,7 +53,6 @@ cargo build --locked --target wasm32-wasip1 --release -p pside-test-chain --feat
 cp "$run/pside_test_chain.wasm" "$out/sdk/test-chain.wasm"
 cargo build --locked --target wasm32-wasip1 --release -p pside-test-chain --features debug-hooks --lib
 cp "$run/pside_test_chain.wasm" "$out/sdk/debug-service.wasm"
-cp PsiDE/test-chain/kit/chain.json PsiDE/test-chain/kit/branch.chain.json "$out/examples/tickets/tests"
 unset RUSTC_WRAPPER
 if [ -n "${PSITEST:-}" ]; then
     : "${PSIBASE_DATADIR:?need the pinned package registry}"

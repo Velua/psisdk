@@ -26,7 +26,7 @@ import { selfPreview } from "./self-preview.mjs";
 import { attachDeveloper } from "./developer-view.mjs";
 import { verification } from "./verify-panel.mjs";
 import { playground } from "./playground.mjs";
-import { upgradeExample, ticketsBuildNote } from "./example-upgrade.mjs";
+import { exampleSource } from "./example-source.mjs";
 import {
   prompt as promptText,
   inPreview,
@@ -59,7 +59,7 @@ interface Imported {gitRepo:Repo; link?:Remote}
 interface Stored {files?:Tree; repo?:Repo; version?:string}
 interface Build {checkedService?:{efficiency?:Efficiency};account:string; name:string; preview?:Uint8Array; files:Tree; sdk?:string; tree:string; hash:string}
 interface Dependency {name:string; methods?:string[]; sources?:string[]; reason?:string}
-interface Example {name:string; folder:string; files:string[]}
+interface Example {name:string; folder:string; files:string[]; source?: { repository:string; commit:string; fingerprint:string }}
 type FileItem = { path:string; name:string; role?:string; generated?:boolean; target?:boolean };
 type Controls = Record<"project" | "implementation" | "test-user" | "debug-source" | "debug-user" | "debug-kind" | "op-branch" | "dev-history" | "verify-mode" | "binding" | "build-threads" | "chain-source" | "chain-filter" | "ai-mode" | "ai-budget" | "starter-type" | "git-ref" | "git-base" | "git-access" | "git-shared" | "git-shared-branch" | "gh-permission" | "gh-pick" | "gh-compare" | "git-path" | "git-start" | "deploy-account", HTMLElementTagNameMap["select"]> &
   Record<"new-project" | "lab" | "chain" | "open" | "save" | "build" | "deploy" | "mobile-chain" | "add" | "app-view" | "file-view" | "restore" | "debug-open" | "ai-open" | "vim" | "settings" | "rename" | "remove" | "clear" | "widen" | "ui-test" | "rerun" | "export" | "wallet" | "reset-lab" | "debug-close" | "debug-run" | "debug-over" | "debug-into" | "debug-out" | "debug-back" | "debug-stop" | "git" | "github-view" | "explore" | "verify" | "op-close" | "op-access" | "op-scan" | "op-bulk" | "op-more" | "op-next-branches" | "op-folder" | "op-stop" | "op-confirm" | "dev-close" | "dev-read" | "dev-verify" | "dev-fork" | "dev-original" | "fork-cancel" | "fork-create" | "verify-close" | "verify-run" | "verify-download" | "verify-open" | "close-settings" | "clean-build" | "clear-cache" | "chain-edit" | "chain-run" | "chain-download" | "ai-reset" | "ai-keep" | "ai-discard" | "ai-connect" | "ai-refresh" | "ai-folder" | "ai-check" | "ai-apply" | "ai-inspect" | "ai-ask" | "ai-copy" | "ai-back" | "ai-submit" | "ai-stop" | "try-sample" | "copy-prompt" | "use-reply" | "git-local" | "git-remote" | "git-new" | "git-publish" | "git-merge" | "git-rebase" | "git-compare" | "git-request" | "git-create" | "git-manage" | "git-available" | "git-send" | "git-copy" | "git-receive" | "commit-btn" | "pin" | "git-changes" | "bundle" | "receipt" | "gh-open-project" | "gh-forget" | "gh-connect" | "gh-discover" | "gh-more" | "gh-browse" | "gh-full-fetch" | "gh-full-open" | "gh-full-push" | "gh-fetch" | "gh-unlink" | "gh-mode" | "gh-refresh" | "gh-settings" | "gh-more-branches" | "gh-track" | "gh-use" | "gh-older" | "gh-copy" | "gh-import" | "gh-new-branch" | "gh-update" | "gh-open" | "gh-link" | "gh-push" | "git-more" | "git-op-cancel" | "git-op-ok" | "gh-cancel" | "gh-confirm" | "close" | "edit-listing" | "check-accounts" | "manage-accounts" | "new-account" | "switch-account" | "rebind" | "apply", HTMLElementTagNameMap["button"]> &
@@ -555,6 +555,7 @@ function save() {
 }
 function schedule() {
   clearTimeout(saveJob);
+  $("saved").title = "";
   $("saved").textContent = "Editing";
   saveJob = setTimeout(save, 450);
 }
@@ -1367,7 +1368,7 @@ $("copy-prompt").onclick = async () => {
 };
 async function labProject(input: string|null) {
   const recipe = examples.find((p) => p.folder === "oneseat");
-  const project = await fetchProject(recipe);
+  const project = await exampleSource(recipe);
   if (input) {
     const reply = parseReply(input);
     project.set("src/main.tsx", encode(reply.main));
@@ -1413,18 +1414,6 @@ for (const id of ["try-sample", "use-reply"])
       for (const key of ["try-sample", "use-reply"] as const) $(key).disabled = false;
     }
   };
-async function fetchProject(item: Example|undefined): Promise<Tree> {
-  if (!item) throw Error("Missing the project in the local examples catalog.");
-  return new Map(
-    await Promise.all(
-      item.files.map(async (name: string) => {
-        const r = await fetch("./examples/" + item.folder + "/" + name);
-        if (!r.ok) throw Error("Missing " + name);
-        return [name, new Uint8Array(await r.arrayBuffer())] as const;
-      }),
-    ),
-  );
-}
 function present(result: Build, test = false) {
   stopCheck();
   const profile = files.has("pside.json") && JSON.parse(text(files.get("pside.json"))).cargo;
@@ -1571,9 +1560,8 @@ function run(show = true, ready?: ()=>void, checked?: Build, options = {}) {
       " files  ·  " +
       size(byteCount(r.files));
     if (r.account === "tickets")
-      ticketsBuildNote(files).then((note) => {
-        if (at === revision) say(note);
-      });
+      say("Home  Testing three locally built services and the rebuilt Tickets client · " +
+        (JSON.parse(text(files.get("pside.json"))).implementation === "cpp" ? "C++" : "Rust") + " ledger.");
     present(r);
     if (show) pane("preview");
     ready?.();
@@ -1604,10 +1592,10 @@ async function activate(key: string, sourceFiles?: Tree, reset = false, updatedR
   const item = examples.find((p) => p.folder === key);
   let data = sourceFiles || (!reset && state.files);
   const pristine = !data;
-  if (!data) data = await fetchProject(item);
+  if (!data) data = await exampleSource(item);
   const gitRepo = state.repo;
-  const added =
-    !gitRepo && !pristine && !sourceFiles ? await upgradeExample(item, data) : 0;
+  // Only a fresh open or an explicit Restore reads the SDK snapshot.
+  // Local files and Git history belong to the user, including across SDK upgrades.
   if (turn !== loading) return;
   checkOwner(key);
   cancel();
@@ -1625,8 +1613,11 @@ async function activate(key: string, sourceFiles?: Tree, reset = false, updatedR
   $("restore").hidden = !item;
   document.title = projectName() + " · PsiDE";
   $("saved").textContent = pristine ? "Example" : "Local copy";
+  $("saved").title = pristine && item?.source ? item.source.repository + "/commit/" + item.source.commit : "";
   $("log").textContent = "";
   say("Opened  " + projectName() + " · " + files.size + " files");
+  if (pristine && item?.source)
+    say("Source  " + item.source.repository + " · " + item.source.commit + " · verified offline");
   status("Ready");
   const { entry } = projectInfo(files);
   active = files.has(entry) ? entry : files.keys().next().value;
@@ -1634,7 +1625,7 @@ async function activate(key: string, sourceFiles?: Tree, reset = false, updatedR
   openFile(active);
   box("Ready", "Build to run a sandboxed preview.");
   const opened = revision;
-  if (!updatedRepo && (reset || added)) await save();
+  if (!updatedRepo && reset) await save();
   else savedRevision = revision;
   await refreshBranch();
   if (turn !== loading || key !== workspace) return;

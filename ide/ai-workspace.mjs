@@ -2,6 +2,7 @@ import { feedback } from "./efficiency.mjs";
 // Browser-safe tools. A project is an in-memory snapshot, never a path on the host.
 import { safePath, textFile, byteCount } from "./files.mjs";
 import { localInput } from "./project.mjs";
+import { exampleSource } from "./example-source.mjs";
 import { catalogPages, readStore } from "./store-read.mjs";
 import { decodeChecks } from "./prompt.mjs";
 import { diffText } from "./git-diff.mjs";
@@ -206,21 +207,13 @@ export async function workspaceIndex(network = "", signal) {
         );
         if (!meta)
           throw Error("No public source for this listed app. Try api or docs.");
-        const root = "examples/" + safePath(id) + "/";
-        files = new Map(
-          await Promise.all(
-            meta.files
-              .filter((f) => textFile(f))
-              .map(async (f) => [
-                safePath(f),
-                await localInput(root + safePath(f)),
-              ]),
-          ),
-        );
-        if (JSON.parse(fileText(files, "psibase.json")).account !== id)
+        files = await exampleSource(meta);
+        const manifest = files.has("release/psibase.json") ? "release/psibase.json" : "psibase.json";
+        if (JSON.parse(fileText(files, manifest)).account !== id)
           throw Error("Snapshot account mismatch.");
-        source =
-          "SDK source for listed @" + id + " · live revision unconfirmed";
+        source = meta.source
+          ? meta.source.repository + "@" + meta.source.commit + " · SDK snapshot, live revision unconfirmed"
+          : "SDK source for listed @" + id + " · live revision unconfirmed";
       }
       item = { files, source };
       exampleCache.set(id, item);

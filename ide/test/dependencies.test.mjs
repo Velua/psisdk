@@ -31,24 +31,24 @@ test("Tickets edits are restricted to the runtime manifest for both implementati
   assert.throws(() => m.apply("profiles", "add", "X".repeat(161)), /160/);
   assert.deepEqual(files, before);
   m.apply("profiles", "add", "  Help attendees find a seat  ");
-  const after = read(files);
+  const after = read(files, "release/psibase.json");
   assert.equal(after.dependencies.profiles.reason, "Help attendees find a seat");
   assert.deepEqual(
-    after.dependencies["tickets+255"],
-    read(before).dependencies["tickets+255"],
+    after.dependencies.nft,
+    read(before, "release/psibase.json").dependencies.nft,
   );
   assert.throws(() => m.apply("profiles", "remove"), /changed/);
   picker(files).apply("tokens", "remove");
   const linked = linkedAccounts(files, projectInfo(files).parts, catalog.index);
   assert(
     linked.some(
-      (d) => d.name === "tokens" && !d.sources.includes("psibase.json"),
+      (d) => d.name === "tokens" && !d.sources.includes("release/psibase.json"),
     ),
   );
   picker(files).apply("profiles", "remove");
-  assert(!Object.hasOwn(read(files).dependencies, "profiles"));
+  assert(!Object.hasOwn(read(files, "release/psibase.json").dependencies, "profiles"));
   for (const [path, data] of before)
-    if (path !== "psibase.json") assert.equal(files.get(path), data, path);
+    if (path !== "release/psibase.json") assert.equal(files.get(path), data, path);
   for (const implementation of ["rust", "cpp"]) {
     const inputs = sourceLayout(files);
     validateCargo(

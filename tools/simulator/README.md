@@ -16,8 +16,16 @@ new scratch directory. Example command for a release maintainer:
 
     ./rebuild.sh /path/to/psibase /path/to/tickets-release /path/to/share/psibase /temporary/new-build
 
-The output stage/ide contains both Wasm hosts and their regression scripts.
-The regular SDK user needs none of these build dependencies.
+Build the Rust release from the pinned [Tickets](https://github.com/gofractally/tickets)
+example, including its full source snapshot. The preparation step checks every
+source path and digest against `native/ide-hashes.json`. It reads `tests/chain.json`
+and `tests/branch.chain.json` from that snapshot and wraps the generated
+`server/tickets.schema.json` for the simulator's package loader. The package
+manifest independently pins the resulting schema and service modules.
+
+The output `stage/ide/sdk` contains the two Wasm hosts. The regression scripts
+come from the cached project when the SDK is packaged. The regular SDK user
+needs none of these build dependencies.
 
 ## Optional native replay
 

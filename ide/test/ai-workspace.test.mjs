@@ -17,11 +17,13 @@ const kit = await workspaceIndex();
 test("SDK guides, signatures and project tools need no model, wallet or network", async () => {
   const tree = await createProject("give", "funding");
   assert.equal(kit.status, "Offline SDK");
-  for (const name of ["tokens", "profiles", "contacts", "nft"]) {
+  // Only expect services supplied by the pinned catalog in offline mode.
+  for (const name of ["tokens", "profiles", "nft"]) {
     assert.ok(kit.discover(name).apps.some((a) => a.account === name));
     assert.ok(kit.lookup(name).items.length);
     assert.ok(kit.documentation("@" + name).text.length > 400);
   }
+  assert.throws(() => kit.lookup("contacts"), /absent from the catalog/);
   assert.equal(kit.lookup("profile").account, "profiles");
   assert(kit.guide.includes("PQL"));
   const request = toolPrompt(agentContext(new Map(), "build a club app", kit), []);

@@ -2,12 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { fingerprint } from "../files.mjs";
 import { homePublisher, listing, publishWithHome } from "../publish.mjs";
-import { upgradeExample } from "../example-upgrade.mjs";
-import { localInput } from "../project.mjs";
 import { accountName, accountNumber } from "../sdk/account-codec.mjs";
 const encode = (x) => new TextEncoder().encode(x);
 const json = (x) => encode(JSON.stringify(x));
-const parse = (b) => JSON.parse(new TextDecoder().decode(b));
 const card = { name: "May Fair", category: "social", summary: "Find an event" };
 async function setup() {
   const files = new Map([
@@ -125,41 +122,6 @@ test("a tagged development handle retains its exact canonical wire name", () => 
   assert.equal(accountName(accountNumber("tda471af705")), "#kt5betwp5itia");
   assert.notEqual(accountName(accountNumber("tda471af706")), "#kt5betwp5itia");
 });
-test("cached Tickets v1 moves edits, custom files and new filenames atomically", async () => {
-  const item = parse(await localInput("examples/index.json")).find(
-    (x) => x.folder === "tickets",
-  );
-  const previous = json({ name: "Tickets", entry: "src/main.tsx" });
-  const manifest = encode(
-    JSON.stringify(
-      {
-        ...parse(previous),
-        queries: "src/queries",
-        schema: "schema/schema.bin",
-        sdl: "schema/schema.graphql",
-        generated: "src/generated",
-        cargo: "tickets-v1",
-      },
-      null,
-      2,
-    ) + "\n",
-  );
-  const old = new Map([
-    ["pside.json", manifest],
-    ["release/psibase.json", json({ account: "tickets" })],
-    ["service/src/lib.rs", encode("// edited")],
-    ["notes.md", encode("custom")],
-  ]);
-  const conflict = new Map(old).set("services/tickets.rs", encode("existing"));
-  assert.equal(await upgradeExample(item, conflict), 0);
-  assert(conflict.has("service/src/lib.rs"));
-  assert((await upgradeExample(item, old)) > 0);
-  assert.deepEqual(old.get("services/tickets.rs"), encode("// edited"));
-  assert.deepEqual(old.get("notes.md"), encode("custom"));
-  assert(!old.has("service/src/lib.rs"));
-  assert.equal(parse(old.get("pside.json")).implementation, "rust");
-});
-
 test("Home stages a canonical service and query and rejects foreign or incomplete modules", async () => {
   const {r, calls, plugin} = await setup();
   const files = r.files;

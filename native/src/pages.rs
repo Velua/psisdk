@@ -10,10 +10,10 @@ use std::{
     path::Path,
 };
 
-// RC1 LICENSE, NOTICE.md and notices/ are outside ide/. Pin the PsiDE
+// LICENSE, NOTICE.md and notices/ are outside ide/. Pin the PsiDE
 // fingerprint of their relative paths and bytes separately, so local edits
 // or arbitrary additional files can never leak into the published site.
-const NOTICES: &str = "386c9ed303488c30ad3f76a07c338dc4b0be3e5bd38ccada5396a7028454920d";
+const NOTICES: &str = "6bee2f977c6ac2720c6cdb72c2d2011b18e3255496c69664614f816a19f88c9f";
 
 fn notices(kit: &Path) -> Result<files::Tree> {
     let mut contents = files::Tree::new();

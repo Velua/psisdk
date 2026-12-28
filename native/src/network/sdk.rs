@@ -203,7 +203,7 @@ fn installed() -> Result<bool> {
             .try_exists()?)
 }
 
-fn sdk_digest() -> String {
+pub(crate) fn sdk_digest() -> String {
     let digest = Sha256::new()
         .chain_update(include_bytes!("../../../release.json"))
         .chain_update(include_bytes!("../../ide-hashes.json"))
