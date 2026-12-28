@@ -52,7 +52,7 @@ Open the loopback URL printed by the last command. Use the editor to open the pr
 
 In the Home PWA, install **both** compiler packs in PsiDE before going offline. In the terminal, install the full SDK once, then use `psidk new`, `build` and `verify` with that installation. The Rust project is identical to the Git commit. Selecting C++ adds `source = "services/tickets.cpp"` to the `[service]` table of `app.toml`. Compare releases for the same language across hosts. The two ledgers compile to different Wasm.
 
-To compare the C++ implementation, create a second project using `--implementation cpp`. C++ Tickets includes Rust components, so keep both compiler packs. For a smaller installation, use `install --sdk cpp` for freestanding C++ apps or `install --sdk rust` for Rust apps. Use `install --offline DIR` with the [common and compiler archives from the same release](https://github.com/gofractally/psisdk/releases/tag/v0.2.0-preview) to install without a network.
+To compare the C++ implementation, create a second project using `--implementation cpp`. C++ Tickets includes Rust components, so keep both compiler packs. For a smaller installation, use `install --sdk cpp` for freestanding C++ apps or `install --sdk rust` for Rust apps. Use `install --offline DIR` with all four [SDK archives from the same release](https://github.com/gofractally/psisdk/releases/tag/v0.2.0-preview) to install without a network.
 
 The [pack manifest](release.json) and [units inventory](native/units.json) pin the exact archives, sizes, file hashes and common dependencies. A units installation reuses the Rust and common packs. The extra download is about 10 MiB. Use `doctor` to check the installation. `PSIDK_HOME` can select a specific installation.
 
@@ -83,7 +83,7 @@ The reader understands more than the released compiler profiles. The units drive
 
 ### Migrate an existing checkout
 
-Use `python3 tools/convert.py OLD NEW REVIEW` from an SDK source checkout once, with Python 3.11 or later. Start from a clean checkout. Keep both output directories outside it. Review `REVIEW/gaps.json`, update any references in the project documentation, then use `psidk lock NEW` with the selected trusted SDK. Compare the resulting folder with a clean baseline build before committing. The converter runs separately from application builds. The retired project descriptions `pside.json`, `build-profiles.json` and hand-written `psibase.json` are refused.
+Use `python3 tools/convert.py OLD NEW REVIEW` from an SDK source checkout once, with Python 3.11 or later. Start from a clean checkout. Keep both output directories outside it. Inspect `REVIEW/gaps.json`, including the previous lock and any lost settings. Update the project documentation, then use `psidk lock NEW` with the selected trusted SDK. Compare the resulting folder with a clean baseline build before committing. The converter runs separately from application builds. The retired project descriptions `pside.json`, `build-profiles.json` and hand-written `psibase.json` are refused.
 
 ### Pin the toolchain
 

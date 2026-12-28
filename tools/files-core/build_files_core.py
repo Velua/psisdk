@@ -20,7 +20,7 @@ TARGET = "wasm32-unknown-unknown"
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("psibase", type=Path, help="Psibase snapshot, including external/psio")
-    p.add_argument("wrapper", type=Path, help="The supplied rc6/core directory")
+    p.add_argument("wrapper", type=Path, help="The tools/files-core directory")
     p.add_argument("output", type=Path, help="New output file, never overwritten")
     opts = p.parse_args()
     base = opts.psibase.resolve(strict=True)

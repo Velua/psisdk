@@ -1,4 +1,4 @@
-import { readToml } from "../app-plan.mjs";
+import { projectPlan, readToml } from "../app-plan.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -25,9 +25,9 @@ test("native init offers a pinned empty Rust package without implementation or p
     "",
   ])
     assert.throws(() => nativeName(name));
-  const { project, inputs } = await configureNative("orchard", "Our orchard");
+  const { project, inputs } = await configureNative("orchard");
   const settings = readToml(project.get("app.toml"));
-  assert.equal(settings.name, "Our orchard");
+  assert.equal(settings.name, "orchard");
   assert.equal(settings.account, "orchard");
   assert.equal(settings.pages.entry, "ui/main.tsx");
   assert.equal(settings.query.source, "query-service");
@@ -73,7 +73,7 @@ test("browser tools only accept scoped test actions and keep the authority outsi
     "bob",
   );
   const answers = [
-    { tool: "native", action: "init", account: "orchard" },
+    { tool: "native", action: "init", account: "orchard", title: "Our orchard" },
     { tool: "native", action: "init", account: "replacement" },
     { tool: "chain", action: "status" },
     { tool: "finish", message: "Done" },
@@ -94,6 +94,14 @@ test("browser tools only accept scoped test actions and keep the authority outsi
     readToml(m.get("app.toml"));
   const old = read(r.tree);
   assert.equal(old.account, "orchard");
+  assert.equal(r.title, "Our orchard");
+  // Supply the missing source filenames to run the same reader as Build.
+  const draft = new Map(r.tree);
+  for (const path of r.events[0].inputs)
+    draft.set(path.replace("*", "sample"), new TextEncoder().encode("\n"));
+  assert.deepEqual(projectPlan(draft).deployment.code, {
+    "server/orchard.wasm": "", "server/orchard-query.wasm": "+1",
+  });
   const request = {
     action: "add",
     account: "tokens",

@@ -155,7 +155,7 @@ PsiDE and `psidk` read the same `app.toml` and run Wasm tools against a virtual 
 
 ### Release optimization and reproducibility
 
-Clean builds, cached builds and Verify use the same release flags. Rust passes LLVM bitcode from project crates and the SDK’s rebuilt platform libraries to its in-process linker. C++ uses full LTO on the application and compatible PSIDK libraries. Both linkers run single-threaded. Independent compiler jobs can still run in parallel. The service pass through Binaryen follows linking, then PsiDE adds the generated schemas. Debug keeps project sources, line information and conventional object files for stepping. SDK libraries and platform-specific assembly can still contain previously compiled code.
+Clean builds, cached builds and Verify use the same release flags. Rust passes LLVM bitcode from project crates to its in-process linker. The psinet preview supplies precompiled platform rlibs with Wasm object members, limiting cross-library optimization. The platform LTO regression check requires a separate bitcode-enabled library build. C++ uses full LTO on the application and compatible PSIDK libraries. Both linkers run single-threaded. Independent compiler jobs can still run in parallel. The service pass through Binaryen follows linking, then PsiDE adds the generated schemas. Debug keeps project sources, line information and conventional object files for stepping. SDK libraries and platform-specific assembly can still contain previously compiled code.
 
 An upgraded toolchain has a different SDK digest. Keep the original kit when reproducing an older release. To move a working copy forward, select the matching SDK profile, update its lock deliberately and review a clean build and its tests before publishing.
 

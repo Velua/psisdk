@@ -110,7 +110,7 @@ test("TOML, recipe conflicts and attempted build script injection fail before co
   await assert.rejects(resolveUnits(changed, graph, tools), /Manifest changed/);
   const removed = new Map(files);
   removed.delete("services/verify_tkt.rs");
-  await assert.rejects(resolveUnits(removed, graph, tools), /Missing Rust/);
+  await assert.rejects(resolveUnits(removed, graph, tools), /Missing .*verify_tkt[.]rs/);
   const unsupported = new Map(files).set(
     "app.toml", encode('account = "tickets"\nbuild = "untrusted"\n'),
   );

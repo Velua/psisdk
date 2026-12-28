@@ -129,11 +129,23 @@ def convert(d):
     tomllib.loads(f.read_text())
     mp.unlink()
     (d/'pside.json').unlink()
+    # A conversion is a new project. Preserve the old lock for review and
+    # leave the new checkout ready for psidk lock, which never overwrites.
+    for name in ('pside.lock','build-profiles.json'):
+        old=d/name
+        if old.is_file():
+            r[name]=load(old)
+            old.unlink()
+    for rel in ('release/site','release'):
+        folder=d/rel
+        if folder.is_dir() and not any(folder.iterdir()):folder.rmdir()
     return r
 def run(src,dst,report):
     if dst.exists() or dst.resolve().is_relative_to(src.resolve()):raise ValueError('Choose a new sibling directory for the conversion.')
+    if report.exists() or report.resolve().is_relative_to(src.resolve()) or report.resolve().is_relative_to(dst.resolve()):
+        raise ValueError('Choose a new review directory outside both projects.')
     if any(p.is_symlink() for p in src.rglob('*')):raise ValueError('Only plain source files supported')
-    desc=sorted(p.relative_to(src) for p in src.rglob('pside.json'))
+    desc=sorted(p.relative_to(src) for p in src.rglob('pside.json') if '.git' not in p.relative_to(src).parts)
     if not desc:raise ValueError('No legacy descriptions found')
     shutil.copytree(src,dst,ignore=shutil.ignore_patterns('.git'))
     results={}
@@ -163,7 +175,8 @@ def run(src,dst,report):
                 save(index,items)
     report.mkdir(exist_ok=True,parents=True)
     save(report/'gaps.json',results)
-    print('DRAFT ONLY. Test settings and unrepresentable fields require review in',report/'gaps.json')
+    print('Review dependencies, old locks and unmapped settings in',report/'gaps.json')
+    print('Use psidk lock in each converted project before building.')
 if __name__=='__main__':
     if len(sys.argv)!=4:sys.exit(__doc__)
     run(*map(Path,sys.argv[1:]))

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Record the exact contents of a locally assembled candidate. Does not publish."""
 import argparse
+import subprocess
 from pathlib import Path
 import re
 from archive import digest, write_json
@@ -18,7 +19,9 @@ for kind in ("common", "cpp", "rust"):
     rec = json.loads((args.dist / (kind + ".json")).read_text())
     archive = args.dist / f"psisdk-{kind}.tar.xz"
     if (rec["name"] != archive.name or rec["bytes"] != archive.stat().st_size
-            or rec["sha256"] != digest(archive)):
+            or rec["sha256"] != digest(archive)
+            or rec.get("handle") != subprocess.check_output(
+                ["node", Path(__file__).with_name("handles.mjs"), archive], text=True).strip()):
         raise ValueError("Wrong archive for " + kind)
     records[kind] = rec
 release = args.dist / "release.json"

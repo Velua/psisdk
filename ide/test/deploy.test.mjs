@@ -53,7 +53,7 @@ async function setup(t, variant) {
     await mkdir(join(dir, "server"));
     let bytes = 196 - (await stat(join(dir, "psibase.json"))).size;
     const code = {};
-    for (const [role, suffix] of [["service", ""], ["query", "+1"]]) {
+    for (const [role, suffix] of [["headcount", ""], ["headcount-query", "+1"]]) {
       const name = "server/" + role;
       code[name + ".wasm"] = suffix;
       const schema = JSON.stringify({
@@ -249,19 +249,19 @@ test("reject undeclared server files and missing declared modules", async (t) =>
   const attempt = () => deploy(dir, { ...opts, dryRun: false });
   await mkdir(join(dir, "server"));
   await writeFile(
-    join(dir, "server/service.wasm"),
+    join(dir, "server/headcount.wasm"),
     Buffer.from([0, 97, 115, 109, 1, 0, 0, 0]),
   );
-  await assert.rejects(attempt(), /matching Wasm and schema/);
+  await assert.rejects(attempt(), /Unmapped or compressed service server\/headcount\.wasm/);
   await rm(join(dir, "server"), { recursive: true });
   await writeFile(
     join(dir, "psibase.json"),
     JSON.stringify({
       account: "headcount",
-      code: { "server/service.wasm": "" },
+      code: { "server/headcount.wasm": "" },
     }),
   );
-  await assert.rejects(attempt(), /matching Wasm and schema/);
+  await assert.rejects(attempt(), /Check server\/headcount\.wasm and server\/headcount\.schema\.json/);
   await assert.rejects(stat(history));
 });
 
@@ -278,7 +278,7 @@ test("only owner and +1, with compatible ownership and both schemas in one relea
     "packages.setSchema", "appstore.install", "appstore.release", "appstore.list",
   ]);
   assert.deepEqual(tx[1].data,{name:"headcount+1",owner:"headcount",mode:"matchExisting"});
-  for (const [i, role] of ["service", "query"].entries()) {
+  for (const [i, role] of ["headcount", "headcount-query"].entries()) {
     const module = await readFile(join(dir, "server/" + role + ".wasm"));
     assert.equal(tx[3 + i].data.codeHash, deployedCodeHash(module));
     assert.equal(tx[3 + i].data.codeHash, plan.services[i].codeHash);

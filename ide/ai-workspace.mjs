@@ -947,7 +947,9 @@ export async function runAgent({
         if (a.action !== "init" || current.size)
           throw Error("Use native init only on an empty project.");
         const { configureNative } = await import("./native-profile.mjs");
-        const { project, inputs } = await configureNative(a.account, a.title);
+        // The optional manifest name is a code file stem. Keep the user's
+        // display title in workspace metadata and use account-based outputs.
+        const { project, inputs } = await configureNative(a.account);
         await initialize(project, a.account);
         signal.throwIfAborted();
         title = string(a.title, 50) || a.account;

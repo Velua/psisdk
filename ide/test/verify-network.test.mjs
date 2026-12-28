@@ -1,15 +1,13 @@
 // An ephemeral local App Store and Files endpoint, with a 0.29.0 PQL schema.
 // The fixture pins folder IDs and sizes produced by ipfs_core::build_folders
 // for this exact source and build. No signer or running node is required.
-// CLPSI_VERIFY_BIN=/path/to/clpsi also tests the native CLI boundary.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
-import { lookup } from "node:dns/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
 import { home } from "../host.mjs";
 import { buildWithArtifacts, withSource } from "../verify.mjs";
@@ -29,18 +27,9 @@ const listing = Buffer.concat([
 const exec = promisify(execFile);
 
 test("rebuild a listed source snapshot and refuse a substituted Files response", async (t) => {
-  for (const name of ["appstore.localhost", "ipfs.localhost"]) {
-    const addrs = await lookup(name, { all: true }).catch(() => []);
-    if (
-      !addrs.some((a) => a.address === "127.0.0.1") ||
-      !addrs.every((a) => a.address === "127.0.0.1" || a.address === "::1")
-    )
-      return t.skip("Needs *.localhost on IPv4 loopback.");
-  }
   const source = new Map(
     [
-      ["pside.json", '{"name":"Samples","entry":"src/main.js"}'],
-      ["release/psibase.json", '{"account":"samples"}'],
+      ["app.toml", 'account = "samples"\n\n[pages]\nentry = "src/main.js"\n'],
       [
         "index.html",
         '<html><head></head><body><script src="/src/main.js"></script></body></html>',
@@ -126,31 +115,21 @@ test("rebuild a listed source snapshot and refuse a substituted Files response",
     "--report",
     "json",
   ];
-  const commands = [[process.execPath, join(home, "pside.mjs"), ...args]];
-  if (process.env.CLPSI_VERIFY_BIN)
-    commands.push([
-      resolve(process.env.CLPSI_VERIFY_BIN),
-      "pside",
-      ...args,
-      "--sdk",
-      home,
-    ]);
-  for (const [cmd, ...argv] of commands) {
-    const check = () => exec(cmd, argv, { timeout: 30000 });
-    reads = 0;
-    substitute = false;
-    const report = JSON.parse((await check()).stdout);
-    assert.equal(serverError, undefined);
-    assert.equal(report.status, "verified");
-    assert.equal(report.cid, fixture.root);
-    assert.equal(reads, 2);
-    substitute = true;
-    await assert.rejects(
-      check(),
-      (e) =>
-        e.code === 1 &&
-        JSON.parse(e.stdout).summary.includes("File CID mismatch"),
-    );
-    assert.equal(serverError, undefined);
-  }
+  // The child resolves just these two test aliases to IPv4 loopback.
+  const check = () => exec(process.execPath, [
+    "--import", new URL("./verify-loopback.mjs", import.meta.url).href,
+    join(home, "pside.mjs"), ...args,
+  ], { timeout: 30000 });
+  const report = JSON.parse((await check()).stdout);
+  assert.equal(serverError, undefined);
+  assert.equal(report.status, "verified");
+  assert.equal(report.cid, fixture.root);
+  assert.equal(reads, 2);
+  substitute = true;
+  await assert.rejects(
+    check(),
+    (error) => error.code === 1 &&
+      JSON.parse(error.stdout).summary.includes("File CID mismatch"),
+  );
+  assert.equal(serverError, undefined);
 });

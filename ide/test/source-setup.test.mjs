@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { promisify } from "node:util";
-import { fingerprint } from "../files.mjs";
+import { profileIdentity } from "../sdk-identity.mjs";
 
 const run = promisify(execFile);
 const clang = "sdk/cpp/clang.wasm";
@@ -50,19 +50,11 @@ async function kit(t) {
     cargo: [rustc, tools, clang, ...shared],
   })) {
     for (const path of paths) await put(path);
-    const sdk = await fingerprint(
-      new Map(paths.map((p) => [p, Buffer.from(p)])),
+    const lock = await profileIdentity(
+      profile, new Map(paths.map((p) => [p, Buffer.from(p)])),
     );
     await put("sdk/" + profile + "-inputs.json", JSON.stringify(paths));
-    await put(
-      "sdk/" + profile + ".lock",
-      JSON.stringify({
-        format: 1,
-        algorithm: "sha256-file-list-v1",
-        profile: "pside-" + profile,
-        sdk,
-      }),
-    );
+    await put("sdk/" + profile + ".lock", JSON.stringify(lock));
   }
   await writeFile(
     join(dir, "source-setup.json"),
