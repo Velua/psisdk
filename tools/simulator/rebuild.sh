@@ -31,7 +31,7 @@ sed '/^psibase-user-workspace-hack.workspace/d' "$tickets/core/Cargo.toml" > cor
 mv core.toml "$tickets/core/Cargo.toml"
 mkdir -p "$tickets/service" "$tickets/services" "$tickets/tests/input"
 cp "$here/native/service.toml" "$tickets/service/Cargo.toml"
-cp "$app/source/services/tickets.rs" "$tickets/services/"
+cp -R "$app/source/services/" "$tickets/services/"
 cp "$here/native/generate.rs" "$tickets/tests/"
 cp "$app/server/"*.wasm "$tickets/tests/input/"
 sed '/^fn ask(/,$d' "$app/source/tests/tickets.rs" > "$tickets/tests/tickets.rs"
@@ -45,6 +45,7 @@ RS
 # workspace layout because Rust messages include source locations.
 export CARGO_TARGET_DIR="$root/trial/target"
 export RUSTFLAGS="--remap-path-prefix=$HOME/.cargo=/cargo --remap-path-prefix=$HOME/.rustup=/rustup --remap-path-prefix=$HOME=/local --remap-path-prefix=$root=/src"
+export RUSTC_WRAPPER="$here/rustc-id.py"
 cd "$user"
 out="$root/stage/ide"
 run="$CARGO_TARGET_DIR/wasm32-wasip1/release"
@@ -53,6 +54,7 @@ cp "$run/pside_test_chain.wasm" "$out/sdk/test-chain.wasm"
 cargo build --locked --target wasm32-wasip1 --release -p pside-test-chain --features debug-hooks --lib
 cp "$run/pside_test_chain.wasm" "$out/sdk/debug-service.wasm"
 cp PsiDE/test-chain/kit/chain.json PsiDE/test-chain/kit/branch.chain.json "$out/examples/tickets/tests"
+unset RUSTC_WRAPPER
 if [ -n "${PSITEST:-}" ]; then
     : "${PSIBASE_DATADIR:?need the pinned package registry}"
     cargo test --no-run --locked --target wasm32-wasip1 --release -p tickets --lib

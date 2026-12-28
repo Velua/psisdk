@@ -1,5 +1,5 @@
 from chain import C, R, checksite, push, query, register
-import os, shutil, subprocess, sys
+import json, os, shutil, subprocess, sys
 from pathlib import Path
 folder = Path(sys.argv[1]).resolve()
 lab = R / 'dev'

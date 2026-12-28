@@ -37,3 +37,12 @@ Starting database handles match the pin. The browser replay enforces checker
 return bytes and the default eight-page memory limit. Browser execution
 uses Wasmi fuel limits and does not implement native proof cost accounting.
 Run native tests to check claim gas and admission before publication.
+
+## Building in a different directory
+
+Cargo assigns some sibling crates different identifiers when their absolute
+paths change. The simulator build uses the recorded disambiguators in
+`crate-ids.json` for those Wasm crates. The wrapper leaves the dependency
+graph, feature selection, source paths and code unchanged. The native oracle
+build runs without this wrapper. Check both Wasm digests against
+`native/ide-hashes.json` and run the two scenario files in the installed SDK.

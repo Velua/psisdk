@@ -211,7 +211,12 @@ pub(crate) fn run_json(ide: &Path, command: &str, files: &Tree, args: &Value) ->
         }
         "test" => {
             let project = project_name(files, "Workspace")?;
-            let mut report = if files.contains_key("tests/pside.json") {
+            // A named chain script has no UI dependency, even in a project
+            // with a browser suite. Never skip UI tests on an unfiltered run.
+            let selected_chain = args["suite"]
+                .as_str()
+                .is_some_and(|s| is_chain(s) && files.contains_key(s));
+            let mut report = if files.contains_key("tests/pside.json") && !selected_chain {
                 chrome::run(ide, command, files, args)?
             } else {
                 scenarios(ide, files, args)?
@@ -370,6 +375,25 @@ mod tests {
         ] {
             assert!(!is_chain(key), "{key}");
         }
+    }
+
+    #[test]
+    fn explicit_chain_suite_in_mixed_project_uses_local_runtime() -> Result<()> {
+        let files = Tree::from([
+            ("pside.json".into(), br#"{"name":"Mixed"}"#.to_vec()),
+            ("tests/pside.json".into(), Vec::new()),
+            ("tests/chain.json".into(), Vec::new()),
+            ("tests/a.chain.json".into(), Vec::new()),
+        ]);
+        let report = run_json(
+            Path::new("unused"),
+            "test",
+            &files,
+            &json!({"discover": true, "suite": "tests/chain.json"}),
+        )?;
+        assert_eq!(report["suites"].as_array().unwrap().len(), 1);
+        assert_eq!(report["suites"][0]["name"], "tests/chain.json");
+        Ok(())
     }
 
     #[test]

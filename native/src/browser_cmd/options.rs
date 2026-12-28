@@ -22,7 +22,8 @@ debug --script accepts a project JSON array of launch/step/inspect actions.
 Add --json or --report json for structured output. Browser checks, Home
 previews and debugging use Chrome or Chromium in a temporary profile.
 Set CHROME to an absolute executable path or use --browser chromium.
-Chain-only scenarios require no browser. No login or live network is used."#;
+Choose --suite tests/chain.json to run a chain script without Chrome, even
+in a mixed project. No login or live network is used."#;
 
 pub(super) struct Options<'a> {
     pub command: &'a str,
