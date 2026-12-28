@@ -23,6 +23,7 @@ cmp "$out/pin" "$out/app/pside.lock"
 run verify "$out/release.zip" --report json >"$out/report.json" 2>"$out/verify.log"
 grep -q '"status": "verified"' "$out/report.json"
 grep -q '"matched": 13' "$out/report.json"
+grep -q '"generated": 9' "$out/report.json"
 if grep -q 'Cache  Hit' "$out/verify.log"; then exit 1; fi
 printf x >>"$out/release/server/devstore.wasm"
 if run verify "$out/release" --report json >"$out/changed.json" 2>"$out/changed.log"; then exit 1; fi

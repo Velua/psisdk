@@ -31,6 +31,20 @@ export async function toolchain(files) {
       stampProfile(built.files,source,recipe);
       return built;
     },
+    async verifyBundle(bundle,log,expected) {
+      const report=await kit.verifyBundle(bundle,log,expected);
+      if(report.counts) {
+        // Only unchanged, supplied site assets are static. The locked web
+        // bundler emits scripts and styles and rewrites the HTML entry.
+        const source=kit.extractSource(bundle);
+        const web=JSON.parse(new TextDecoder().decode(source.get('pside.json'))).web!==undefined;
+        for (const file of report.files) {
+          if(!source.has(file.path) || (web && file.path==='site/index.html'))file.kind='generated';
+        }
+        report.counts.generated=report.files.filter(f=>f.kind==='generated' && f.status==='match').length;
+      }
+      return report;
+    },
     verify(source,release,log) {
       const output = new Map([...release].filter(([path])=>!path.startsWith('source/')));
       return kit.verifyBundle(kit.withSource(source,output),log);

@@ -14,7 +14,10 @@ export async function validate(files){
   const {account,files:staticFiles}=site(files);
   source=files;
   release=staticFiles;
-  return {account,profile:'units',sdk,locked:true,copied:[...staticFiles.keys()],prebuilt:[],opaque:[]};
+  // The web compiler rewrites site/index.html in place.
+  const web = JSON.parse(decode(source.get('pside.json'))).web !== undefined;
+  const copied = [...staticFiles.keys()].filter(path => !(web && path === 'site/index.html'));
+  return {account,profile:'units',sdk,locked:true,copied,prebuilt:[],opaque:[]};
 }
 export async function plan(log,send){
   graph=await read('sdk/cargo/manifest.json');
