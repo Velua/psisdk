@@ -23,6 +23,7 @@ export const hasTests = (files) =>
 function compile(files, options, signal, log) {
   return new Promise((resolve, reject) => {
     signal.throwIfAborted();
+    const seconds = options.rustTests ? 600 : 180;
     const worker =
       globalThis.startPsiWorker?.() ??
       new Worker(new URL("./test-bundle-worker.mjs", import.meta.url), { type: "module" });
@@ -34,7 +35,6 @@ function compile(files, options, signal, log) {
       else resolve(result);
     };
     const cancel = () => end(signal.reason);
-    const seconds = JSON.parse(decode(files.get("tests/suite.json"))).rustTests ? 600 : 180;
     const timeout = setTimeout(
       () => end(Error("Test compilation exceeded " + seconds + " seconds.")),
       seconds * 1000,
@@ -65,7 +65,7 @@ async function boot(createMeter, key, source, artifacts, filter, discover, rust)
     globalThis.__psideArtifacts = Object.fromEntries(
       artifacts.map(([p, v]) => [
         p,
-        Uint8Array.from(atob(v), (x) => x.charCodeAt(0)),
+        Uint8Array.fromBase64 ? Uint8Array.fromBase64(v) : Uint8Array.from(atob(v), x => x.charCodeAt(0)),
       ]),
     );
     globalThis.__psideFilter = filter || undefined;
@@ -316,9 +316,10 @@ export function testSession() {
       const before = performance.now();
       if (cache?.hash !== hash || (!discover && cache.onlyDiscovery)) {
         log("Compiling browser tests…");
+        const spec = JSON.parse(decode(files.get("tests/suite.json")));
         const bundle = await compile(
           files,
-          { discover, artifacts },
+          { discover, artifacts, rustTests: !!spec.rustTests },
           signal,
           log,
         );
@@ -326,7 +327,7 @@ export function testSession() {
           hash,
           bundle,
           // Discovery bundles may omit the entire chain and test reactors.
-          onlyDiscovery: discover,
+          onlyDiscovery: discover && !!(spec.rustTests || spec.artifacts?.length),
         };
         result.compileMs = performance.now() - before;
       } else result.cached = true;

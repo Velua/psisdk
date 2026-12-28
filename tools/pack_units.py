@@ -27,7 +27,7 @@ BLOBS = "sdk/cargo/files/"
 # The profile hashes logical inputs, not the forwarders used to resolve
 # them. Pin the entire reviewed source closure as well as the lock itself.
 INPUTS_SHA = "d3ddedb45c5459c9360b673bb081a4fd5408e3d3cb8aacc3266b42f92541e2aa"
-BASE_SHA = "a54abaedc43d4f1a02cb1f1dd710e8f879117715de0ff5586be178746ce30fcf"
+BASE_SHA = "ec1e7027296398e53ffd1a64c0c3d143e3300830ecf3f3afd43f8c6f666c066c"
 
 # Of the logical inputs, network/project.mjs resolves only these from
 # network/. All others are read from the top level, even if a module
