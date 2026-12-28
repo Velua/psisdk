@@ -60,6 +60,8 @@ psidk verify ../devstore-release --report json
 psidk web
 ```
 
+**Open the local PsiDE link in Chrome or Chromium for Dev Store.** WebKit 27.2 can close the tab during Rust service reflection. The native Mac and Linux commands run independently of the browser.
+
 The first build fetches the base SDK and the [units profile](https://github.com/gofractally/psisdk/releases/download/v0.2.0-rc.5/psidk-units.tar.xz). It needs no network account. Subsequent local builds and clean verification can run offline. For a portable offline installation, run `psidk install --sdk units --dest ../sdk` or add `--offline DIR` with the common, Rust and units archives. The SDK stays outside the project. Start the local editor with `../sdk/psidk web`. Standard projects need only the base SDK.
 
 The `units-v1` manifest declares local Rust crates and dependencies in order, with an optional TypeScript entry and static `site/` assets. The units lock selects the compiler, libraries, web bundler and schema tooling. `--profile release` selects build settings within that SDK. The CLI rejects an unsupported lock before interpreting the project layout. A lock records an input fingerprint, independent of where the SDK and project are installed. It never rewrites a project lock during a build.
