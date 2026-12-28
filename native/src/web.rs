@@ -347,6 +347,7 @@ mod tests {
             "sdk-identity.mjs",
             "test-compiler.mjs",
             "test-bundle-worker.mjs",
+            "test-chain.mjs",
             "test-runner.mjs",
             "test-worker.mjs",
             "performance.mjs",
@@ -373,6 +374,7 @@ mod tests {
             "source-setup.json",
             "ai/propose",
             "test-page.html",
+            "test-chain.mjs",
             "test-runner.mjs",
             "test-bundle-worker.mjs",
         ] {

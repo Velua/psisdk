@@ -3,6 +3,7 @@ export const siteSources = [
   "unit-cpp.mjs",
   "test-compiler.mjs",
   "test-worker.mjs",
+  "test-chain.mjs",
   "test-runner.mjs",
   "performance.mjs",
   "test-bundle-worker.mjs",

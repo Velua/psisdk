@@ -15,6 +15,7 @@ use std::{path::Path, time::Instant};
 pub(super) fn asset(name: &str) -> Option<&'static [u8]> {
     Some(match name {
         "test-page.html" => b"<!doctype html><meta charset=utf-8><title>PsiDE checks</title><body>",
+        "test-chain.mjs" => include_bytes!("browser_cmd/tests/test-chain.mjs"),
         "test-runner.mjs" => include_bytes!("browser_cmd/tests/test-runner.mjs"),
         "test-compiler.mjs" => include_bytes!("browser_cmd/tests/test-compiler.mjs"),
         "test-worker.mjs" => include_bytes!("browser_cmd/tests/test-worker.mjs"),
