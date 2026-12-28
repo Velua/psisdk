@@ -306,7 +306,7 @@ fn reader(ide: &Path, public: &Public, mut args: Value, mut files: Tree) -> Resu
         for (id, status, data) in batch {
             bytes += data.len();
             ensure!(
-                bytes <= 768 << 20,
+                bytes <= files::PUBLIC_TRANSFER_LIMIT,
                 "Public transfer exceeded total byte limit"
             );
             replies.push(json!({"id":id,"status":status}));

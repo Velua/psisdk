@@ -1,3 +1,4 @@
+import { maxReleaseZip } from "./files.mjs";
 import { buildThreads } from "./build-jobs.mjs";
 // Only the trusted SDK worker reads and rebuilds an untrusted release. The
 // editor receives plain results. Opening the source is a separate action.
@@ -157,8 +158,8 @@ export function verification({ current, save, open, network }) {
             }
             else {
                 const zip = file.files?.[0];
-                if (!zip || zip.size > 67108864)
-                    throw Error("Choose a release ZIP up to 64 MiB.");
+                if (!zip || zip.size > maxReleaseZip)
+                    throw Error("Choose a ZIP up to 64 MiB or a self-hosted SDK release.");
                 // WebKit cannot dereference a local File from an opaque blob worker.
                 // Read the selected file in the page, transfer only its bytes.
                 const buffer = await zip.arrayBuffer();

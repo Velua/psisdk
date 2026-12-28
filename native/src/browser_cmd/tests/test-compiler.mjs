@@ -37,8 +37,11 @@ function prepare(files, { imports = {}, preamble = {}, mount = {} }) {
     )
   )
     return;
+  // Resolve fixtures against the same inputs regardless of directory order.
+  // A mock, preamble or mount wrapper must never alter a raw source import.
+  const inputs = new Map(files);
   const raw = new Map();
-  for (const [path, b] of [...files]) {
+  for (const [path, b] of inputs) {
     if (!/\.(?:[jt]sx?|mjs|mts)$/.test(path)) continue;
     const original = decode(b);
     let body = original;
@@ -84,9 +87,9 @@ function prepare(files, { imports = {}, preamble = {}, mount = {} }) {
         else return match;
         if (binary) {
           const key = "pside-test-binary/" + raw.size + ".js";
-          if (!files.has(target) || files.has(key))
+          if (!inputs.has(target) || files.has(key))
             throw Error("Invalid binary fixture " + target);
-          const bytes = files.get(target);
+          const bytes = inputs.get(target);
           let value = "";
           for (let i = 0; i < bytes.length; i += 8192)
             value += String.fromCharCode(...bytes.subarray(i, i + 8192));
@@ -101,8 +104,9 @@ function prepare(files, { imports = {}, preamble = {}, mount = {} }) {
           raw.set(key, key);
           target = key;
         } else if (exists) {
-          const key = "pside-test-exists/" + files.has(target) + ".js";
-          files.set(key, encode("export default " + files.has(target) + ";"));
+          const key = "pside-test-exists/" + inputs.has(target) + ".js";
+          if (inputs.has(key)) throw Error("Test fixture path conflict");
+          files.set(key, encode("export default " + inputs.has(target) + ";"));
           target = key;
         } else if (text) {
           if (!raw.has(target)) {
@@ -111,7 +115,7 @@ function prepare(files, { imports = {}, preamble = {}, mount = {} }) {
             files.set(
               key,
               encode(
-                "export default " + JSON.stringify(get(files, target)) + ";",
+                "export default " + JSON.stringify(get(inputs, target)) + ";",
               ),
             );
             raw.set(target, key);
@@ -174,13 +178,8 @@ async function compileArtifact(files, output, log, testLibrary, app = projectPla
     (u) => u.role === "worker" && u.output === output,
   );
   if (!worker) throw Error("Build this project first to provide " + output);
-  const required = new Set([worker.name]);
-  for (const u of [...app.units].reverse())
-    if (required.has(u.name))
-      for (const dep of u.dependencies) required.add(dep);
-  const units = app.units.filter((u) => required.has(u.name));
   const { compileTestWorker } = await import("./test-worker.mjs");
-  return compileTestWorker(project, log, testLibrary, units);
+  return compileTestWorker(project, log, testLibrary, worker.name);
 }
 export async function compileTests(project, options = {}, log = () => {}) {
   const files = new Map(project);
@@ -227,6 +226,20 @@ export async function compileTests(project, options = {}, log = () => {}) {
       if (!data) throw Error("Missing artifact " + name);
       outputs.set(name, data);
     }
+  // The virtual test page can import the same reviewed runtime bytes as the
+  // published page. No project URL or local path can supply a binary.
+  if ([...project.keys()].some(path => path.endsWith(".wasm.handle"))) {
+    const { app } = projectPlan(project);
+    const pages = staticOutput(app,project);
+    const { resolveSiteAssets } = await import("./units/network/unit-assets.mjs");
+    await resolveSiteAssets(pages);
+    for (const [path, bytes] of pages) {
+      if (!path.startsWith("site/") || !path.endsWith(".wasm")) continue;
+      const key = app.pages.source + path.slice(4);
+      if (!project.has(key+".handle") || project.has(key)) throw Error("Unverified test input " + key);
+      files.set(key,bytes);
+    }
+  }
   prepare(files, spec);
   const html = spec.html ? get(files, spec.html) : "";
   for (const name of files.keys())

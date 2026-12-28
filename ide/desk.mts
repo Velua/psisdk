@@ -22,7 +22,7 @@ import {
   projectInfo,
   selectImplementation,
 } from "./app-view.mjs";
-import { homeShell } from "./home-shell.mjs";
+import { homeShell, previewPage } from "./home-shell.mjs";
 import { selfPreview } from "./self-preview.mjs";
 import { attachDeveloper } from "./developer-view.mjs";
 import { verification } from "./verify-panel.mjs";
@@ -34,7 +34,7 @@ import {
   decodeChecks,
   parseReply,
 } from "./prompt.mjs";
-import { commit, checkout, bundle, normalizeRepo, workingTreeId } from "./git.mjs";
+import { commit, checkout, bundle, normalizeRepo, treeId, workingTreeId } from "./git.mjs";
 import { attachBranches } from "./git-panel.mjs";
 import { readRepo, writeRepo, sameRepo, storeError } from "./git-store.mjs";
 import { signingOptions, attachGitApp } from "./git-app.mjs";
@@ -62,7 +62,10 @@ interface Build {checkedService?:{efficiency?:Efficiency};account:string; name:s
 interface Dependency {name:string; methods?:string[]; sources?:string[]; reason?:string}
 interface Example {name:string; folder:string; files:string[]; source?: { repository:string; commit:string; fingerprint:string }}
 type FileItem = { path:string; name:string; role?:string; generated?:boolean; target?:boolean };
-type Controls = Record<"project" | "implementation" | "test-user" | "debug-source" | "debug-user" | "debug-kind" | "op-branch" | "dev-history" | "verify-mode" | "binding" | "build-threads" | "chain-source" | "chain-filter" | "ai-mode" | "ai-budget" | "starter-type" | "git-ref" | "git-base" | "git-access" | "git-shared" | "git-shared-branch" | "gh-permission" | "gh-pick" | "gh-compare" | "git-path" | "git-start" | "deploy-account", HTMLElementTagNameMap["select"]> &
+type Controls = Record<"tests" | "mobile-tests" | "test-close" | "test-stop" | "test-run", HTMLButtonElement> &
+  Record<"test-center", HTMLDialogElement> &
+  Record<"test-project" | "test-checks" | "test-summary", HTMLElement> &
+  Record<"project" | "implementation" | "test-user" | "debug-source" | "debug-user" | "debug-kind" | "op-branch" | "dev-history" | "verify-mode" | "binding" | "build-threads" | "chain-source" | "chain-filter" | "ai-mode" | "ai-budget" | "starter-type" | "git-ref" | "git-base" | "git-access" | "git-shared" | "git-shared-branch" | "gh-permission" | "gh-pick" | "gh-compare" | "git-path" | "git-start" | "deploy-account", HTMLElementTagNameMap["select"]> &
   Record<"new-project" | "lab" | "chain" | "open" | "save" | "build" | "deploy" | "mobile-chain" | "add" | "app-view" | "file-view" | "restore" | "debug-open" | "ai-open" | "vim" | "settings" | "rename" | "remove" | "clear" | "widen" | "ui-test" | "rerun" | "export" | "wallet" | "reset-lab" | "debug-close" | "debug-run" | "debug-over" | "debug-into" | "debug-out" | "debug-back" | "debug-stop" | "git" | "github-view" | "explore" | "verify" | "op-close" | "op-access" | "op-scan" | "op-bulk" | "op-more" | "op-next-branches" | "op-folder" | "op-stop" | "op-confirm" | "dev-close" | "dev-read" | "dev-verify" | "dev-fork" | "dev-original" | "fork-cancel" | "fork-create" | "verify-close" | "verify-run" | "verify-download" | "verify-open" | "close-settings" | "clean-build" | "clear-cache" | "chain-edit" | "chain-run" | "chain-download" | "ai-reset" | "ai-keep" | "ai-discard" | "ai-connect" | "ai-refresh" | "ai-folder" | "ai-check" | "ai-apply" | "ai-inspect" | "ai-ask" | "ai-copy" | "ai-back" | "ai-submit" | "ai-stop" | "try-sample" | "copy-prompt" | "use-reply" | "git-local" | "git-remote" | "git-new" | "git-publish" | "git-merge" | "git-rebase" | "git-compare" | "git-request" | "git-create" | "git-manage" | "git-available" | "git-send" | "git-copy" | "git-receive" | "commit-btn" | "pin" | "git-changes" | "bundle" | "receipt" | "gh-open-project" | "gh-forget" | "gh-connect" | "gh-discover" | "gh-more" | "gh-browse" | "gh-full-fetch" | "gh-full-open" | "gh-full-push" | "gh-fetch" | "gh-unlink" | "gh-mode" | "gh-refresh" | "gh-settings" | "gh-more-branches" | "gh-track" | "gh-use" | "gh-older" | "gh-copy" | "gh-import" | "gh-new-branch" | "gh-update" | "gh-open" | "gh-link" | "gh-push" | "git-more" | "git-op-cancel" | "git-op-ok" | "gh-cancel" | "gh-confirm" | "close" | "edit-listing" | "check-accounts" | "manage-accounts" | "new-account" | "switch-account" | "rebind" | "apply", HTMLElementTagNameMap["button"]> &
   Record<"saved" | "badge" | "read-only" | "state" | "debug-mode" | "debug-args-title" | "debug-depth" | "debug-frame-name" | "debug-count" | "branch" | "cursor" | "target" | "op-scope" | "op-count" | "chain-status" | "ai-project" | "ai-count" | "ai-bytes" | "ai-status" | "git-total" | "gh-vault-note" | "gh-count" | "gh-by" | "gh-remove-note", HTMLElementTagNameMap["span"]> &
   Record<"directory" | "debug-method" | "debug-line" | "op-filter" | "op-only" | "dev-account" | "dev-search" | "fork-account" | "verify-network" | "verify-account" | "verify-input" | "app-name" | "git-create-name" | "git-sign" | "author" | "message" | "gh-repo" | "gh-branch" | "gh-remember" | "gh-write" | "gh-publish-name" | "gh-search" | "gh-message" | "gh-delete" | "git-name" | "match", HTMLElementTagNameMap["input"]> &
@@ -585,6 +588,10 @@ function box(title: string, info: string) {
   $("frame").replaceChildren(d);
 }
 function invalidate() {
+  stopTests();
+  testChecks.replaceChildren();
+  testStatus("Run all browser tests and local chain scenarios in this project.");
+  if (testCenter.open) testCenter.close();
   debugPanel.invalidate();
   stopCheck();
   $("ui-test").hidden = true;
@@ -1292,6 +1299,126 @@ $("ui-test").onclick = () => {
     say(messageOf(e));
   }
 };
+interface TestCase {
+  name: string;
+  error?: string;
+  state: "passed" | "failed" | "skipped";
+}
+interface TestReport {
+  suites: {name:string; chain?:boolean; checks:TestCase[]}[];
+  passed:number; failed:number; skipped:number; wallMs:number;
+}
+interface TestRuntime {
+  hasTests(files:Tree): boolean;
+  testSession(): (files:Tree, options:{
+    signal:AbortSignal; log:(line:string)=>void; artifacts?:Tree;
+  }) => Promise<TestReport>;
+}
+const testCenter = $("test-center"), testChecks = $("test-checks");
+let testJob: AbortController | undefined;
+const testStatus = (message:string, state = "") => {
+  $("test-summary").textContent = message;
+  $("test-summary").className = state;
+};
+function stopTests() {
+  if (!testJob) return;
+  testJob.abort();
+  testJob = undefined;
+  $("test-run").disabled = false;
+  $("test-stop").disabled = true;
+  testStatus("Stopped");
+}
+function testLocation(path:string, name:string, error:string, parent:HTMLElement) {
+  const match = /([\w./-]+\.[cm]?[jt]sx?):(\d+)(?::(\d+))?/.exec(error);
+  if (match && files.has(match[1])) path = match[1];
+  if (!files.has(path) || !textFile(path)) return;
+  const source = text(files.get(path));
+  // Prefer an explicit diagnostic. Bundled tests may only report a case name.
+  const offset = match && match[1] === path
+    ? source.split("\n").slice(0, Number(match[2]) - 1).reduce((n, s) => n + s.length + 1, 0)
+    : name ? source.indexOf(name) : -1;
+  const line = offset >= 0 ? ":" + source.slice(0, offset).split("\n").length : "";
+  const button = node("button", path + line, "plain");
+  button.dataset.path = path;
+  button.onclick = () => {
+    testCenter.close();
+    openFile(path, true, false, Math.max(offset, 0));
+    if (matchMedia("(pointer: fine)").matches) (vimEditor || edit).focus();
+  };
+  parent.append(button);
+}
+function showTests() {
+  $("test-project").textContent = projectName();
+  testCenter.showModal();
+}
+$("tests").onclick = $("mobile-tests").onclick = showTests;
+$("test-close").onclick = () => testCenter.close();
+testCenter.onclose = $("test-stop").onclick = stopTests;
+$("test-run").onclick = async () => {
+  if (testJob) return;
+  const job = testJob = new AbortController();
+  const {signal} = job;
+  const source = new Map(files), release = built;
+  const manifest = "tests/suite.json";
+  let entry = manifest;
+  $("test-run").disabled = true;
+  $("test-stop").disabled = false;
+  testChecks.replaceChildren();
+  testStatus("Loading tests…", "running");
+  try {
+    const module = "./test-runner.mjs";
+    const runtime: TestRuntime = await import(module);
+    signal.throwIfAborted();
+    if (!runtime.hasTests(source)) {
+      testStatus("No tests found. Add tests/suite.json or tests/chain.json to this project.");
+      return;
+    }
+    const artifacts: Tree = new Map();
+    if (source.has(manifest)) {
+      const suite = JSON.parse(text(source.get(manifest)));
+      if (typeof suite.entry === "string" && source.has(suite.entry)) entry = suite.entry;
+      // Match the worker's source tree before reusing any successful build.
+      // Pass only requested outputs. The test compiler builds missing ones.
+      if (release && suite.artifacts?.length && await treeId(source) === release.tree)
+        for (const path of suite.artifacts) {
+          const bytes = release.files.get(path);
+          if (bytes) artifacts.set(path, bytes);
+        }
+    }
+    signal.throwIfAborted();
+    const result = await runtime.testSession()(source, {
+      signal, artifacts, log: line => { if (!signal.aborted) testStatus(line, "running"); },
+    });
+    if (signal.aborted) return;
+    const {passed, failed, skipped, wallMs} = result;
+    testStatus(`${passed} passed · ${failed} failed · ${skipped} skipped · ${(wallMs / 1000).toFixed(2)} s`, failed ? "failed" : "passed");
+    for (const suite of result.suites) {
+      const group = node("details", "");
+      group.open = suite.checks.some(c => c.state === "failed");
+      group.append(node("summary", suite.name + " · " + suite.checks.length));
+      for (const check of suite.checks) {
+        const row = node("div", "", "test-case");
+        row.append(node("span", check.state, check.state), node("strong", check.name));
+        if (check.error) row.append(node("pre", check.error));
+        if (check.state === "failed")
+          testLocation(suite.chain ? suite.name : entry, check.name, check.error || "", row);
+        group.append(row);
+      }
+      testChecks.append(group);
+    }
+  } catch (error) {
+    if (signal.aborted) return;
+    testStatus("Tests could not run", "failed");
+    testChecks.append(node("pre", messageOf(error)));
+    testLocation(entry, "", messageOf(error), testChecks);
+  } finally {
+    if (testJob === job) {
+      testJob = undefined;
+      $("test-run").disabled = false;
+      $("test-stop").disabled = true;
+    }
+  }
+};
 const primaryScript = "tests/chain.json";
 const showChain = attachChainPanel({
   current(selected: string) {
@@ -1447,19 +1574,7 @@ function present(result: Build, test = false) {
     catch (error) { fail(messageOf(error)); }
     return;
   }
-  const code = b64(result.preview ?? result.files.get("site/app.js")!),
-    css = b64(result.files.get("site/app.css") || new Uint8Array());
-  const raw = text(result.files.get("site/index.html"));
-  const policy =
-    "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src data: 'wasm-unsafe-eval'; style-src data: 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'\">";
-  frame.srcdoc =
-    policy +
-    raw
-      .replace(
-        'src="./app.js"',
-        'src="data:text/javascript;base64,' + code + '"',
-      )
-      .replace('href="./app.css"', 'href="data:text/css;base64,' + css + '"');
+  frame.srcdoc = previewPage(result.files, result.preview, b64);
   if (test) frame.srcdoc += checkScript(frame);
   const icon = result.files.get("appstore/img/icon.svg");
   $("frame").replaceChildren(

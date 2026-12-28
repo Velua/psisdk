@@ -6,13 +6,18 @@ use rustix::io::Errno;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::{DirBuilder, File};
-use std::io::{Read, Write};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 
 pub type Tree = BTreeMap<String, Vec<u8>>;
 const MAX: usize = 64 << 20;
-const SDK: usize = 512 << 20;
+const SDK: usize = 1024 << 20;
+const SDK_FILE: usize = 128 << 20;
+const ZIP_OVERHEAD: usize = 8 << 20;
+const MAX_ZIP: usize = MAX + SDK + ZIP_OVERHEAD;
+// A public Files read also carries folder metadata and PQL responses.
+pub(crate) const PUBLIC_TRANSFER_LIMIT: usize = MAX + SDK + (64 << 20);
 const FILES: usize = 4096;
 
 // files.mjs hashes JSON.stringify([[path, hex(sha256(file))], ...]) in
@@ -82,10 +87,75 @@ impl Names {
     }
 }
 
+// Match ReleaseBudget in ide/files.mjs. SDK paths are a resource class only.
+// The build must still authenticate inputs and compare every resulting file.
+fn sdk_asset(name: &str) -> bool {
+    name.starts_with("site/sdk/") || name.starts_with("site/units/sdk/")
+}
+
+#[derive(Default)]
+struct Budget {
+    regular: usize,
+    sdk: usize,
+    manifest: bool,
+    inventory: bool,
+    compiler: bool,
+    source: bool,
+    lock: bool,
+}
+
+impl Budget {
+    fn add(&mut self, name: &str, size: usize) -> Result<()> {
+        if sdk_asset(name) {
+            ensure!(
+                size <= SDK_FILE && size <= SDK - self.sdk,
+                "SDK assets exceed 128 MiB per file or 1 GiB in total"
+            );
+            self.sdk += size;
+        } else {
+            ensure!(
+                size <= MAX - self.regular,
+                "Ordinary files and source snapshots may use up to 64 MiB"
+            );
+            self.regular += size;
+        }
+        if size != 0 {
+            match name {
+                "psibase.json" => self.manifest = true,
+                "source/app.toml" => self.source = true,
+                "source/pside.lock" => self.lock = true,
+                "site/sdk/self-assets.json" | "site/sdk/self-assets.json.br" => {
+                    self.inventory = true
+                }
+                "site/sdk/rust/rustc.wasm" | "site/sdk/rust/rustc.wasm.br" => self.compiler = true,
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+    fn finish(&self, snapshot: bool, zip: usize) -> Result<()> {
+        let total = self.regular + self.sdk;
+        if total > MAX || zip > MAX {
+            ensure!(
+                self.manifest
+                    && self.inventory
+                    && self.compiler
+                    && (!snapshot || (self.source && self.lock)),
+                "Only self-hosted SDK releases may exceed 64 MiB"
+            );
+            ensure!(
+                zip <= total + ZIP_OVERHEAD,
+                "Excessive release ZIP overhead"
+            );
+        }
+        Ok(())
+    }
+}
+
 pub(crate) fn validate(tree: &Tree, bundle: bool) -> Result<()> {
     ensure!(tree.len() <= FILES, "Too many project files");
     let mut names = Names::default();
-    let (mut regular, mut sdk) = (0, 0);
+    let mut budget = Budget::default();
     for (name, bytes) in tree {
         names.add(name, false)?;
         let top = name.split('/').next().unwrap().to_ascii_lowercase();
@@ -95,14 +165,9 @@ pub(crate) fn validate(tree: &Tree, bundle: bool) -> Result<()> {
                 "Use the exact source/ snapshot directory"
             );
         }
-        if name.starts_with("site/sdk/") {
-            sdk += bytes.len();
-        } else {
-            regular += bytes.len();
-        }
-        ensure!(regular <= MAX && sdk <= SDK, "Over project size limit");
+        budget.add(name, bytes.len())?;
     }
-    Ok(())
+    budget.finish(bundle, 0)
 }
 
 fn read_file(mut file: File, limit: usize) -> Result<Vec<u8>> {
@@ -160,13 +225,14 @@ fn directory(dir: &File, source: bool) -> Result<Tree> {
                     }
                     FileType::RegularFile => {
                         ensure!(self.files.len() < FILES, "Too many project files");
-                        let budget = if path.starts_with("site/sdk/") {
+                        let budget = if !self.source && sdk_asset(&path) {
                             &mut self.sdk
                         } else {
                             &mut self.remaining
                         };
                         let file = openat(dir, name, READ, Mode::empty())?;
-                        let data = read_file(file.into(), *budget).with_context(|| path.clone())?;
+                        let data = read_file(file.into(), (*budget).min(SDK_FILE))
+                            .with_context(|| path.clone())?;
                         *budget -= data.len();
                         self.files.insert(path, data);
                     }
@@ -207,7 +273,7 @@ fn root_file(root: &Path) -> Result<File> {
 pub fn descriptors(path: &Path, bundle: bool) -> Result<Tree> {
     let dir = root_file(path)?;
     if bundle && dir.metadata()?.is_file() {
-        let mut entries = unpack(&read_file(dir, MAX)?)?;
+        let mut entries = unpack_reader(dir, true)?;
         return Ok(["pside.lock", "app.toml"]
             .into_iter()
             .filter_map(|name| {
@@ -249,7 +315,7 @@ pub fn read_bundle(root: &Path) -> Result<Tree> {
     let tree = if file.metadata()?.is_dir() {
         directory(&file, false)?
     } else {
-        unpack(&read_file(file, MAX)?)?
+        unpack_reader(file, false)?
     };
     ensure!(!tree.is_empty(), "Empty release");
     validate(&tree, true)?;
@@ -315,9 +381,16 @@ pub fn zip(tree: &Tree) -> Result<Vec<u8>> {
             .map(|(k, v)| 76 + k.len() * 2 + v.len())
             .sum::<usize>();
     ensure!(
-        !tree.is_empty() && len <= MAX,
-        "Release ZIP must be nonempty and at most 64 MiB"
+        !tree.is_empty() && len <= MAX_ZIP,
+        "Invalid release ZIP size"
     );
+    if len > MAX {
+        let mut budget = Budget::default();
+        for (name, data) in tree {
+            budget.add(name, data.len())?;
+        }
+        budget.finish(true, len)?;
+    }
     let mut out = Vec::with_capacity(len);
     let mut central = Vec::new();
     for (name, data) in tree {
@@ -373,31 +446,48 @@ fn extras(mut b: &[u8]) -> Result<()> {
     Ok(())
 }
 
-// Read the ZIP in memory, never by extracting names to disk. Check both
-// directories and the expanded budget before allocating any file bytes.
+#[cfg(test)]
 fn unpack(data: &[u8]) -> Result<Tree> {
-    ensure!((22..=MAX).contains(&data.len()), "Invalid ZIP size");
-    let end = (data.len().saturating_sub(65557)..=data.len() - 22)
+    unpack_reader(std::io::Cursor::new(data), false)
+}
+
+// Check the bounded central directory and expansion budget before reading
+// payloads. Keep only the current encoded entry in memory. SDK selection
+// needs just two tiny headers and never inflates the compiler archives.
+fn unpack_reader(mut reader: impl Read + Seek, descriptors_only: bool) -> Result<Tree> {
+    let len = usize::try_from(reader.seek(SeekFrom::End(0))?)?;
+    ensure!((22..=MAX_ZIP).contains(&len), "Invalid ZIP size");
+    let mut tail = vec![0; len.min(65557)];
+    reader.seek(SeekFrom::End(-(tail.len() as i64)))?;
+    reader.read_exact(&mut tail)?;
+    let offset = (0..=tail.len() - 22)
         .rev()
         .find(|&i| {
-            data[i..].starts_with(b"PK\x05\x06") && i + 22 + short(data, i + 20) == data.len()
+            tail[i..].starts_with(b"PK\x05\x06") && i + 22 + short(&tail, i + 20) == tail.len()
         })
         .context("Missing ZIP end record")?;
-    let tail = &data[end..];
+    let end = len - tail.len() + offset;
+    let tail = &tail[offset..];
     let count = short(tail, 10);
     let start = long(tail, 16);
+    let directory_size = long(tail, 12);
     ensure!(
         long(tail, 4) == 0
             && short(tail, 8) == count
             && (1..=FILES).contains(&count)
-            && start + long(tail, 12) == end,
+            && start + directory_size == end
+            && directory_size <= ZIP_OVERHEAD,
         "Invalid ZIP directory"
     );
-    let mut pos = start;
+    let mut data = vec![0; directory_size];
+    reader.seek(SeekFrom::Start(start as u64))?;
+    reader.read_exact(&mut data)?;
+    let end = data.len();
+    let mut pos = 0;
     let mut entries = Vec::with_capacity(count);
     let mut names = Names::default();
     let mut seen = HashSet::new();
-    let mut total = 0;
+    let mut budget = Budget::default();
     for _ in 0..count {
         let h = data[..end]
             .get(pos..pos + 46)
@@ -428,22 +518,24 @@ fn unpack(data: &[u8]) -> Result<Tree> {
         );
         extras(&data[pos + n..pos + n + extra])?;
         pos += n + extra + short(h, 32);
-        total += size;
-        ensure!(total <= MAX, "ZIP data exceeds 64 MiB");
+        if !dir {
+            budget.add(name, size)?;
+        }
         entries.push((long(h, 42), name, h));
     }
     ensure!(pos == end, "Unexpected ZIP directory contents");
 
+    budget.finish(true, len)?;
+    reader.rewind()?;
     entries.sort_unstable_by_key(|e| e.0);
     let mut files = Tree::new();
     let mut prev = 0;
     for (at, name, h) in entries {
         ensure!(at == prev, "Overlapping or unlisted ZIP data");
-        let local = data[..start]
-            .get(at..at + 30)
-            .context("Truncated ZIP header")?;
-        let name_end = at + 30 + name.len();
-        let begin = name_end + short(local, 28);
+        let mut local = [0; 30];
+        reader.read_exact(&mut local)?;
+        let extra = short(&local, 28);
+        let begin = at + 30 + name.len() + extra;
         let len = long(h, 20);
         let size = long(h, 24);
         prev = begin + len;
@@ -452,18 +544,35 @@ fn unpack(data: &[u8]) -> Result<Tree> {
                 && local[6..10] == h[8..12]
                 && local[14..28] == h[16..30]
                 && prev <= start
-                && &data[at + 30..name_end] == name.as_bytes(),
+                && len <= size + ZIP_OVERHEAD,
             "Mismatched ZIP header for {name}"
         );
-        extras(&data[name_end..begin])?;
-        let raw = &data[begin..prev];
+        let mut header = vec![0; name.len() + extra];
+        reader.read_exact(&mut header)?;
+        ensure!(
+            &header[..name.len()] == name.as_bytes(),
+            "Mismatched ZIP name"
+        );
+        extras(&header[name.len()..])?;
+        if descriptors_only {
+            match name {
+                "source/pside.lock" => ensure!(size <= 4096, "Oversized SDK lock"),
+                "source/app.toml" => ensure!(size <= 256 << 10, "Oversized app.toml"),
+                _ => {
+                    reader.seek(SeekFrom::Start(prev as u64))?;
+                    continue;
+                }
+            }
+        }
+        let mut raw = vec![0; len];
+        reader.read_exact(&mut raw)?;
         let bytes = if short(h, 10) == 0 {
             ensure!(len == size, "Invalid ZIP stored size");
-            raw.to_vec()
+            raw
         } else {
             let mut out = vec![0; size + 1];
             let mut decoder = Decompress::new(false);
-            let status = decoder.decompress(raw, &mut out, FlushDecompress::Finish)?;
+            let status = decoder.decompress(&raw, &mut out, FlushDecompress::Finish)?;
             ensure!(
                 status == Status::StreamEnd
                     && decoder.total_in() == len as u64
@@ -482,8 +591,12 @@ fn unpack(data: &[u8]) -> Result<Tree> {
         }
     }
     ensure!(
-        prev == start && !files.is_empty(),
+        prev == start && (descriptors_only || !files.is_empty()),
         "Unlisted or empty ZIP data"
+    );
+    ensure!(
+        reader.seek(SeekFrom::End(0))? == len as u64,
+        "File changed during read"
     );
     Ok(files)
 }
@@ -493,6 +606,52 @@ mod tests {
     use super::*;
     use std::fs;
     use std::os::unix::fs::symlink;
+
+    #[test]
+    fn only_complete_sdk_bundles_get_extra_space() -> Result<()> {
+        let mut budget = Budget::default();
+        assert!(budget.add("source/site/sdk/bypass", MAX + 1).is_err());
+        assert!(budget.add("site/app.js", MAX + 1).is_err());
+        assert!(budget.add("site/sdk/file", SDK_FILE + 1).is_err());
+        budget.add("site/units/sdk/file", MAX + 1)?;
+        assert!(budget.finish(false, 0).is_err());
+        budget.add("psibase.json", 1)?;
+        budget.add("site/sdk/rust/rustc.wasm.br", 1)?;
+        budget.add("site/sdk/self-assets.json", 1)?;
+        budget.finish(false, 0)?;
+        assert!(budget.finish(true, 0).is_err());
+        budget.add("source/app.toml", 1)?;
+        budget.add("source/pside.lock", 1)?;
+        budget.finish(true, 0)?;
+        assert!(budget.finish(true, MAX_ZIP).is_err());
+        for _ in 0..7 {
+            budget.add("site/sdk/more", SDK_FILE)?;
+        }
+        budget.add("site/units/sdk/remainder", MAX - 3)?;
+        assert!(budget.add("site/sdk/one-byte-too-many", 1).is_err());
+        budget.add("source/ordinary", MAX - 3)?;
+        assert!(budget.add("site/app.js", 1).is_err());
+        budget.finish(true, MAX_ZIP)?;
+        Ok(())
+    }
+
+    #[test]
+    fn descriptor_selection_skips_payload_but_full_verify_checks_it() -> Result<()> {
+        let tree = Tree::from([
+            ("source/app.toml".into(), b"account='test'".to_vec()),
+            ("source/pside.lock".into(), b"{}".to_vec()),
+            ("site/b".into(), b"payload".to_vec()),
+        ]);
+        let mut data = zip(&tree)?;
+        data[30 + "site/b".len()] ^= 1;
+        let entries = unpack_reader(std::io::Cursor::new(&data), true)?;
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries["source/app.toml"], tree["source/app.toml"]);
+        assert!(unpack(&data).is_err());
+        let oversized = zip(&Tree::from([("source/pside.lock".into(), vec![0; 4097])]))?;
+        assert!(unpack_reader(std::io::Cursor::new(&oversized), true).is_err());
+        Ok(())
+    }
 
     fn sample() -> Tree {
         Tree::from([

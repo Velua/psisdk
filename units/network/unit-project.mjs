@@ -1,3 +1,6 @@
+import { validateUnitInterfaces, emitUnitInterfaces } from "./unit-interfaces.mjs";
+import { resolveSiteAssets } from "./unit-assets.mjs";
+import { hostedUI, finishHostedUI } from "./unit-hosted.mjs";
 import { projectPlan } from "../app-plan.mjs";
 import { staticOutput } from "../app-kit.mjs";
 import { recordedProfile, stampProfile } from "../build-profiles.mjs";
@@ -10,7 +13,7 @@ import { extractSource, withSource } from "./verify.mjs";
 import { sha256 } from "./interface-compat.mjs";
 export { extractSource, withSource };
 const asset =
-  /^(?:psibase\.json|profile\.json|terms-of-service\.md|appstore\/(?:listing\.md|img\/[\w.-]+\.(?:png|jpe?g|webp|svg))|site\/(?:_csp|_csp-paths|_spa|message-schema|.+\.(?:html|css|m?js|json|webmanifest|svg|png|jpe?g|gif|webp|ico|woff2?|ttf|pssz|txt)))$/;
+  /^(?:psibase\.json|profile\.json|terms-of-service\.md|appstore\/(?:listing\.md|developer\.json|img\/[\w.-]+\.(?:png|jpe?g|webp|svg))|site\/(?:_csp|_csp-paths|_spa|message-schema|.+\.(?:html|css|m?js|json|webmanifest|svg|png|jpe?g|gif|webp|ico|woff2?|ttf|pssz|txt|wasm\.handle)))$/;
 function check(value, message) {
   if (!value) throw Error(message);
 }
@@ -19,7 +22,7 @@ export function site(project) {
   const account=app.account;
   check(manifest.format==="units-v1" && manifest.units.length <= 64, "Expected 1–64 Rust units.");
   const files=staticOutput(app,project);
-  if (app.pages) check(files.get("site/index.html")?.length, "Add index.html to pages.source.");
+  if (app.pages && !hostedUI(project,app)) check(files.get("site/index.html")?.length, "Add index.html to pages.source.");
   for (const path of files.keys()) check(asset.test(safePath(path)), "Unsupported static file " + path);
   for (const [path, bytes] of project) {
     safePath(path);
@@ -34,7 +37,10 @@ export function site(project) {
 }
 async function compile(project, log, context) {
   const out = site(project);
-  if (projectPlan(project).manifest.web !== undefined) {
+  await validateUnitInterfaces(project);
+  await resolveSiteAssets(out.files);
+  const {app,manifest}=projectPlan(project);
+  if (manifest.web !== undefined && !hostedUI(project,app)) {
     const { buildUnitWeb } = await import("./unit-web.mjs");
     await buildUnitWeb(project, out.files, log);
   }
@@ -44,9 +50,11 @@ async function compile(project, log, context) {
   const outputs = await compileUnits(project, driver, graph, log);
   for (const [p, b] of outputs) {
     safePath(p);
-    check(!out.files.has(p) && (/^(client|cli|server|schema)\//.test(p) || /^site\/[A-Za-z0-9_-]{1,80}\.wasm$/.test(p)), "Invalid generated path " + p);
+    check(!out.files.has(p) && (/^(client|cli|server|schema)\//.test(p) || /^site\/(?:[A-Za-z0-9_-]{1,80}|sdk\/(?:test-chain|debug-service))\.wasm$/.test(p)), "Invalid generated path " + p);
     out.files.set(p, b);
   }
+  await finishHostedUI(project,app,out.files,log);
+  await emitUnitInterfaces(project,out.files,{log});
   return out;
 }
 export async function buildWithArtifacts(source, log = () => {}, previewCache, context = {}) {

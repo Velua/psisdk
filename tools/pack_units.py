@@ -17,8 +17,8 @@ import tarfile
 
 
 REPO = Path(__file__).resolve().parents[1]
-CLEAN_SDK = "dfe36df57ad69db02f0f0069845299aac02445bc3670f8364d3f474919b1e40a"
-CLEAN_INVENTORY = "2607fa47cbf736c1ec7543d35b75c72e93fcc0f6ed714c77fccdad5952361597"
+CLEAN_SDK = "15ed3ae2b56af3610eddd292193f24de76bd46d03b7a6bf8090f592911e3d0d8"
+CLEAN_INVENTORY = "4ad235c595df3fd867b97b2739a5bf85bd1b7285b5efc320b19dceb8702ad839"
 INPUTS = "network/sdk/units-inputs.json"
 LOCK = "network/sdk/units.lock"
 GRAPH = "sdk/cargo/manifest.json"
@@ -26,8 +26,8 @@ COMPILER = "sdk/rust/rustc.wasm"
 BLOBS = "sdk/cargo/files/"
 # The profile hashes logical inputs, not the forwarders used to resolve
 # them. Pin the entire reviewed source closure as well as the lock itself.
-INPUTS_SHA = "9a12b6c4ca0287e8690018772ac1b7c52339b0342c8166a967779beebd3644e5"
-BASE_SHA = "77c34fa542d72f64202dcf49c742cc19525de45b53eb2fc8303b6a5f7446f493"
+INPUTS_SHA = "d3ddedb45c5459c9360b673bb081a4fd5408e3d3cb8aacc3266b42f92541e2aa"
+BASE_SHA = "25c3094a818120b2398d8849f51c9c7c3f5d980234c96312e2b0e023336ca345"
 
 # Of the logical inputs, network/project.mjs resolves only these from
 # network/. All others are read from the top level, even if a module
@@ -35,7 +35,7 @@ BASE_SHA = "77c34fa542d72f64202dcf49c742cc19525de45b53eb2fc8303b6a5f7446f493"
 LOCAL = frozenset("""
     cargo-driver.mjs cargo-schema.mjs cargo.mjs files.mjs
     interface-bindings.mjs pinned.mjs provenance.mjs unit-driver.mjs
-    unit-project.mjs unit-web.mjs units.mjs verify.mjs
+    unit-project.mjs unit-web.mjs unit-assets.mjs unit-hosted.mjs unit-interfaces.mjs units.mjs verify.mjs
 """.split())
 # No recursive include. These are the units entrypoint's ESM dependencies
 # and the forwarding modules required by the pinned compiler drivers.
@@ -205,6 +205,10 @@ def generate(source, output, base_ide=None):
     require(hashes == files, "Profile bytes changed while packing")
     meta = dict(format=1, profile=lock["profile"], sdk=lock["sdk"],
                 files=hashes, aliases=aliases)
+    # The materialized routing table cannot name itself. The native
+    # release manifest verifies this last asset; its entries list the
+    # exact SDK assets the offline installer must copy or alias.
+    put("network/sdk/unit-inventory.json", pretty(meta, sort=True))
     (output / "stage.json").write_bytes(pretty(meta, sort=True))
     print("Profile", lock["sdk"], "inputs", len(hashes), "aliases", len(aliases), flush=True)
     archive = output / "psidk-units.tar.xz"

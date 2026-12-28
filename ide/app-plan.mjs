@@ -78,7 +78,21 @@ export function projectPlan(files) {
       queries:"ui/queries",generated:"ui/generated",schema:"schema/schema.bin",sdl:"schema/schema.graphql",
       typescript:"strict"});
   } else if (units.length) {
-    if (units.some(u=>u.language!=="rust")) throw Error("Use a prepared C++ service profile for " + account + ".");
+    const cpp = units.filter(u=>u.language==="cpp");
+    if (cpp.length) {
+      // A prepared server ABI is fixed by the SDK. Only the implementation
+      // source and the Rust clients are project-controlled.
+      if (cpp.length!==2 || !["service","query"].every(role=>cpp.some(u=>u.role===role)) ||
+          units.some(u=>u.language==="rust" && !["plugin","cli"].includes(u.role)) ||
+          !units.some(u=>u.language==="rust"))
+        throw Error("Use a prepared C++ service and query pair with Rust clients for " + account + ".");
+      manifest.cppUnits=cpp.map(({role,source,sources,file})=>{
+        if (!/^services\/[A-Za-z0-9_-]+\.cpp$/.test(source) ||
+            sources.length!==1 || sources[0]!==source || !files.get(source)?.length)
+          throw Error("Expected one C++ translation unit in services/ for " + role + ".");
+        return {role,source,file,account:account+(role==="query"?"+1":"")};
+      });
+    }
     const {rust} = planProject(read,files,{app});
     Object.assign(manifest,{format:"units-v1", units:rust});
     if (entry) manifest.web = {};

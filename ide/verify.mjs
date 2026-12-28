@@ -4,7 +4,7 @@ import { projectPlan } from "./app-plan.mjs";
 // Only the local bundled toolchain runs. No project scripts, client plugins,
 // Vite configs, package managers or import-time user code are evaluated.
 import { sourceLayout, checkComponents } from "./layout.mjs";
-import { safePath, fingerprint } from "./files.mjs";
+import { safePath, fingerprint, ReleaseBudget } from "./files.mjs";
 import { checkSDK, profile } from "./provenance.mjs";
 import { localInput } from "./project.mjs";
 import { extractSchemas, schemaNames } from "./schema.mjs";
@@ -83,19 +83,16 @@ function pathOf(name) {
   );
   return name;
 }
-function copyTree(tree, copy = true) {
+function copyTree(tree, copy = true, snapshot = false) {
   check(tree instanceof Map, "Choose a folder of files.");
   check(tree.size <= 4096, "A verification folder exceeds 4,096 files.");
   const out = new Map(),
     aliases = new Map();
-  let bytes = 0, sdkBytes = 0;
+  const budget = new ReleaseBudget();
   for (const [path, data] of tree) {
     const parts = pathOf(path).split("/");
     check(data instanceof Uint8Array, "Expected file bytes at " + path);
-    if (path.startsWith("site/sdk/")) sdkBytes += data.length;
-    else bytes += data.length;
-    check(sdkBytes <= 512 * 1024 * 1024, "SDK assets exceed the 512 MiB package budget.");
-    check(bytes <= 64 * 1024 * 1024, "A verification folder exceeds 64 MiB.");
+    budget.add(path, data.length);
     let parent = "";
     for (const [index, part] of parts.entries()) {
       const file = index === parts.length - 1;
@@ -111,6 +108,7 @@ function copyTree(tree, copy = true) {
     }
     out.set(path, copy ? new Uint8Array(data) : data);
   }
+  budget.finish({snapshot});
   return out;
 }
 function reserved(path) {
@@ -130,7 +128,7 @@ function split(tree) {
 }
 export function extractSource(bundle) {
   // Avoid copying the complete compiler payload to return only source.
-  return copyTree(split(copyTree(bundle, false)).source);
+  return copyTree(split(copyTree(bundle, false, true)).source);
 }
 function sourcePath(path) {
   check(
@@ -150,7 +148,7 @@ export function withSource(source, release) {
     sourcePath(path);
     out.set(prefix + path, bytes);
   }
-  return copyTree(out, false);
+  return copyTree(out, false, true);
 }
 
 // JSON.parse accepts duplicate keys. Reject them even with different escape
@@ -711,7 +709,7 @@ async function run(source, release, log, compareEmbedded) {
   };
   let inputs, outputs;
   try {
-    const bundle = split(copyTree(release));
+    const bundle = split(copyTree(release, true, source == null));
     outputs = bundle.release;
     inputs = source == null ? bundle.source : copyTree(source);
     report.source = inputs.size ? await fingerprint(inputs) : null;

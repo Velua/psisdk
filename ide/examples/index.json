@@ -7,9 +7,13 @@
       "app.toml",
       "index.html",
       "profile.json",
+      "pside.lock",
       "src/main.tsx",
       "src/style.css",
-      "terms-of-service.md"
+      "terms-of-service.md",
+      "tests/suite.json",
+      "tests/test.ts",
+      "tests/web.ts"
     ]
   },
   {
@@ -20,11 +24,15 @@
       "app.toml",
       "index.html",
       "profile.json",
+      "pside.lock",
       "src/Cargo.toml",
       "src/check.rs",
       "src/main.tsx",
       "src/style.css",
-      "terms-of-service.md"
+      "terms-of-service.md",
+      "tests/suite.json",
+      "tests/test.ts",
+      "tests/web.ts"
     ]
   },
   {
@@ -112,8 +120,8 @@
     ],
     "source": {
       "repository": "https://github.com/gofractally/tickets",
-      "commit": "deb3b47b6c937fd0b46f347cb65d395bab9af57f",
-      "fingerprint": "e82323d796c6ef98f3ab592daaed81691dd7c34a8ced2f06e88a258de2bd1b49"
+      "commit": "761e346ae51bcd6f3360cd80129ebc970bf1ea55",
+      "fingerprint": "3d977771516ac5851cd60cf36867feafdc5893db69d949fed62aee9e29c4eebc"
     }
   },
   {
@@ -136,7 +144,10 @@
       "terms-of-service.md",
       "test/listing.test.mjs",
       "test/project.test.mjs",
-      "test/ui.json"
+      "test/ui.json",
+      "tests/suite.json",
+      "tests/test.ts",
+      "tests/web.ts"
     ]
   }
 ]

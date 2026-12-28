@@ -1,0 +1,1011 @@
+{
+  "compilerSha256": "741861e97e67b42a6ae1ff6fe817cad2cc2a90b063e407b588753bbe6a45114b",
+  "target": "wasm32-wasip1",
+  "inputs": {
+    "libbitflags-64da56e749f10a50.rlib": "417ff25a6202c5f8fd212cdea4015c2279292832603ae06e559953907007914e",
+    "libcfg_if-bc60a5cb4e611702.rlib": "3d8366bd79b779c9e5fedc4c19b3914e9108f550acdd5be00db91afdc884c3ba",
+    "libdigest-0ba5633417ab635b.rlib": "538a7ca56d40998a4b8770b2c595b6ff19606c566bb258518322c4fb69ae98d2",
+    "libhmac-363721370c79f636.rlib": "5296ab186c71adc9b0d605f48c8b2af8a4d8c212d8a1f11e8c38164b34071aa0",
+    "libitoa-7ad273806dbef16c.rlib": "5bc057204bd7b7921d8ff58e77a294a8809cb445c77f5881aac2cc7dcfebbb4e",
+    "libk256-d770cdd0604fd384.rlib": "0a17d2c9c1331a9c29f8185b140c0b51b7de3f8d18b2a76972157d6c9dba16c2",
+    "liblibm-2957329e945f578c.rlib": "abea7a5c89493784b1589b93c6cf9b090285999331ab9b355b2c5a4f3ef1e766",
+    "liblog-f7bb0f7e89a72879.rlib": "7d1e7d582ecd2739472909c0273716d526c98a01914daf6deb479a11d8d8adbc",
+    "libmemchr-70588b75f72c2334.rlib": "51cfbbf809a20d312319ba3314d7084133021caa5ef6aa367b77c4a5a6acd2b8",
+    "librand-e22f0703f3e18a1c.rlib": "ef2a016ee326b47ea1d7d2ef546a9fc42a4d2fb00125685fef4d8671b06c5775",
+    "librand_core-80986e4de437f61b.rlib": "feac550df172918bd8974d4ff1a9211a8468e17e0b77de2b62103c4ca4e56572",
+    "libripemd-c9d5368c860b1c8e.rlib": "61b5690c299159063decf9553ca382b506e8b8d48b53ca37c0184e56e9040556",
+    "libscopeguard-aa90f439ae1f362f.rlib": "abf1b600ab70a449e48616004388f991f7fcb38c3447f1f853829a094efcda01",
+    "libserde-25a509493fe685aa.rlib": "a4ea079eb277f9c76599ab48e5889e1997b4816e62bc34e79095e18148c0a0aa",
+    "libsha2-79b376e4b67cd3bd.rlib": "a638fb25931d0bfc74e7110e99675f1cf57dd8e00f69ddd015cbc92444d2cbad",
+    "libsmallvec-5bc420db4c4358a2.rlib": "071df88983b9892700f02c40b84017165e3ed6e633c625abbf0413db191c050d",
+    "libsubtle-d8e529a500d9376c.rlib": "836cfefc0cd049c1c5471a6ceb7a538e3a54a5b58087ca3cb8f8634d7899dbc0",
+    "libunicase-e783a2649ff15dd1.rlib": "46bf8458112279fd450e79e0452a4175af69d95e24b68003b0ea9a57114ef83c",
+    "liburl-ed91d6ab58051165.rlib": "58a9c79739e9dec2b2d8951651099ae59fba4633596113889129319343a1c079",
+    "libzeroize-eb300b57641f7006.rlib": "ee56d5e40b5c8ad30cef6121ff776c966b931fddacccb0cb288083833b56c74e"
+  },
+  "crates": {
+    "libsha1-b71b701dd78dca49.rlib": {
+      "name": "sha1",
+      "package": "sha1",
+      "version": "0.10.6",
+      "edition": "2018",
+      "kind": "rlib",
+      "entry": "src/lib.rs",
+      "cfg": [
+        "feature=\"default\"",
+        "feature=\"std\""
+      ],
+      "deps": {
+        "cfg_if": "libcfg_if-bc60a5cb4e611702.rlib",
+        "digest": "libdigest-0ba5633417ab635b.rlib"
+      }
+    },
+    "libhex-bbe3f1f295b116a4.rlib": {
+      "name": "hex",
+      "package": "hex",
+      "version": "0.4.3",
+      "edition": "2018",
+      "kind": "rlib",
+      "entry": "src/lib.rs",
+      "cfg": [
+        "feature=\"alloc\"",
+        "feature=\"default\"",
+        "feature=\"std\""
+      ],
+      "deps": {}
+    },
+    "libkeccak-c1384756af99cbc3.rlib": {
+      "name": "keccak",
+      "package": "keccak",
+      "version": "0.1.6",
+      "edition": "2018",
+      "kind": "rlib",
+      "entry": "src/lib.rs",
+      "cfg": [],
+      "deps": {}
+    },
+    "libsha3-65815709a20e7028.rlib": {
+      "name": "sha3",
+      "package": "sha3",
+      "version": "0.10.9",
+      "edition": "2018",
+      "kind": "rlib",
+      "entry": "src/lib.rs",
+      "cfg": [
+        "feature=\"default\"",
+        "feature=\"std\""
+      ],
+      "deps": {
+        "digest": "libdigest-0ba5633417ab635b.rlib",
+        "keccak": "libkeccak-c1384756af99cbc3.rlib"
+      }
+    },
+    "libpulldown_cmark_escape-83c22d2e3f79b3a1.rlib": {
+      "name": "pulldown_cmark_escape",
+      "package": "pulldown-cmark-escape",
+      "version": "0.11.0",
+      "edition": "2021",
+      "kind": "rlib",
+      "entry": "src/lib.rs",
+      "cfg": [],
+      "deps": {}
+    },
+    "libpulldown_cmark-4ab32017f2e17e66.rlib": {
+      "name": "pulldown_cmark",
+      "package": "pulldown-cmark",
+      "version": "0.13.6",
+      "edition": "2021",
+      "kind": "rlib",
+      "entry": "src/lib.rs",
+      "cfg": [
+        "feature=\"html\"",
+        "feature=\"pulldown-cmark-escape\""
+      ],
+      "deps": {
+        "bitflags": "libbitflags-64da56e749f10a50.rlib",
+        "memchr": "libmemchr-70588b75f72c2334.rlib",
+        "pulldown_cmark_escape": "libpulldown_cmark_escape-83c22d2e3f79b3a1.rlib",
+        "unicase": "libunicase-e783a2649ff15dd1.rlib"
+      }
+    },
+    "libbs58-35bf83df555c7941.rlib": {
+      "name": "bs58",
+      "package": "bs58",
+      "version": "0.5.1",
+      "edition": "2021",
+      "kind": "rlib",
+      "entry": "src/lib.rs",
+      "cfg": [
+        "feature=\"check\"",
+        "feature=\"sha2\""
+      ],
+      "deps": {
+        "sha2": "libsha2-79b376e4b67cd3bd.rlib"
+      }
+    },
+    "libbip32-4b060798322c7bf3.rlib": {
+      "name": "bip32",
+      "package": "bip32",
+      "version": "0.5.3",
+      "edition": "2021",
+      "kind": "rlib",
+      "entry": "src/lib.rs",
+      "cfg": [
+        "feature=\"alloc\"",
+        "feature=\"k256\"",
+        "feature=\"secp256k1\"",
+        "feature=\"std\""
+      ],
+      "deps": {
+        "bs58": "libbs58-35bf83df555c7941.rlib",
+        "hmac": "libhmac-363721370c79f636.rlib",
+        "k256": "libk256-d770cdd0604fd384.rlib",
+        "rand_core": "librand_core-80986e4de437f61b.rlib",
+        "ripemd": "libripemd-c9d5368c860b1c8e.rlib",
+        "sha2": "libsha2-79b376e4b67cd3bd.rlib",
+        "subtle": "libsubtle-d8e529a500d9376c.rlib",
+        "zeroize": "libzeroize-eb300b57641f7006.rlib"
+      }
+    },
+    "libblst-bd8b175d171a4a18.rlib": {
+      "name": "blst",
+      "package": "blst",
+      "version": "0.3.17",
+      "edition": "2018",
+      "kind": "rlib",
+      "entry": "src/lib.rs",
+      "cfg": [
+        "feature=\"no-threads\"",
+        "feature=\"portable\"",
+        "feature=\"std\""
+      ],
+      "deps": {
+        "zeroize": "libzeroize-eb300b57641f7006.rlib"
+      },
+      "generated": {
+        "libblst.a": "2a12d218879cd21504c8a86672809355775f7454fc9535054a4fdeace56105cc"
+      },
+      "link": [
+        "static=blst"
+      ]
+    },
+    "libbitcoin_private-11dfc55f327fc4b9.rlib": {
+      "name": "bitcoin_private",
+      "package": "bitcoin-private",
+      "version": "0.1.0",
+      "edition": "2018",
+      "kind": "rlib",
+      "entry": "src/lib.rs",
+      "cfg": [
+        "feature=\"default\"",
+        "rust_v_1_46"
+      ],
+      "deps": {}
+    },
+    "libbitcoin_hashes-484e71078131e2ea.rlib": {
+      "name": "bitcoin_hashes",
+      "package": "bitcoin_hashes",
+      "version": "0.12.0",
+      "edition": "2018",
+      "kind": "rlib",
+      "entry": "src/lib.rs",
+      "cfg": [],
+      "deps": {
+        "internals": "libbitcoin_private-11dfc55f327fc4b9.rlib"
+      }
+    },
+    "libsecp256k1_sys-9813dfe23fa4a274.rlib": {
+      "name": "secp256k1_sys",
+      "package": "secp256k1-sys",
+      "version": "0.10.1",
+      "edition": "2021",
+      "kind": "rlib",
+      "entry": "src/lib.rs",
+      "cfg": [
+        "feature=\"alloc\"",
+        "feature=\"lowmemory\"",
+        "feature=\"recovery\"",
+        "feature=\"std\""
+      ],
+      "deps": {},
+      "generated": {
+        "libsecp256k1.a": "e913e8b6297ade31a7f1198bc3b0e4c16b5123d6f9cec00d0bb9237a15eb7042"
+      },
+      "link": [
+        "static=secp256k1"
+      ]
+    },
+    "libsecp256k1-c933266d1dbd80a9.rlib": {
+      "name": "secp256k1",
+      "package": "secp256k1",
+      "version": "0.29.100",
+      "edition": "2021",
+      "kind": "rlib",
+      "entry": "src/lib.rs",
+      "cfg": [
+        "feature=\"alloc\"",
+        "feature=\"default\"",
+        "feature=\"hashes\"",
+        "feature=\"lowmemory\"",
+        "feature=\"recovery\"",
+        "feature=\"serde\"",
+        "feature=\"std\""
+      ],
+      "deps": {
+        "hashes": "libbitcoin_hashes-484e71078131e2ea.rlib",
+        "secp256k1_sys": "libsecp256k1_sys-9813dfe23fa4a274.rlib",
+        "serde": "libserde-25a509493fe685aa.rlib"
+      }
+    },
+    "libbitcoin_io-aeea3f81fdd3e361.rlib": {
+      "name": "bitcoin_io",
+      "package": "bitcoin-io",
+      "version": "0.1.101",
+      "edition": "2021",
+      "kind": "rlib",
+      "entry": "src/lib.rs",
+      "cfg": [
+        "feature=\"alloc\"",
+        "feature=\"std\"",
+        "rust_v_1_56",
+        "rust_v_1_57",
+        "rust_v_1_58",
+        "rust_v_1_59",
+        "rust_v_1_60",
+        "rust_v_1_61",
+        "rust_v_1_62",
+        "rust_v_1_63",
+        "rust_v_1_64",
+        "rust_v_1_65",
+        "rust_v_1_66",
+        "rust_v_1_67",
+        "rust_v_1_68",
+        "rust_v_1_69",
+        "rust_v_1_70",
+        "rust_v_1_71",
+        "rust_v_1_72",
+        "rust_v_1_73",
+        "rust_v_1_74",
+        "rust_v_1_75",
+        "rust_v_1_76",
+        "rust_v_1_77",
+        "rust_v_1_78",
+        "rust_v_1_79",
+        "rust_v_1_80",
+        "rust_v_1_81",
+        "rust_v_1_82",
+        "rust_v_1_83",
+        "rust_v_1_84",
+        "rust_v_1_85",
+        "rust_v_1_86",
+        "rust_v_1_87",
+        "rust_v_1_88",
+        "rust_v_1_89",
+        "rust_v_1_90",
+        "rust_v_1_91",
+        "rust_v_1_92",
+        "rust_v_1_93",
+        "rust_v_1_94",
+        "rust_v_1_95",
+        "rust_v_1_96",
+        "rust_v_1_97",
+        "rust_v_1_98",
+        "rust_v_1_99",
+        "rust_v_1_100"
+      ],
+      "deps": {}
+    },
+    "libarrayvec-becb6f3b5a0b6446.rlib": {
+      "name": "arrayvec",
+      "package": "arrayvec",
+      "version": "0.7.9",
+      "edition": "2018",
+      "kind": "rlib",
+      "entry": "src/lib.rs",
+      "cfg": [],
+      "deps": {}
+    },
+    "libhex_conservative-ab02f7af3510a70b.rlib": {
+      "name": "hex_conservative",
+      "package": "hex-conservative",
+      "version": "0.2.3",
+      "edition": "2018",
+      "kind": "rlib",
+      "entry": "src/lib.rs",
+      "cfg": [
+        "feature=\"alloc\"",
+        "feature=\"std\""
+      ],
+      "deps": {
+        "arrayvec": "libarrayvec-becb6f3b5a0b6446.rlib"
+      }
+    },
+    "libbitcoin_hashes-4894690adaaf5792.rlib": {
+      "name": "bitcoin_hashes",
+      "package": "bitcoin_hashes",
+      "version": "0.14.101",
+      "edition": "2021",
+      "kind": "rlib",
+      "entry": "src/lib.rs",
+      "cfg": [
+        "feature=\"alloc\"",
+        "feature=\"bitcoin-io\"",
+        "feature=\"io\"",
+        "feature=\"serde\"",
+        "feature=\"std\""
+      ],
+      "deps": {
+        "bitcoin_io": "libbitcoin_io-aeea3f81fdd3e361.rlib",
+        "hex": "libhex_conservative-ab02f7af3510a70b.rlib",
+        "serde": "libserde-25a509493fe685aa.rlib"
+      }
+    },
+    "libbase58ck-3eea1a2213ed7525.rlib": {
+      "name": "base58ck",
+      "package": "base58ck",
+      "version": "0.1.101",
+      "edition": "2021",
+      "kind": "rlib",
+      "entry": "src/lib.rs",
+      "cfg": [
+        "feature=\"std\""
+      ],
+      "deps": {
+        "hashes": "libbitcoin_hashes-4894690adaaf5792.rlib"
+      }
+    },
+    "libbech32-51ac5ac47951f312.rlib": {
+      "name": "bech32",
+      "package": "bech32",
+      "version": "0.11.1",
+      "edition": "2018",
+      "kind": "rlib",
+      "entry": "src/lib.rs",
+      "cfg": [
+        "feature=\"alloc\"",
+        "feature=\"std\""
+      ],
+      "deps": {}
+    },
+    "libbitcoin_units-b4bd1efc430c895f.rlib": {
+      "name": "bitcoin_units",
+      "package": "bitcoin-units",
+      "version": "0.1.102",
+      "edition": "2021",
+      "kind": "rlib",
+      "entry": "src/lib.rs",
+      "cfg": [
+        "feature=\"alloc\"",
+        "feature=\"serde\"",
+        "feature=\"std\""
+      ],
+      "deps": {
+        "serde": "libserde-25a509493fe685aa.rlib"
+      }
+    },
+    "libhex_lit-611ad59123a35128.rlib": {
+      "name": "hex_lit",
+      "package": "hex_lit",
+      "version": "0.1.1",
+      "edition": "2018",
+      "kind": "rlib",
+      "entry": "src/lib.rs",
+      "cfg": [
+        "rust_v_1_46",
+        "rust_v_1_57"
+      ],
+      "deps": {}
+    },
+    "libbitcoin-1777134dde80debd.rlib": {
+      "name": "bitcoin",
+      "package": "bitcoin",
+      "version": "0.32.102",
+      "edition": "2021",
+      "kind": "rlib",
+      "entry": "src/lib.rs",
+      "cfg": [
+        "feature=\"actual-serde\"",
+        "feature=\"default\"",
+        "feature=\"secp-recovery\"",
+        "feature=\"serde\"",
+        "feature=\"std\"",
+        "rust_v_1_56",
+        "rust_v_1_57",
+        "rust_v_1_58",
+        "rust_v_1_59",
+        "rust_v_1_60",
+        "rust_v_1_61",
+        "rust_v_1_62",
+        "rust_v_1_63",
+        "rust_v_1_64",
+        "rust_v_1_65",
+        "rust_v_1_66",
+        "rust_v_1_67",
+        "rust_v_1_68",
+        "rust_v_1_69",
+        "rust_v_1_70",
+        "rust_v_1_71",
+        "rust_v_1_72",
+        "rust_v_1_73",
+        "rust_v_1_74",
+        "rust_v_1_75",
+        "rust_v_1_76",
+        "rust_v_1_77",
+        "rust_v_1_78",
+        "rust_v_1_79",
+        "rust_v_1_80",
+        "rust_v_1_81",
+        "rust_v_1_82",
+        "rust_v_1_83",
+        "rust_v_1_84",
+        "rust_v_1_85",
+        "rust_v_1_86",
+        "rust_v_1_87",
+        "rust_v_1_88",
+        "rust_v_1_89",
+        "rust_v_1_90",
+        "rust_v_1_91",
+        "rust_v_1_92",
+        "rust_v_1_93",
+        "rust_v_1_94",
+        "rust_v_1_95",
+        "rust_v_1_96",
+        "rust_v_1_97",
+        "rust_v_1_98",
+        "rust_v_1_99",
+        "rust_v_1_100"
+      ],
+      "deps": {
+        "base58": "libbase58ck-3eea1a2213ed7525.rlib",
+        "bech32": "libbech32-51ac5ac47951f312.rlib",
+        "io": "libbitcoin_io-aeea3f81fdd3e361.rlib",
+        "units": "libbitcoin_units-b4bd1efc430c895f.rlib",
+        "hashes": "libbitcoin_hashes-4894690adaaf5792.rlib",
+        "hex": "libhex_conservative-ab02f7af3510a70b.rlib",
+        "hex_lit": "libhex_lit-611ad59123a35128.rlib",
+        "secp256k1": "libsecp256k1-c933266d1dbd80a9.rlib",
+        "actual_serde": "libserde-25a509493fe685aa.rlib"
+      }
+    },
+    "libunicode_ident-f1c2ef056238c028.rlib": {
+      "name": "unicode_ident",
+      "package": "unicode-ident",
+      "version": "1.0.19",
+      "edition": "2018",
+      "kind": "rlib",
+      "entry": "src/lib.rs",
+      "cfg": [],
+      "deps": {}
+    },
+    "libproc_macro2-4af86b9197255270.rlib": {
+      "name": "proc_macro2",
+      "package": "proc-macro2",
+      "version": "1.0.101",
+      "edition": "2021",
+      "kind": "rlib",
+      "entry": "src/lib.rs",
+      "cfg": [
+        "feature=\"default\"",
+        "feature=\"proc-macro\"",
+        "wrap_proc_macro",
+        "proc_macro_span_location",
+        "proc_macro_span_file"
+      ],
+      "deps": {
+        "unicode_ident": "libunicode_ident-f1c2ef056238c028.rlib"
+      }
+    },
+    "libquote-9da023fb7f993230.rlib": {
+      "name": "quote",
+      "package": "quote",
+      "version": "1.0.41",
+      "edition": "2018",
+      "kind": "rlib",
+      "entry": "src/lib.rs",
+      "cfg": [
+        "feature=\"default\"",
+        "feature=\"proc-macro\""
+      ],
+      "deps": {
+        "proc_macro2": "libproc_macro2-4af86b9197255270.rlib"
+      }
+    },
+    "libsyn-1c8dcab1ec7742ff.rlib": {
+      "name": "syn",
+      "package": "syn",
+      "version": "2.0.106",
+      "edition": "2021",
+      "kind": "rlib",
+      "entry": "src/lib.rs",
+      "cfg": [
+        "feature=\"clone-impls\"",
+        "feature=\"default\"",
+        "feature=\"derive\"",
+        "feature=\"extra-traits\"",
+        "feature=\"fold\"",
+        "feature=\"full\"",
+        "feature=\"parsing\"",
+        "feature=\"printing\"",
+        "feature=\"proc-macro\"",
+        "feature=\"visit\""
+      ],
+      "deps": {
+        "proc_macro2": "libproc_macro2-4af86b9197255270.rlib",
+        "quote": "libquote-9da023fb7f993230.rlib",
+        "unicode_ident": "libunicode_ident-f1c2ef056238c028.rlib"
+      }
+    },
+    "cssparser_macros-13e904bbcc76f30e.wasm": {
+      "name": "cssparser_macros",
+      "package": "cssparser-macros",
+      "version": "0.6.1",
+      "edition": "2018",
+      "kind": "proc-macro",
+      "entry": "lib.rs",
+      "cfg": [],
+      "deps": {
+        "quote": "libquote-9da023fb7f993230.rlib",
+        "syn": "libsyn-1c8dcab1ec7742ff.rlib",
+        "proc_macro": null
+      }
+    },
+    "libdtoa-b7d0121cb7eace3c.rlib": {
+      "name": "dtoa",
+      "package": "dtoa",
+      "version": "1.0.11",
+      "edition": "2021",
+      "kind": "rlib",
+      "entry": "src/lib.rs",
+      "cfg": [],
+      "deps": {}
+    },
+    "libdtoa_short-a543642731264f24.rlib": {
+      "name": "dtoa_short",
+      "package": "dtoa-short",
+      "version": "0.3.5",
+      "edition": "2015",
+      "kind": "rlib",
+      "entry": "src/lib.rs",
+      "cfg": [],
+      "deps": {
+        "dtoa": "libdtoa-b7d0121cb7eace3c.rlib"
+      }
+    },
+    "libsiphasher-fc6fd1aa602f0196.rlib": {
+      "name": "siphasher",
+      "package": "siphasher",
+      "version": "1.0.4",
+      "edition": "2018",
+      "kind": "rlib",
+      "entry": "src/lib.rs",
+      "cfg": [
+        "feature=\"default\"",
+        "feature=\"std\""
+      ],
+      "deps": {}
+    },
+    "libphf_shared-3e03270f8d8678d3.rlib": {
+      "name": "phf_shared",
+      "package": "phf_shared",
+      "version": "0.11.3",
+      "edition": "2021",
+      "kind": "rlib",
+      "entry": "src/lib.rs",
+      "cfg": [
+        "feature=\"default\"",
+        "feature=\"std\""
+      ],
+      "deps": {
+        "siphasher": "libsiphasher-fc6fd1aa602f0196.rlib"
+      }
+    },
+    "libphf_generator-92fa78c5f34e0f61.rlib": {
+      "name": "phf_generator",
+      "package": "phf_generator",
+      "version": "0.11.3",
+      "edition": "2021",
+      "kind": "rlib",
+      "entry": "src/lib.rs",
+      "cfg": [],
+      "deps": {
+        "phf_shared": "libphf_shared-3e03270f8d8678d3.rlib",
+        "rand": "librand-e22f0703f3e18a1c.rlib"
+      }
+    },
+    "phf_macros-32e124dc6e77b720.wasm": {
+      "name": "phf_macros",
+      "package": "phf_macros",
+      "version": "0.11.3",
+      "edition": "2021",
+      "kind": "proc-macro",
+      "entry": "src/lib.rs",
+      "cfg": [],
+      "deps": {
+        "phf_generator": "libphf_generator-92fa78c5f34e0f61.rlib",
+        "phf_shared": "libphf_shared-3e03270f8d8678d3.rlib",
+        "proc_macro2": "libproc_macro2-4af86b9197255270.rlib",
+        "quote": "libquote-9da023fb7f993230.rlib",
+        "syn": "libsyn-1c8dcab1ec7742ff.rlib",
+        "proc_macro": null
+      }
+    },
+    "libphf-c62f0c8f28f30473.rlib": {
+      "name": "phf",
+      "package": "phf",
+      "version": "0.11.3",
+      "edition": "2021",
+      "kind": "rlib",
+      "entry": "src/lib.rs",
+      "cfg": [
+        "feature=\"default\"",
+        "feature=\"macros\"",
+        "feature=\"phf_macros\"",
+        "feature=\"std\""
+      ],
+      "deps": {
+        "phf_macros": "phf_macros-32e124dc6e77b720.wasm",
+        "phf_shared": "libphf_shared-3e03270f8d8678d3.rlib"
+      }
+    },
+    "libcssparser-705a9bee0b772a13.rlib": {
+      "name": "cssparser",
+      "package": "cssparser",
+      "version": "0.35.0",
+      "edition": "2018",
+      "kind": "rlib",
+      "entry": "src/lib.rs",
+      "cfg": [],
+      "deps": {
+        "cssparser_macros": "cssparser_macros-13e904bbcc76f30e.wasm",
+        "dtoa_short": "libdtoa_short-a543642731264f24.rlib",
+        "itoa": "libitoa-7ad273806dbef16c.rlib",
+        "phf": "libphf-c62f0c8f28f30473.rlib",
+        "smallvec": "libsmallvec-5bc420db4c4358a2.rlib"
+      }
+    },
+    "libmac-79b458f8f7a55b07.rlib": {
+      "name": "mac",
+      "package": "mac",
+      "version": "0.1.1",
+      "edition": "2015",
+      "kind": "rlib",
+      "entry": "src/lib.rs",
+      "cfg": [],
+      "deps": {}
+    },
+    "libdebug_unreachable-76b7f271a02a6984.rlib": {
+      "name": "debug_unreachable",
+      "package": "new_debug_unreachable",
+      "version": "1.0.6",
+      "edition": "2021",
+      "kind": "rlib",
+      "entry": "src/lib.rs",
+      "cfg": [],
+      "deps": {}
+    },
+    "libfutf-bfeff7ddb4b36cc6.rlib": {
+      "name": "futf",
+      "package": "futf",
+      "version": "0.1.5",
+      "edition": "2015",
+      "kind": "rlib",
+      "entry": "src/lib.rs",
+      "cfg": [],
+      "deps": {
+        "mac": "libmac-79b458f8f7a55b07.rlib",
+        "debug_unreachable": "libdebug_unreachable-76b7f271a02a6984.rlib"
+      }
+    },
+    "libutf8-a272b93f03a68b98.rlib": {
+      "name": "utf8",
+      "package": "utf-8",
+      "version": "0.7.6",
+      "edition": "2015",
+      "kind": "rlib",
+      "entry": "src/lib.rs",
+      "cfg": [],
+      "deps": {}
+    },
+    "libtendril-b3b691c68aa9b412.rlib": {
+      "name": "tendril",
+      "package": "tendril",
+      "version": "0.4.3",
+      "edition": "2015",
+      "kind": "rlib",
+      "entry": "src/lib.rs",
+      "cfg": [],
+      "deps": {
+        "futf": "libfutf-bfeff7ddb4b36cc6.rlib",
+        "mac": "libmac-79b458f8f7a55b07.rlib",
+        "utf8": "libutf8-a272b93f03a68b98.rlib"
+      }
+    },
+    "liblock_api-50fd130c8b60b40f.rlib": {
+      "name": "lock_api",
+      "package": "lock_api",
+      "version": "0.4.14",
+      "edition": "2021",
+      "kind": "rlib",
+      "entry": "src/lib.rs",
+      "cfg": [
+        "feature=\"atomic_usize\"",
+        "feature=\"default\""
+      ],
+      "deps": {
+        "scopeguard": "libscopeguard-aa90f439ae1f362f.rlib"
+      }
+    },
+    "libparking_lot_core-ad5cc46fbf5c82c5.rlib": {
+      "name": "parking_lot_core",
+      "package": "parking_lot_core",
+      "version": "0.9.12",
+      "edition": "2021",
+      "kind": "rlib",
+      "entry": "src/lib.rs",
+      "cfg": [],
+      "deps": {
+        "cfg_if": "libcfg_if-bc60a5cb4e611702.rlib",
+        "smallvec": "libsmallvec-5bc420db4c4358a2.rlib"
+      }
+    },
+    "libparking_lot-5da4044f54aa6db9.rlib": {
+      "name": "parking_lot",
+      "package": "parking_lot",
+      "version": "0.12.5",
+      "edition": "2021",
+      "kind": "rlib",
+      "entry": "src/lib.rs",
+      "cfg": [
+        "feature=\"default\""
+      ],
+      "deps": {
+        "lock_api": "liblock_api-50fd130c8b60b40f.rlib",
+        "parking_lot_core": "libparking_lot_core-ad5cc46fbf5c82c5.rlib"
+      }
+    },
+    "libprecomputed_hash-0239971c4901eaf9.rlib": {
+      "name": "precomputed_hash",
+      "package": "precomputed-hash",
+      "version": "0.1.1",
+      "edition": "2015",
+      "kind": "rlib",
+      "entry": "src/lib.rs",
+      "cfg": [],
+      "deps": {}
+    },
+    "libstring_cache-e75951e66c349fb6.rlib": {
+      "name": "string_cache",
+      "package": "string_cache",
+      "version": "0.8.9",
+      "edition": "2018",
+      "kind": "rlib",
+      "entry": "src/lib.rs",
+      "cfg": [
+        "feature=\"default\"",
+        "feature=\"serde\"",
+        "feature=\"serde_support\""
+      ],
+      "deps": {
+        "debug_unreachable": "libdebug_unreachable-76b7f271a02a6984.rlib",
+        "parking_lot": "libparking_lot-5da4044f54aa6db9.rlib",
+        "phf_shared": "libphf_shared-3e03270f8d8678d3.rlib",
+        "precomputed_hash": "libprecomputed_hash-0239971c4901eaf9.rlib",
+        "serde": "libserde-25a509493fe685aa.rlib"
+      }
+    },
+    "libweb_atoms-a0ea65b9b83a2009.rlib": {
+      "name": "web_atoms",
+      "package": "web_atoms",
+      "version": "0.1.3",
+      "edition": "2021",
+      "kind": "rlib",
+      "entry": "lib.rs",
+      "cfg": [],
+      "deps": {
+        "phf": "libphf-c62f0c8f28f30473.rlib",
+        "string_cache": "libstring_cache-e75951e66c349fb6.rlib"
+      },
+      "generated": {
+        "generated.rs": "377dba75e0b12e5ff8b44d97678fbca4700dd3b51de31e1d4148eb0196b1f324",
+        "named_entities.rs": "a8a81bd4ffa94b425465e87e2704b6790cea4a6ecf902447b9095b1daa1cfc83"
+      }
+    },
+    "libmarkup5ever-425de38813a5961c.rlib": {
+      "name": "markup5ever",
+      "package": "markup5ever",
+      "version": "0.35.0",
+      "edition": "2021",
+      "kind": "rlib",
+      "entry": "lib.rs",
+      "cfg": [],
+      "deps": {
+        "log": "liblog-f7bb0f7e89a72879.rlib",
+        "tendril": "libtendril-b3b691c68aa9b412.rlib",
+        "web_atoms": "libweb_atoms-a0ea65b9b83a2009.rlib"
+      }
+    },
+    "match_token-65a004924b8bb001.wasm": {
+      "name": "match_token",
+      "package": "match_token",
+      "version": "0.35.0",
+      "edition": "2021",
+      "kind": "proc-macro",
+      "entry": "src/lib.rs",
+      "cfg": [],
+      "deps": {
+        "proc_macro2": "libproc_macro2-4af86b9197255270.rlib",
+        "quote": "libquote-9da023fb7f993230.rlib",
+        "syn": "libsyn-1c8dcab1ec7742ff.rlib",
+        "proc_macro": null
+      }
+    },
+    "libhtml5ever-8f701981ae4c10d8.rlib": {
+      "name": "html5ever",
+      "package": "html5ever",
+      "version": "0.35.0",
+      "edition": "2021",
+      "kind": "rlib",
+      "entry": "src/lib.rs",
+      "cfg": [],
+      "deps": {
+        "log": "liblog-f7bb0f7e89a72879.rlib",
+        "markup5ever": "libmarkup5ever-425de38813a5961c.rlib",
+        "match_token": "match_token-65a004924b8bb001.wasm"
+      }
+    },
+    "libmaplit-7399f0746753a852.rlib": {
+      "name": "maplit",
+      "package": "maplit",
+      "version": "1.0.2",
+      "edition": "2015",
+      "kind": "rlib",
+      "entry": "src/lib.rs",
+      "cfg": [],
+      "deps": {}
+    },
+    "libammonia-cbd6c375bfe735d4.rlib": {
+      "name": "ammonia",
+      "package": "ammonia",
+      "version": "4.1.2",
+      "edition": "2021",
+      "kind": "rlib",
+      "entry": "src/lib.rs",
+      "cfg": [],
+      "deps": {
+        "cssparser": "libcssparser-705a9bee0b772a13.rlib",
+        "html5ever": "libhtml5ever-8f701981ae4c10d8.rlib",
+        "maplit": "libmaplit-7399f0746753a852.rlib",
+        "tendril": "libtendril-b3b691c68aa9b412.rlib",
+        "url": "liburl-ed91d6ab58051165.rlib"
+      }
+    },
+    "libspin-a942f1dc2c80d399.rlib": {
+      "name": "spin",
+      "package": "spin",
+      "version": "0.9.8",
+      "edition": "2015",
+      "kind": "rlib",
+      "entry": "src/lib.rs",
+      "cfg": [
+        "feature=\"mutex\"",
+        "feature=\"rwlock\"",
+        "feature=\"spin_mutex\"",
+        "feature=\"std\""
+      ],
+      "deps": {}
+    },
+    "libwasmi_collections-8494004e28e5cfb1.rlib": {
+      "name": "wasmi_collections",
+      "package": "wasmi_collections",
+      "version": "2.0.5",
+      "edition": "2024",
+      "kind": "rlib",
+      "entry": "src/lib.rs",
+      "cfg": [
+        "feature=\"prefer-btree-collections\"",
+        "feature=\"std\""
+      ],
+      "deps": {}
+    },
+    "libwasmi_core-bb75d6e86c5f1e32.rlib": {
+      "name": "wasmi_core",
+      "package": "wasmi_core",
+      "version": "2.0.5",
+      "edition": "2024",
+      "kind": "rlib",
+      "entry": "src/lib.rs",
+      "cfg": [
+        "feature=\"deterministic\"",
+        "feature=\"simd\"",
+        "feature=\"std\""
+      ],
+      "deps": {
+        "libm": "liblibm-2957329e945f578c.rlib"
+      }
+    },
+    "libwasmi_ir-ea4f493ed806db7a.rlib": {
+      "name": "wasmi_ir",
+      "package": "wasmi_ir",
+      "version": "2.0.5",
+      "edition": "2024",
+      "kind": "rlib",
+      "entry": "src/lib.rs",
+      "cfg": [
+        "feature=\"simd\"",
+        "feature=\"std\""
+      ],
+      "deps": {
+        "wasmi_core": "libwasmi_core-bb75d6e86c5f1e32.rlib"
+      },
+      "generated": {
+        "decode.rs": "2cd827c400e6ec70f91949e3e8f4c3ea3b2d407a176cc8a2ec7544ab186fc8a4",
+        "encode.rs": "5b219a3668ffc00f7a79ba1a06a450494f1dcb5c71fb51f36ee36d2041780f9b",
+        "op.rs": "9bfc540e0b828f4dd60fd99c17add631548423bf4bd40a6de1d360a0cb795693",
+        "op_code.rs": "9afc5cff0529def1983533aac22a2923bd510829a78e1da7d343e6eee8c88c61"
+      }
+    },
+    "libwasmparser-19bcb7ceef0a86d4.rlib": {
+      "name": "wasmparser",
+      "package": "wasmparser",
+      "version": "0.228.0",
+      "edition": "2021",
+      "kind": "rlib",
+      "entry": "src/lib.rs",
+      "cfg": [
+        "feature=\"features\"",
+        "feature=\"prefer-btree-collections\"",
+        "feature=\"simd\"",
+        "feature=\"std\"",
+        "feature=\"validate\"",
+        "core_error"
+      ],
+      "deps": {
+        "bitflags": "libbitflags-64da56e749f10a50.rlib"
+      }
+    },
+    "libwasmi-b070efc8e828c95d.rlib": {
+      "name": "wasmi",
+      "package": "wasmi",
+      "version": "2.0.5",
+      "edition": "2024",
+      "kind": "rlib",
+      "entry": "src/lib.rs",
+      "cfg": [
+        "feature=\"deterministic\"",
+        "feature=\"portable-dispatch\"",
+        "feature=\"prefer-btree-collections\"",
+        "feature=\"simd\"",
+        "feature=\"stable\"",
+        "feature=\"std\"",
+        "feature=\"validate\"",
+        "wasmi_opt_size"
+      ],
+      "deps": {
+        "spin": "libspin-a942f1dc2c80d399.rlib",
+        "wasmi_collections": "libwasmi_collections-8494004e28e5cfb1.rlib",
+        "wasmi_core": "libwasmi_core-bb75d6e86c5f1e32.rlib",
+        "wasmi_ir": "libwasmi_ir-ea4f493ed806db7a.rlib",
+        "wasmparser": "libwasmparser-19bcb7ceef0a86d4.rlib"
+      }
+    }
+  },
+  "hostOnly": [
+    "libphf_generator-92fa78c5f34e0f61.rlib",
+    "libproc_macro2-4af86b9197255270.rlib",
+    "libquote-9da023fb7f993230.rlib",
+    "libsyn-1c8dcab1ec7742ff.rlib",
+    "libunicode_ident-f1c2ef056238c028.rlib"
+  ],
+  "direct": {
+    "sha1": "libsha1-b71b701dd78dca49.rlib",
+    "hex": "libhex-bbe3f1f295b116a4.rlib",
+    "sha3": "libsha3-65815709a20e7028.rlib",
+    "pulldown_cmark": "libpulldown_cmark-4ab32017f2e17e66.rlib",
+    "bip32": "libbip32-4b060798322c7bf3.rlib",
+    "blst": "libblst-bd8b175d171a4a18.rlib",
+    "secp256k1": "libsecp256k1-c933266d1dbd80a9.rlib",
+    "bitcoin": "libbitcoin-1777134dde80debd.rlib",
+    "ammonia": "libammonia-cbd6c375bfe735d4.rlib",
+    "wasmi": "libwasmi-b070efc8e828c95d.rlib"
+  }
+}

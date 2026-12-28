@@ -1,5 +1,4 @@
-import { projectPlan, readToml } from "./app-plan.mjs";
-import { inside } from "./app-kit.mjs";
+import { projectPlan } from "./app-plan.mjs";
 import { setServiceSource } from "./app-edit.mjs";
 // Keep presentation derived from the current snapshot. Every editable row
 // points back to one real file, even during an invalid manifest edit.
@@ -8,9 +7,9 @@ import { releasePath } from "./layout.mjs";
 import { extractSchemas } from "./schema.mjs";
 
 export function projectInfo(files) {
-  let manifest, app;
+  let manifest, app, deployment;
   try {
-    ({manifest, app} = projectPlan(files));
+    ({manifest, app, deployment} = projectPlan(files));
   } catch {}
   const parts = Array.isArray(manifest?.components)
     ? manifest.components.filter(
@@ -22,14 +21,15 @@ export function projectInfo(files) {
     : [];
   if (manifest && !Array.isArray(manifest.components)) {
     function add(role, source, language) {
-      const suffix = role === "query" ? "+1" : role === "verify" ? "+255" : "";
-      if (files.has(source)) parts.push({role, source, language, account: app.account + suffix});
+      // Display the account selected by the deployment manifest. In
+      // particular, [index.1] is deployed at +2, after the +1 query.
+      const file = app.units.find(unit => unit.role === role)?.file;
+      const account = app.account + (deployment.code?.[file] ?? "");
+      const label = role === "validate" ? "verify" : role === "library" ? "types" : role;
+      if (files.has(source)) parts.push({role:label, source, language, account});
     }
-    for (const unit of manifest.units ?? []) {
-      const crate = readToml(files.get(unit.root + "/Cargo.toml"));
-      const role = unit.role === "validate" ? "verify" : unit.role === "library" ? "types" : unit.role;
-      add(role, inside(unit.root, crate.lib?.path ?? "src/lib.rs"), "rust");
-    }
+    for (const unit of manifest.cppUnits ?? []) add(unit.role, unit.source, "cpp");
+    for (const unit of manifest.units ?? []) add(unit.role, unit.entry, "rust");
     if (manifest.rust || manifest.cpp)
       add("module", manifest.rust ?? manifest.cpp, manifest.rust ? "rust" : "cpp");
     add("ui", manifest.entry, manifest.entry?.split(".").at(-1));
@@ -84,6 +84,7 @@ const roles = new Map([
   ["api", ["Client", "Client API"]],
   ["cli", ["Client", "CLI view"]],
   ["ui", ["User Interface", "Entry point"]],
+  ["worker", ["User Interface", "Web worker"]],
 ]);
 
 function category(path) {
@@ -121,7 +122,7 @@ function sourceName(path, part, role) {
   if (path.startsWith("libraries/")) return path.slice(10);
   const leaf = path.split("/").pop();
   if (part && role) {
-    if (["service", "module", "query", "verify"].includes(part.role))
+    if (["service", "module", "query", "verify"].includes(part.role) || part.role.startsWith("index."))
       return "@" + part.account;
     if (part.role !== "ui") return role;
   }
@@ -165,7 +166,9 @@ export function applicationGroups(
     if (release) copies.add(release);
     if (/^(?:appstore\/|profile\.json$|terms-of-service\.md$)/.test(path)) copies.add(path);
     const part = parts.get(path);
-    const [group, role] = roles.get(part?.role) ?? [category(path)];
+    const [group, role] = part?.role.startsWith("index.")
+      ? ["Services", "Index " + part.role.slice(6)]
+      : roles.get(part?.role) ?? [category(path)];
     groups.get(group).push({
       path,
       name: sourceName(path, part, role),

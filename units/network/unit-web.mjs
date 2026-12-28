@@ -14,8 +14,18 @@ export async function buildUnitWeb(project, files, log = () => {}) {
   if (!web || typeof web !== "object" || Array.isArray(web) ||
       Object.keys(web).some((key) => key !== "workers"))
     fail("Expected the SDK web build plan.");
-  const workers = web.workers ?? {};
-  if (typeof workers !== "object" || Array.isArray(workers) || Object.keys(workers).length > 8)
+  // Compiler entry points stay inside the project. A named worker is a
+  // separate bundle, never bundled into the main thread entry point.
+  const workers = {...web.workers};
+  for (const path of project.keys()) {
+    const match = /^ui\/workers\/([a-zA-Z0-9_-]+)\.ts$/.exec(path);
+    if (!match) continue;
+    const name = match[1] + ".js";
+    if (Object.hasOwn(workers, name) && workers[name] !== path)
+      fail("Duplicate worker " + name);
+    workers[name] = path;
+  }
+  if ((web.workers !== undefined && (!web.workers || typeof web.workers !== "object" || Array.isArray(web.workers))) || Object.keys(workers).length > 8)
     fail("web.workers must map up to eight output names to source files.");
   const sources = new Map();
   for (const [path, bytes] of project)
@@ -45,5 +55,39 @@ export async function buildUnitWeb(project, files, log = () => {}) {
     const worker = await compile(workers[output], true);
     if (worker.has("site/app.css")) fail("Web workers cannot import stylesheets.");
     put("site/" + output, worker.get("site/app.js"));
+  }
+
+  // A secondary HTML page can reference one explicit /ui/...ts(x) module.
+  // Keep its public URL independent of the TypeScript source layout.
+  for (const path of [...files.keys()].sort()) {
+    if (!/^site\/[A-Za-z0-9_-]+\.html$/.test(path) || path === "site/index.html") continue;
+    const html = text.decode(files.get(path)), output = path.slice(0, -5) + ".js";
+    let source;
+    const rewritten = html.replace(/<!--[\s\S]*?-->|<script\b[^>]*>/gi, tag => {
+      if (tag.startsWith("<!--")) return tag;
+      const attrs = [...tag.matchAll(/\s(src|type)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)];
+      const values = name => attrs.filter(a => a[1].toLowerCase() === name).map(a => a[2] ?? a[3] ?? a[4]);
+      const src = values("src"), types = values("type");
+      if (!src.length) return tag;
+      if (src.length !== 1 || types.length > 1) fail(path + " has ambiguous script attributes.");
+      const file = src[0];
+      if (!file.startsWith("/ui/") && !/\.tsx?(?:[?#]|$)/i.test(file)) {
+        if (/^\/?[\w-]+\.js$/.test(file) && !files.has("site/" + file.replace(/^\//, "")))
+          fail(path + " references missing script " + file);
+        return tag;
+      }
+      if (source) fail(path + " has multiple TypeScript entry points.");
+      if (types[0] !== "module" || !/^\/ui\/[\w./-]+\.tsx?$/.test(file))
+        fail(path + " needs an explicit module source under /ui/.");
+      source = safePath(file.slice(1));
+      if (!sources.has(source)) fail(path + " references missing source " + file);
+      if (files.has(output)) fail(path + " would overwrite " + output);
+      return tag.replace(/(\ssrc\s*=\s*["']?)[^'"\s>]+/i, "$1/" + output.slice(5));
+    });
+    if (!source) continue;
+    const extra = await compile(source, true);
+    if (extra.has("site/app.css")) fail(path + " cannot import stylesheets.");
+    put(output, extra.get("site/app.js"));
+    files.set(path, encode(rewritten));
   }
 }

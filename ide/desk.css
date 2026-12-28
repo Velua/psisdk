@@ -1067,6 +1067,46 @@ dialog input {
 .message button {
   margin-top: 16px;
 }
+#test-checks {
+  max-height: 52dvh;
+  overflow: auto;
+}
+#test-checks summary {
+  border-top: 1px solid #31404d;
+  padding-block: 9px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.test-case {
+  display: grid;
+  grid-template-columns: 60px 1fr;
+  align-items: baseline;
+  gap: 5px;
+  padding: 7px 4px;
+}
+.test-case .passed {
+  color: var(--accent);
+}
+.test-case .skipped {
+  color: var(--muted);
+}
+.test-case .failed,
+#test-checks pre {
+  color: #ffaba3;
+}
+#test-checks pre,
+#test-checks button {
+  grid-column: 2;
+  justify-self: start;
+  white-space: pre-wrap;
+  text-align: left;
+  margin: 0;
+}
+#test-checks button {
+  padding: 2px 0;
+  color: var(--accent);
+}
+#test-center,
 #chain-dialog {
   width: min(780px, 95vw);
   max-height: 91dvh;
@@ -1154,14 +1194,17 @@ dialog input {
   justify-content: space-between;
   color: #98a9bc;
 }
+#test-summary.passed,
 #chain-status.passed {
   color: var(--accent);
 }
+#test-summary.failed,
 #chain-status.failed,
 .chain-error {
   color: #ffaba3;
   white-space: pre-wrap;
 }
+#test-summary.running::before,
 #chain-status.running::before {
   content: "";
   display: inline-block;
@@ -1180,6 +1223,7 @@ dialog input {
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  #test-summary.running::before,
   #chain-status.running::before {
     animation: none;
   }
@@ -1390,6 +1434,7 @@ dialog input {
   }
 }
 @media (max-width: 810px) {
+  #tests,
   #chain {
     display: none;
   }
@@ -1399,6 +1444,7 @@ dialog input {
   }
 }
 @media (max-width: 580px) {
+  #test-center,
   #chain-dialog {
     padding: 14px;
     font-size: 12.5px;

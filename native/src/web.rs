@@ -345,6 +345,11 @@ mod tests {
             "files-handle.mjs",
             "files-handle.wasm",
             "sdk-identity.mjs",
+            "test-compiler.mjs",
+            "test-bundle-worker.mjs",
+            "test-runner.mjs",
+            "test-worker.mjs",
+            "performance.mjs",
         ] {
             assert!(keys.contains(path), "Missing {path} from editor");
         }

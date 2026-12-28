@@ -132,8 +132,17 @@ fn compile(
         "Invalid C++ linker output"
     );
     let code = fs::read(output)?;
-    wasmtime::Module::validate(&wasmtime::Engine::default(), &code)
-        .map_err(|e| anyhow::anyhow!("Invalid linked C++ module: {e:#}"))?;
+    // Service builds target the Psibase wide-arithmetic proposal. This
+    // validator never executes application bytes. Freestanding UI Wasm
+    // still has to work with the baseline browser feature set.
+    let mut features = wasmtime::Config::new();
+    features.wasm_wide_arithmetic(clang.iter().any(|arg| arg == "-mwide-arithmetic"));
+    wasmtime::Module::validate(
+        &wasmtime::Engine::new(&features)
+            .map_err(|e| anyhow::anyhow!("Invalid validation engine: {e:#}"))?,
+        &code,
+    )
+    .map_err(|e| anyhow::anyhow!("Invalid linked C++ module: {e:#}"))?;
     Ok(code)
 }
 
@@ -147,15 +156,34 @@ pub fn service(host: &Host, ide: &Path, files: &Tree) -> Result<Vec<u8>> {
         files.contains_key("bindings/generated/services/user/Tickets.hpp"),
         "Missing generated Tickets interface"
     );
+    unit_service(host, ide, files, "services/tickets.cpp", false)
+}
+
+// The SDK selects the translation unit. No project arguments or linker scripts.
+pub(crate) fn unit_service(
+    host: &Host,
+    ide: &Path,
+    files: &Tree,
+    entry: &str,
+    debug: bool,
+) -> Result<Vec<u8>> {
+    let input = format!("work/{entry}");
+    ensure!(files.contains_key(&input), "Missing C++ source {entry}");
     let tmp = workspace(files)?;
     let root = tmp.path();
     let sdk = root.join("sdk");
     mount_sdk(ide, &sdk)?;
-    let mut clang = words(
-        "clang++ --target=wasm32-wasip1 -std=c++23 -fno-exceptions -fno-stack-protector -Os -flto=full \
-        -DPSIO_EXCEPTIONS_ENABLED=0 -DPSIO_HAVE_SIMDJSON=0 -DPSIO_CODEC_ABORT_HANDLER=psibase_psio_codec_abort -DCOMPILING_WASM -DCOMPILING_SERVICE \
+    let mut clang =
+        words("clang++ --target=wasm32-wasip1 -std=c++23 -fno-exceptions -fno-stack-protector");
+    clang.extend(words(if debug {
+        "-O0 -g -gdwarf-4"
+    } else {
+        "-Os -flto=full"
+    }));
+    clang.extend(words(
+        "-DPSIO_EXCEPTIONS_ENABLED=0 -DPSIO_HAVE_SIMDJSON=0 -DPSIO_CODEC_ABORT_HANDLER=psibase_psio_codec_abort -DCOMPILING_WASM -DCOMPILING_SERVICE \
         -msign-ext -mnontrapping-fptoint -mbulk-memory -mwide-arithmetic -mthread-model single -Werror=date-time -nostdinc",
-    );
+    ));
     let roots = headers(files);
     for include in [
         "/sdk/platform",
@@ -170,13 +198,21 @@ pub fn service(host: &Host, ide: &Path, files: &Tree) -> Result<Vec<u8>> {
     {
         clang.extend(["-isystem".to_owned(), include.to_owned()]);
     }
-    clang.extend(words("-c /work/services/tickets.cpp -o /tmp/service.o"));
-    let ld = words(
+    clang.extend([
+        "-c".into(),
+        format!("/{input}"),
+        "-o".into(),
+        "/tmp/service.o".into(),
+    ]);
+    let mut ld = words(
         "wasm-ld --stack-first --threads=1 --lto-O2 --entry=start --export=called --export=psibase_alloc -z stack-size=65536 \
         --no-merge-data-segments --strip-all /tmp/service.o -L/sdk/lib -lpsibase-service-base -lpsibase \
         -lpsibase-service-verbose-abort -lcrypto -lz -lc++ -lc++abi-replacements -lc-simple-malloc \
         -lpsibase-service-wasi-polyfill /sdk/lib/rt.a -o /tmp/service.wasm",
     );
+    if debug {
+        ld.retain(|item| item != "--strip-all");
+    }
     compile(
         host,
         &[

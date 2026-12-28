@@ -244,7 +244,7 @@ async function liveSelection(account, item, api) {
 }
 function missingInterfaces(files, lock) {
   if (!files.has("app.toml")) return [];
-  const manifest = projectPlan(files).manifest;
+  const {app, manifest} = projectPlan(files);
   const server = (manifest.components ?? []).filter((c) =>
     ["service", "query", "verify"].includes(c.role),
   );
@@ -259,8 +259,18 @@ function missingInterfaces(files, lock) {
       )
       .flatMap((c) => c.dependencies ?? []),
   );
+  // An app.toml relationship may be a client RPC or a hosted image.
+  // A pinned interface is always checked, including indirect calls. Also
+  // reject orphaned contracts and recognizable calls without a pin.
+  for (const {account,byBuild} of app.dependencies)
+    if (!byBuild) required.add(account);
+  for (const path of files.keys()) {
+    const match = /^deps\/([^/]+)\/contract\.json$/.exec(path);
+    if (match) required.add(accountName(match[1]));
+  }
   return [...required]
     .filter((a) => !owned.has(a) && !Object.hasOwn(lock.interfaces, a))
+    .filter((a) => files.has(contractPath(a)) || callSites(files, a, manifest).length)
     .sort();
 }
 export async function resolveInterfaces(files, { partial = false } = {}) {

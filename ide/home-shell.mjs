@@ -175,6 +175,35 @@ function mark(id, label, icon, cls = "mark") {
   return image;
 }
 
+// Only the opaque preview frame may execute project code. Parse into an
+// inert document to preserve attributes, script order and HTML comments.
+// Never mount the resulting nodes in the host or fetch a referenced URL.
+export function previewPage(files, preview, b64) {
+  const policy =
+    "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src data: 'wasm-unsafe-eval'; style-src data: 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'\">";
+  const raw = new TextDecoder().decode(files.get("site/index.html"));
+  const page = new DOMParser().parseFromString(raw, "text/html");
+  // Bound repeated references too. A single asset can appear many times.
+  let remaining = 64 * 1024 * 1024;
+  for (const tag of page.querySelectorAll("script[src], link[rel~=stylesheet i][href]")) {
+    const script = tag.localName === "script";
+    const attr = script ? "src" : "href";
+    const url = tag.getAttribute(attr).trim().split(/[?#]/, 1)[0];
+    const name = url.replace(/^\.?\//, "");
+    // A reference must name a file under this build's site/ tree. No URLs,
+    // encoded paths, dot segments, SDK lookups or fallback network reads.
+    if (!/^(?:[\w-][\w.-]*\/)*[\w-][\w.-]*$/.test(name)) continue;
+    if (!(script ? /\.m?js$/i : /\.css$/i).test(name)) continue;
+    const data = name === "app.js" && preview ? preview : files.get("site/" + name);
+    if (!data) continue;
+    remaining -= data.length;
+    if (remaining < 0) throw Error("Preview assets exceed 64 MiB.");
+    const type = script ? "text/javascript" : "text/css";
+    tag.setAttribute(attr, "data:" + type + ";base64," + b64(data));
+  }
+  return policy + page.documentElement.outerHTML;
+}
+
 export function homeShell({
   frame,
   icon,

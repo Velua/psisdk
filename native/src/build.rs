@@ -669,6 +669,9 @@ impl Builder<'_> {
 #[path = "units.rs"]
 mod units;
 
+#[path = "unit_cpp.rs"]
+mod unit_cpp;
+
 #[path = "hosted.rs"]
 mod hosted;
 

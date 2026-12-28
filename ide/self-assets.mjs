@@ -29,7 +29,7 @@ async function compressionTool() {
 
 // A bounded read followed by immediate compression keeps raw Cargo libraries
 // out of the build result. Encoding runs in the same Wasm module on both hosts.
-export async function sdkAssets(out, add, log) {
+export async function sdkAssets(out, add, log, extend) {
   const compress = await (encoder ??= compressionTool());
   const index = await localInput("sdk/self-assets.json");
   const { format, inputs } = JSON.parse(decode(index));
@@ -83,6 +83,7 @@ export async function sdkAssets(out, add, log) {
       handle:core.handle(inventoryBytes("pside-" + group,entries)),
     }));
   }
+  if (extend) await extend(emit,hashes);
   return hashes;
 }
 
@@ -96,12 +97,12 @@ export async function ideOffline(out, worker, input, assets) {
   const html = online.replace(/<meta name="(?:pside-host|psibase-plugins)" [^>]+>/g,"")
     .replace("<head>", '<head><meta name="pside-offline" content="local">');
   const files = [];
-  const paths = [...out.keys()].filter(n => n.startsWith("site/") && !n.startsWith("site/sdk/")).map(n=>n.slice(5));
+  const paths = [...out.keys()].filter(n => n.startsWith("site/") && !/^site\/(?:sdk|units)\//.test(n)).map(n=>n.slice(5));
   for (const path of [...paths, ...assets.keys()].sort()) {
-    if (!/^(?:[a-z0-9-]+\.(?:mjs|css)|mark\.svg|(?:examples|templates|sdk)\/.+)$/.test(path)) continue;
+    if (!/^(?:[a-z0-9-]+\.(?:mjs|css)|mark\.svg|(?:reader|files-handle)\.wasm|(?:examples|templates|sdk|units)\/.+)$/.test(path)) continue;
     const row = assets.get(path), bytes = out.get("site/" + path);
-    const group = /^sdk\/cpp\/(fs|wasi)\.mjs$/.test(path) ? "web"
-      : path.match(/^sdk\/(rust|cargo|cpp)\//)?.[1] ?? "web";
+    const group = /^(?:units\/)?sdk\/cpp\/(fs|wasi)\.mjs$/.test(path) ? "web"
+      : path.match(/^(?:units\/)?sdk\/(rust|cargo|cpp)\//)?.[1] ?? "web";
     files.push([path.split("/").map(encodeURIComponent).join("/"), row?.hash ?? await sha256(bytes), row?.size ?? bytes.length, group]);
   }
   const version = await sha256(encode(JSON.stringify({html,files,worker})));

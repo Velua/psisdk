@@ -31,6 +31,11 @@ impl Builder<'_> {
             graph["compilerSha256"] == crate::install::units().files["sdk/rust/rustc.wasm"],
             "Wrong rustc for units libraries"
         );
+        let test_kit = plan["units"]
+            .as_array()
+            .context("Expected units")?
+            .iter()
+            .any(|u| u["kit"] == true);
         for entry in graph["files"].as_array().context("Missing units inputs")? {
             let sha = entry["sha256"].as_str().context("Dependency digest")?;
             let path = entry["path"]
@@ -46,11 +51,25 @@ impl Builder<'_> {
                     == Some(sha),
                 "Inconsistent dependency inventory"
             );
-            write(dir, path, &read(&key)?)?;
+            if let Some(file) = path.strip_prefix("work/kit/") {
+                if test_kit {
+                    write(
+                        dir,
+                        &format!("work/application/test-chain/kit/{file}"),
+                        &read(&key)?,
+                    )?;
+                }
+            } else {
+                write(dir, path, &read(&key)?)?;
+            }
         }
         let base = dir.join("work/application");
         for (p, b) in &project {
-            write(&base, p, b)?;
+            // Match the editor. The prepared C++ translation units belong
+            // only to Clang's private work tree and are invisible to rustc.
+            if !p.starts_with("__psidk_cpp__/") {
+                write(&base, p, b)?;
+            }
         }
         let ws = Workspace {
             spec,
@@ -70,8 +89,8 @@ impl Builder<'_> {
             ensure!(!ready.is_empty(), "Unresolved units dependency");
             for (name, role, bytes) in self.parallel(&ready, |u| {
                 let ty = match u.role.as_str() {
-                    "service" | "query" | "library" => "rlib",
-                    _ => "cdylib",
+                    "plugin" | "cli" | "worker" => "cdylib",
+                    _ => "rlib",
                 };
                 Ok((u.name.clone(), ty, ws.compile(u, ty, None, &libs)?))
             })? {
@@ -83,18 +102,31 @@ impl Builder<'_> {
             }
             pending = rest;
         }
+        if test_kit {
+            let mut unit = ws.spec.units["pside-test-chain"].clone();
+            unit.cfg = vec![r#"feature="live""#.into()];
+            for name in ["test-chain", "debug-service"] {
+                if name == "debug-service" {
+                    unit.cfg.push(r#"feature="debug-hooks""#.into());
+                }
+                products.insert(
+                    format!("kit/{name}"),
+                    ws.compile(&unit, "cdylib", None, &libs)?,
+                );
+            }
+        }
         let reflection = plan["reflectionSource"]
             .as_str()
             .context("Schema helper")?
             .as_bytes();
         let wrapper = read("service.rs")?;
         let mut helpers = Vec::new();
-        for u in list
-            .iter()
-            .filter(|u| matches!(u.role.as_str(), "service" | "query"))
-        {
+        for u in list.iter().filter(|u| {
+            matches!(u.role.as_str(), "service" | "query" | "validate")
+                || u.role.starts_with("index.")
+        }) {
             let local = format!("@{}", u.name);
-            let reflect = format!("reflect_{}", u.role);
+            let reflect = format!("reflect_{}", u.role.replace('.', "_"));
             let psio = u.externs.get("psio").context("Service needs psio")?;
             helpers.push((
                 reflect.clone(),
@@ -144,6 +176,7 @@ impl Builder<'_> {
         if mode.debug {
             recipe["optLevel"] = "0".into();
         }
+        products.extend(super::unit_cpp::build(self, &plan, &project, mode.debug)?);
         Ok(vm.call("unitFinish", recipe, products)?.1)
     }
 }

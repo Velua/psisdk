@@ -1,3 +1,4 @@
+import { ReleaseBudget } from "../files.mjs";
 import { safePath } from "./files.mjs";
 const prefix = "source/";
 const check = (condition, reason) => {
@@ -20,17 +21,16 @@ function pathOf(name) {
   );
   return name;
 }
-function copyTree(tree, copy = true) {
+function copyTree(tree, copy = true, snapshot = false) {
   check(tree instanceof Map, "Choose a folder of files.");
   check(tree.size <= 4096, "A verification folder exceeds 4,096 files.");
   const out = new Map(),
     aliases = new Map();
-  let bytes = 0;
+  const budget = new ReleaseBudget();
   for (const [path, data] of tree) {
     const parts = pathOf(path).split("/");
     check(data instanceof Uint8Array, "Expected file bytes at " + path);
-    bytes += data.length;
-    check(bytes <= 64 * 1024 * 1024, "A verification folder exceeds 64 MiB.");
+    budget.add(path, data.length);
     let parent = "";
     for (const [index, part] of parts.entries()) {
       const file = index === parts.length - 1;
@@ -46,6 +46,7 @@ function copyTree(tree, copy = true) {
     }
     out.set(path, copy ? new Uint8Array(data) : data);
   }
+  budget.finish({snapshot});
   return out;
 }
 function reserved(path) {
@@ -64,7 +65,7 @@ function split(tree) {
   return { source, release };
 }
 export function extractSource(bundle) {
-  return split(copyTree(bundle)).source;
+  return copyTree(split(copyTree(bundle, false, true)).source);
 }
 function sourcePath(path) {
   check(
@@ -77,12 +78,12 @@ function sourcePath(path) {
   );
 }
 export function withSource(source, release) {
-  const out = copyTree(release);
+  const out = copyTree(release, false);
   for (const path of out.keys())
     check(!reserved(path), "The release already contains a source/ snapshot.");
   for (const [path, bytes] of copyTree(source)) {
     sourcePath(path);
     out.set(prefix + path, bytes);
   }
-  return copyTree(out, false);
+  return copyTree(out, false, true);
 }

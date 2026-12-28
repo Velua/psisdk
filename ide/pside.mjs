@@ -13,7 +13,7 @@ import {
 import { spawnSync } from "node:child_process";
 import { parseArgs } from "node:util";
 import { home, readTree, createTree, publish, serve } from "./host.mjs";
-import { safePath, byteCount, textFile, fingerprint } from "./files.mjs";
+import { safePath, byteCount, textFile, fingerprint, maxReleaseZip, sdkBytes, sdkAsset, sdkFileBytes, ReleaseBudget } from "./files.mjs";
 import { createProject, localInput } from "./project.mjs";
 import {checkPinned as checkSDK,toolchain} from "./pinned.mjs";
 import { profile, record, recordText } from "./provenance.mjs";
@@ -76,12 +76,13 @@ async function candidate(path) {
   const meta = await lstat(root);
   if (meta.isFile()) {
     const { unpack } = await import("./archive.mjs");
-    return unpack(await checkedRead(root, maxBytes));
+    return unpack(await checkedRead(root, maxReleaseZip));
   }
   if (!meta.isDirectory())
     throw Error("Choose an app ZIP or folder without links.");
   const result = new Map();
-  let remaining = maxBytes, sdkBudget = 512 * 1024 * 1024,
+  const budget = new ReleaseBudget();
+  let remaining = maxBytes, sdkBudget = sdkBytes,
     count = 0;
   async function visit(folder, prefix) {
     for await (const entry of await opendir(folder)) {
@@ -94,8 +95,9 @@ async function candidate(path) {
       } else {
         if (!entry.isFile() || result.has(key) || result.size >= 4096)
           throw Error("Expected up to 4,096 distinct regular files.");
-        const sdk = key.startsWith("site/sdk/");
-        const bytes = await checkedRead(file, sdk ? sdkBudget : remaining);
+        const sdk = sdkAsset(key);
+        const bytes = await checkedRead(file, sdk ? Math.min(sdkBudget, sdkFileBytes) : remaining);
+        budget.add(key, bytes.length);
         if (sdk) sdkBudget -= bytes.length;
         else remaining -= bytes.length;
         result.set(key, bytes);
@@ -103,6 +105,7 @@ async function candidate(path) {
     }
   }
   await visit(root, "");
+  budget.finish({snapshot:true});
   return result;
 }
 function clean(text) {

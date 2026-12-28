@@ -439,7 +439,7 @@ async function mount(fs, graph, projectRoot, attempt) {
       await bytes("rust/" + lib),
     );
   // Bounded reads avoid retaining a second copy of the entire SDK.
-  const queue = graph.files.slice();
+  const queue = graph.files.filter(file=>attempt.testKit || !file.path.startsWith("/work/kit/"));
   const paths = new Set();
   await Promise.all(
     Array.from({ length: 4 }, async () => {
@@ -465,7 +465,9 @@ async function mount(fs, graph, projectRoot, attempt) {
           raw.length === size && (await sha(raw)) === sha256,
           "Damaged Cargo SDK input " + path,
         );
-        mountInput(fs, file, raw, attempt);
+        if (path.startsWith("/work/kit/") && attempt.testKit)
+          fs.writeFile(projectRoot + "/test-chain/kit/" + path.slice("/work/kit/".length), raw);
+        else mountInput(fs, file, raw, attempt);
       }
     }),
   );
@@ -474,7 +476,7 @@ async function mount(fs, graph, projectRoot, attempt) {
 // Only these files enter the compiler filesystem. The preview cache uses
 // exactly the same predicate, including files read by Rust macros.
 export const isCargoSource = (path) =>
-  /^(?:Cargo\.toml$|pside\.(?:json|lock)$|dependencies\.lock$|[a-z][a-z0-9]*_package\.rs$|tests\/.+\.rs$|(?:services|shared|client|cli|core|verify|service|query-service|client-plugin|cli-view|libraries|deps)\/)/.test(
+  /^(?:Cargo\.toml$|pside\.(?:json|lock)$|dependencies\.lock$|[a-z][a-z0-9]*_package\.rs$|tests\/.+\.rs$|starter_names\.rs$|(?:templates|services|shared|client|cli|core|verify|service|query-service|client-plugin|cli-view|libraries|deps)\/)/.test(
     path,
   );
 export async function loadClang(load = bytes) {
@@ -504,8 +506,10 @@ export async function cargoDriver(project, log = () => {}, attempt = {}, cache, 
 // and linker are exactly the same as for the installed Cargo profiles.
 export async function unitDriver(project, log = () => {}, {recipe,cache} = {}) {
   const graph = JSON.parse(text.decode(await read("manifest.json")));
+  const { unitPlan } = await import("./units.mjs");
+  const testKit = unitPlan(project,graph).some(u=>u.kit);
   const driver = await driverRuntime({
-    project, graph, log, tools: await cargoTools(), attempt: {}, recipe, cache,
+    project, graph, log, tools: await cargoTools(), attempt: {testKit}, recipe, cache,
     units: new Map(), projectRoot: "/work/application",
   });
   return { graph, driver };
@@ -653,6 +657,7 @@ async function driverRuntime({project, graph, tools, log, attempt, cache, debugC
   const wrapper = await read("service.rs");
   return {
     root: projectRoot,
+    cache,
     debug: recipe?.name === "debug",
     optLevel: recipe?.optLevel,
     units,

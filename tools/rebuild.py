@@ -43,7 +43,12 @@ def main():
         else:
             base = repo if (repo / "ide" / key).is_file() else kit
         source = base / "ide" / key
-        if (source.is_symlink() or not source.resolve().is_relative_to(base / "ide")
+        test = repo / "native/src/browser_cmd/tests" / key
+        if "/" not in key and key.endswith(".mjs") and test.is_file():
+            base = repo / "native/src/browser_cmd"
+            source = test
+        trusted = base / ("tests" if source == test else "ide")
+        if (source.is_symlink() or not source.resolve().is_relative_to(trusted)
                 or not source.is_file() or digest(source) != sha):
             raise ValueError("Missing or incorrect input " + key)
         output = editor / key

@@ -1,5 +1,11 @@
 // Maintained hosted module list shared by development assembly and standalone source export.
 export const siteSources = [
+  "unit-cpp.mjs",
+  "test-compiler.mjs",
+  "test-worker.mjs",
+  "test-runner.mjs",
+  "performance.mjs",
+  "test-bundle-worker.mjs",
   "index.html",
   "mark.svg",
   // A verified release is also a CLI SDK. These modules are Node entry

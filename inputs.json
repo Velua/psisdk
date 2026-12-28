@@ -1,12 +1,12 @@
 {
   "compilerRelease": "https://github.com/gofractally/wasm-toolchain/releases/tag/v0.1.0-rc.1",
   "handles": {
-    "cargo": "bafkreihriii3cme2iamimo7zdsdr5c3n4ucjjwozfq5v35kukp26gx3pqm",
-    "cpp": "bafkreiblcbuwkpj5t52mlpmsfday5mdz7tzjx4yuiit63mo4qa54xdte34",
-    "rust": "bafkreif67rwhbvvoza7yqgra562fvaho555hwttgwftotn7r3wout2blve",
-    "self": "bafkreigohcdcgbbpns7zj2runryvns4fmwfdjwienbfrcxuu45ndysb4cu",
-    "units": "bafkreiglxsnihprd4ykvxnvgrbupp576nanqkcpdzoy4rqdgr2h6xooq4m",
-    "web": "bafkreif334voe3khzt6bbmjpdedwczek3wffhcwurb57bkdkigyjbmygju"
+    "cargo": "bafkreidml6n7qw253zqfrqabi4xclb3sjk2a5esedttnp5pzr3kjantagy",
+    "cpp": "bafkreifkdyeufqyezldifzu6cfypw4e5snhparrbqkiflmebzz6eowaqoa",
+    "rust": "bafkreiatou3gfsarqqcvn4rlt43lsave2nvisutkp3xht6ujefwcqgvjqe",
+    "self": "bafkreicpafx2j3lfyn4jlh577qbmwj6xyqakqjugf5lukcxbtb3kqo247e",
+    "units": "bafkreifr3shaog7z4hk7f2xo7zldom562qgmoemi4e6ofcvfv43mi4fsm4",
+    "web": "bafkreiexr2elwrcglq5nxfey7jzyr3434bdiwld3bp7dmufwj3akl5oldi"
   },
   "native": {
     "clpsi": "03150d2526c12e0f3d00d1bd406ba77f3adf4cb242e99a9e6323ffc5be39d846",
@@ -19,12 +19,12 @@
     "vault.wasm": "42ab15a0e319623aa89b9b3492b4e9367385be1e3a1361119932f8f83c0c6c08"
   },
   "profiles": {
-    "cargo": "b7314c7fb4255dce139bbcd77c6e8bd31703f087150f25d20e5832b75268b74f",
-    "cpp": "b7c2a19c52d82127cdeb91c9bcbb63b281a8fca854fc9713c8de6d393ff08656",
-    "rust": "296c58c4efa7283150fa2770165b66f242bc0213b961ce1233d725c3f588aba0",
-    "self": "c71f11e933464bf897ed9d640eb09595edcfa224dd85aae4d2e3c11ee182f230",
-    "units": "dfe36df57ad69db02f0f0069845299aac02445bc3670f8364d3f474919b1e40a",
-    "web": "fcb992001d259eadce3f913d8d1c1e47725af8c864a204c73944e12688847722"
+    "cargo": "c87f17a6d189a463d8016b2e22c6e031f622b0d8358276ecae2065c84e745db9",
+    "cpp": "d1d003cf22f0c4471cb1bfa22b63ab76582b82d37449edbe1835f01fb293119b",
+    "rust": "708a3ee6886baf9cb43271497c1ced28e2c9582983cd93c2704105e8326c02c7",
+    "self": "dc005d9a51037c9dfb889b1376acb393346f6ca516517601217904030620fad9",
+    "units": "15ed3ae2b56af3610eddd292193f24de76bd46d03b7a6bf8090f592911e3d0d8",
+    "web": "ee6f3523e6c1f69dd7662ce273511c377b5d401e5f54d2bbb1c235af8323ad34"
   },
   "psio": "https://github.com/gofractally/psio/tree/c9504032f069cdb49c6d6b7f6cf6a7add4a0413d",
   "source": "https://github.com/gofractally/psibase/tree/becb3265e6d1c9854b3ae8d80a005c6088356b3d",

@@ -18,7 +18,7 @@ const entries = new Map();
 // Same logical to physical mapping as tools/pack_units.py and network/project.mjs.
 const local = new Set(["cargo-driver", "cargo-schema", "cargo", "files",
   "interface-bindings", "pinned", "provenance", "unit-driver", "unit-project",
-  "unit-web", "units", "verify"].map(name=>name+".mjs"));
+  "unit-web", "unit-assets", "unit-hosted", "unit-interfaces", "units", "verify"].map(name=>name+".mjs"));
 const filenames = ["release.json", "units.json",
   ...Object.values(release.packs).map(pack => pack.name), units.archive.name,
   ...["psidk","clpsi"].flatMap(cli => ["linux-x86_64", "macos-arm64"].map(os => cli + "-" + os + ".tar.gz"))];

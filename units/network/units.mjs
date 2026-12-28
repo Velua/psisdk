@@ -26,85 +26,112 @@ const validRoot = (path) =>
   /^[a-zA-Z0-9][a-zA-Z0-9_-]*(?:\/[a-zA-Z0-9][a-zA-Z0-9_-]*)*$/.test(path);
 const clients = { plugin: "client/client-plugin.wasm", cli: "cli/cli.wasm" };
 
-// Only direct, named rlibs of the SDK. The driver checks the SDK's bytes
-// against its manifest. Ambiguous versions and host/proc-macro files are
-// deliberately not candidates.
+// Each prepared file and this manifest are covered by the profile lock.
+// Additional versions must be exported explicitly, including the active
+// feature set. A transitive compiler input is not an implicit alternative.
 function libraries(graph) {
-  const result = new Map();
-  for (const { path } of graph.files) {
+  const files = new Map();
+  for (const {path} of graph.files) {
     const m = /^\/deps\/(lib([a-z][a-z0-9_]*)(?:-[0-9a-f]{16})?\.rlib)$/.exec(path);
-    if (m) result.set(m[2], result.has(m[2]) ? null : m[1]);
+    if (m) {
+      if (!files.has(m[2])) files.set(m[2], new Set());
+      files.get(m[2]).add(m[1]);
+    }
   }
-  return result;
+  return (dep, consumer) => {
+    const name = symbol(dep.package), versions = files.get(name);
+    const info = dep.label + " in " + consumer;
+    const bound = Object.hasOwn(graph.bindings ?? {},name) ? graph.bindings[name] : undefined;
+    if (bound === undefined) {
+      check(versions?.size === 1, "Unknown or ambiguous dependency " + info + ". Use a prepared SDK library or a local path.");
+      return [...versions][0];
+    }
+    if (typeof bound === "string") {
+      check(versions?.has(bound), "Invalid SDK binding " + info);
+      return bound;
+    }
+    check(Array.isArray(bound), "Invalid SDK binding " + info);
+    const compatible = bound.filter(({filename,features,version}) =>
+      versions?.has(filename) && Array.isArray(features) && dep.features.every(f=>features.includes(f)) &&
+      matchesVersion(dep.version, version));
+    check(compatible.length === 1, "No unique SDK binding for " + info + " (" +
+      [dep.version, ...dep.features].filter(Boolean).join(", ") + ")");
+    return compatible[0].filename;
+  };
+}
+
+// Match the exact and partial caret requirements used by the prepared
+// profiles. Unsupported ranges require a new reviewed binding.
+function matchesVersion(requirement, version) {
+  if (requirement === undefined || requirement === "*") return true;
+  if (!version || !/^\d+\.\d+\.\d+$/.test(version)) return false;
+  if (requirement.startsWith("=")) return requirement.slice(1) === version;
+  if (!/^\^?\d+(?:\.\d+){0,2}$/.test(requirement)) return false;
+  const wanted = requirement.replace(/^\^/,"").split(".").map(Number);
+  const actual = version.split(".").map(Number);
+  for (let i=0; i<wanted.length; i++) {
+    if (actual[i] !== wanted[i]) return actual[i] > wanted[i] && wanted.slice(0,i).some(Boolean);
+  }
+  return true;
+}
+
+const isClient = role => role === "worker" || Object.hasOwn(clients,role);
+const isIndex = role => /^index\.[1-9][0-9]{0,2}$/.test(role) && Number(role.slice(6)) <= 252;
+const isServer = role => ["service", "query", "validate"].includes(role) || isIndex(role);
+function serviceFile(app, deployment, role) {
+  const path = app.units.find(part => part.role === role)?.file;
+  const suffix = role === "service" ? "" : role === "query" ? "+1" :
+    role === "validate" ? "+255" : "+" + (Number(role.slice(6))+1);
+  check(path?.startsWith("server/") && path.endsWith(".wasm") && deployment.code?.[path] === suffix,
+    "Mismatched code mapping for " + role);
+  return {output:path, account:app.account+suffix};
 }
 
 export function unitPlan(project, graph) {
-  const { units } = projectPlan(project).manifest;
+  const {manifest,app,deployment} = projectPlan(project);
+  const {units} = manifest;
   check(Array.isArray(units) && units.length && units.length <= 64, "Expected 1–64 Rust units.");
-  const sdk = libraries(graph),
-    seen = new Map(),
-    roles = new Set(),
-    roots = new Set();
+  const library = libraries(graph), seen = new Map(), roles = new Set(), roots = new Set();
   const plan = [];
   for (const unit of units) {
-    check(
-      unit &&
-        typeof unit === "object" &&
-        Object.keys(unit).every((k) => ["root", "name", "role", "dependencies"].includes(k) || (unit.role === "worker" && k === "output")),
-      "Invalid Rust unit fields.",
-    );
-    const { name, root, role, dependencies } = unit;
+    const { name, root, role, entry, requirements, features } = unit;
     check(validName(name) && validRoot(root), "Invalid Rust unit name or source root.");
     const alias = symbol(name);
-    check(
-      !seen.has(alias) && !sdk.has(alias) && !["std", "core", "alloc", "proc_macro"].includes(alias),
-      "Conflicting Rust crate " + name,
-    );
+    check(!seen.has(alias) && !["std", "core", "alloc", "proc_macro"].includes(alias),
+      "Conflicting Rust crate " + name);
     check(!roots.has(root.toLowerCase()), "Duplicate Rust unit directory " + root);
     roots.add(root.toLowerCase());
-    check(
-      ["library", "service", "query", "worker"].includes(role) || Object.hasOwn(clients, role),
-      "Unknown Rust unit role in " + name,
-    );
-    if (role === "worker")
-      check(typeof unit.output === "string" && /^site\/[A-Za-z0-9_-]{1,80}\.wasm$/.test(unit.output),
-            "Choose a worker output such as site/worker.wasm.");
-    if (role === "query") check(roles.has("service"), "Declare a service before its query.");
-    if (role !== "library") {
+    check(role === "library" || isServer(role) || isClient(role),
+      "Unknown Rust unit role in " + name);
+    if (role !== "library" && role !== "worker") {
       check(!roles.has(role), "Duplicate Rust output " + role);
       roles.add(role);
     }
-    check(Array.isArray(dependencies) && dependencies.length <= 128, "Invalid dependencies in " + name);
+    check(requirements.length <= 128, "Invalid dependencies in " + name);
     const externs = Object.create(null);
-    for (const dep of dependencies) {
-      check(validName(dep), "Invalid dependency name in " + name);
-      const key = symbol(dep),
-        other = seen.get(key);
-      check(!Object.hasOwn(externs, key), "Duplicate dependency " + dep + " in " + name);
-      if (other) {
-        check((other.role === "library" || (role === "query" && other.role === "service")) && other.name === dep, "Expected a library named " + dep);
-        externs[key] = "@" + dep;
+    for (const dep of requirements) {
+      check(validName(dep.label) && validName(dep.package), "Invalid dependency name in " + name);
+      const key = symbol(dep.label);
+      check(!Object.hasOwn(externs, key), "Duplicate dependency " + dep.label + " in " + name);
+      if (dep.local) {
+        const other = seen.get(symbol(dep.package));
+        // Service, indexer and validator crates are reusable rlibs. The
+        // exported client and terminal targets are linked as cdylibs only.
+        check(other?.name === dep.package && !isClient(other.role),
+          "Expected a linkable Rust library named " + dep.package + " in " + name);
+        externs[key] = "@" + dep.package;
       } else {
-        check(
-          sdk.get(key),
-          "Unknown or ambiguous dependency " +
-            dep +
-            " in " +
-            name +
-            ". Declare source libraries before their consumers.",
-        );
-        externs[key] = sdk.get(key);
+        externs[key] = library(dep, name);
       }
     }
-    const entry = root + "/src/lib.rs";
-    check(project.has(entry), "Missing " + entry);
+    check(project.has(entry) && entry.startsWith(root+"/src/"), "Invalid or missing Rust entry " + entry);
     const files = [];
     for (const [file, data] of project) {
       if (!file.startsWith(root + "/")) continue;
       const part = file.slice(root.length + 1);
       check(
         !/(^|\/)build\.rs$/.test(part) &&
-          !/\.(?:rlib|rmeta|wasm|so|dylib|dll|o|a|exe|bin)$/i.test(part.replace(/^schema\.bin$/, "")),
+          !/\.(?:rlib|rmeta|wasm|so|dylib|dll|o|a|exe|bin)$/i.test(part.replace(/^(?:.*\/)?schema\.bin$/, "")),
         "Build scripts and binary inputs are unavailable in Rust units: " + file,
       );
       if (!part.startsWith("src/") && part !== "schema.bin") continue;
@@ -116,10 +143,18 @@ export function unitPlan(project, graph) {
       if (part !== "schema.bin") decoder.decode(data);
       files.push(file);
     }
+    const hasKit = name === "pside-test-chain" && root === "test-chain";
+    if (hasKit) {
+      check(graph.files.some(file => file.path === "/work/kit/services.json"), "The SDK is missing the prepared test-chain kit.");
+      check(![...project.keys()].some(path=>path.startsWith(root+"/kit/")), "Source must not override the prepared test-chain kit.");
+    }
     seen.set(alias, unit);
-    plan.push({ name, root, entry, role, externs, files, ...(role === "worker" ? { output: unit.output } : {}) });
+    plan.push({name,root,entry,role,externs,files,cfg:features.map(f=>'feature="'+f+'"'),
+      ...(isServer(role) ? serviceFile(app,deployment,role) : {}),
+      ...(role === "worker" ? {output:unit.output} : {}),
+      ...(hasKit ? {kit:true} : {})});
   }
-  check(roles.size, "Declare a service, plugin or CLI output.");
+  check(roles.size || plan.some(u=>u.role === "worker"), "Declare a service, plugin or CLI output.");
   return plan;
 }
 
@@ -136,23 +171,25 @@ async function service(project, driver, unit, files, hasQuery) {
   );
   check(unit.externs.psio, "The service needs the pinned psio dependency.");
   const source = reflectionSource;
-  const raw = await driver.helper("reflect_" + unit.role, source, {
+  const raw = await driver.helper("reflect_" + unit.role.replace(".", "_"), source, {
     application: "@" + unit.name,
     psio: unit.externs.psio,
   });
   const query = unit.role === "query";
-  const account = query ? app + "+1" : app;
+  const account = unit.account;
   const reflected = await generateBindingSchemas(driver.tools.schema(raw), [account]);
   const schema = json(reflected.get(account));
   check(!query || schema.actions.serveSys, "The query service must implement serveSys.");
-  const server = query ? null : hasQuery ? app + "+1" : schema.actions.serveSys ? app : null;
-  const info = encode({ flags: [], server, schema });
+  check(!isIndex(unit.role) || schema.actions.index, "An index service must implement index.");
+  check(unit.role !== "validate" || schema.actions.verifySys, "The validator must implement verifySys.");
+  const server = unit.role !== "service" ? null : hasQuery ? app + "+1" : schema.actions.serveSys ? app : null;
+  const info = encode({ flags: unit.role === "validate" ? ["isVerify"] : [], server, schema });
   const records = new Map([["service.schema.json", info]]);
   const linked = await driver.service(unit.name);
   const code = driver.debug ? linked : driver.tools.finish(await optimizeService(linked, driver.optLevel));
   const wasm = embedSchemas(code, records);
   verifySchemas(wasm, records);
-  const stem = "server/" + app + (query ? "-query" : "");
+  const stem = unit.output.slice(0, -".wasm".length);
   files.set(stem + ".wasm", wasm);
   files.set(stem + ".schema.json", encode(schema));
 }
@@ -171,15 +208,13 @@ export async function compileUnits(project, driver, graph, log = () => {}) {
       driver.fs.writeFile(driver.root + "/" + path, bytes);
     }
     const { name, root, entry, role, externs } = unit;
-    const type = role === "worker" || Object.hasOwn(clients, role) ? "cdylib" : "rlib";
-    driver.units.set(name, { root, entry, externs, types: [type], package: { description: name }, cfg: [] });
+    const type = isClient(role) ? "cdylib" : "rlib";
+    driver.units.set(name, { root, entry, externs, types: [type], package: { description: name }, cfg: unit.cfg });
     log("Rust  " + role + " · " + name);
     const bytes = await driver.compile(name, type);
-    if (role === "service" || role === "query")
+    if (isServer(role))
       await service(project, driver, unit, files, plan.some((u) => u.role === "query"));
     else if (role === "worker") {
-      // Web workers supply their own imports and do not use the plugin ABI.
-      // Validate without instantiating application code in the compiler.
       check(WebAssembly.validate(bytes), "Invalid worker module " + name);
       files.set(unit.output, bytes);
     } else if (type === "cdylib") {
@@ -192,6 +227,22 @@ export async function compileUnits(project, driver, graph, log = () => {}) {
         );
       files.set(clients[role], linked);
     }
+  }
+  const chain=plan.find(unit=>unit.kit);
+  if (chain) {
+    const spec=driver.units.get(chain.name);
+    spec.types.push("cdylib");
+    for (const name of ["test-chain","debug-service"]) {
+      spec.cfg=['feature="live"'];
+      if (name==="debug-service") spec.cfg.push('feature="debug-hooks"');
+      const bytes=driver.kitModule ? driver.kitModule(name) : await driver.compile(chain.name,"cdylib");
+      check(bytes && WebAssembly.validate(bytes),"Invalid kit module "+name);
+      files.set("site/sdk/"+name+".wasm",bytes);
+    }
+  }
+  if (projectPlan(project).manifest.cppUnits?.length) {
+    const {compileUnitCpp} = await import("../unit-cpp.mjs");
+    await compileUnitCpp(project, driver, files, log);
   }
   return files;
 }

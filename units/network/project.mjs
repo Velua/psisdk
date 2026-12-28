@@ -32,6 +32,9 @@ const local = new Set([
   "unit-driver.mjs",
   "unit-project.mjs",
   "unit-web.mjs",
+  "unit-assets.mjs",
+  "unit-hosted.mjs",
+  "unit-interfaces.mjs",
   "units.mjs",
   "verify.mjs",
 ]);

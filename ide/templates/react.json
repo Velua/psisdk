@@ -14,5 +14,8 @@
   "terms-of-service.md",
   "test/listing.test.mjs",
   "test/project.test.mjs",
-  "test/ui.json"
+  "test/ui.json",
+  "tests/suite.json",
+  "tests/test.ts",
+  "tests/web.ts"
 ]

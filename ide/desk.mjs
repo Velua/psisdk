@@ -11,14 +11,14 @@ import { apiCatalog, showApi, linkedAccounts, builtAccounts, projectService, } f
 import { publisher } from "./publish.mjs";
 import { deployment, rebindProject } from "./deploy-panel.mjs";
 import { applicationGroups, binaryDetails, projectInfo, selectImplementation, } from "./app-view.mjs";
-import { homeShell } from "./home-shell.mjs";
+import { homeShell, previewPage } from "./home-shell.mjs";
 import { selfPreview } from "./self-preview.mjs";
 import { attachDeveloper } from "./developer-view.mjs";
 import { verification } from "./verify-panel.mjs";
 import { playground } from "./playground.mjs";
 import { exampleSource } from "./example-source.mjs";
 import { prompt as promptText, inPreview, decodeChecks, parseReply, } from "./prompt.mjs";
-import { commit, checkout, bundle, normalizeRepo, workingTreeId } from "./git.mjs";
+import { commit, checkout, bundle, normalizeRepo, treeId, workingTreeId } from "./git.mjs";
 import { attachBranches } from "./git-panel.mjs";
 import { readRepo, writeRepo, sameRepo, storeError } from "./git-store.mjs";
 import { signingOptions, attachGitApp } from "./git-app.mjs";
@@ -516,6 +516,11 @@ function box(title, info) {
     $("frame").replaceChildren(d);
 }
 function invalidate() {
+    stopTests();
+    testChecks.replaceChildren();
+    testStatus("Run all browser tests and local chain scenarios in this project.");
+    if (testCenter.open)
+        testCenter.close();
     debugPanel.invalidate();
     stopCheck();
     $("ui-test").hidden = true;
@@ -1220,6 +1225,124 @@ $("ui-test").onclick = () => {
         say(messageOf(e));
     }
 };
+const testCenter = $("test-center"), testChecks = $("test-checks");
+let testJob;
+const testStatus = (message, state = "") => {
+    $("test-summary").textContent = message;
+    $("test-summary").className = state;
+};
+function stopTests() {
+    if (!testJob)
+        return;
+    testJob.abort();
+    testJob = undefined;
+    $("test-run").disabled = false;
+    $("test-stop").disabled = true;
+    testStatus("Stopped");
+}
+function testLocation(path, name, error, parent) {
+    const match = /([\w./-]+\.[cm]?[jt]sx?):(\d+)(?::(\d+))?/.exec(error);
+    if (match && files.has(match[1]))
+        path = match[1];
+    if (!files.has(path) || !textFile(path))
+        return;
+    const source = text(files.get(path));
+    // Prefer an explicit diagnostic. Bundled tests may only report a case name.
+    const offset = match && match[1] === path
+        ? source.split("\n").slice(0, Number(match[2]) - 1).reduce((n, s) => n + s.length + 1, 0)
+        : name ? source.indexOf(name) : -1;
+    const line = offset >= 0 ? ":" + source.slice(0, offset).split("\n").length : "";
+    const button = node("button", path + line, "plain");
+    button.dataset.path = path;
+    button.onclick = () => {
+        testCenter.close();
+        openFile(path, true, false, Math.max(offset, 0));
+        if (matchMedia("(pointer: fine)").matches)
+            (vimEditor || edit).focus();
+    };
+    parent.append(button);
+}
+function showTests() {
+    $("test-project").textContent = projectName();
+    testCenter.showModal();
+}
+$("tests").onclick = $("mobile-tests").onclick = showTests;
+$("test-close").onclick = () => testCenter.close();
+testCenter.onclose = $("test-stop").onclick = stopTests;
+$("test-run").onclick = async () => {
+    if (testJob)
+        return;
+    const job = testJob = new AbortController();
+    const { signal } = job;
+    const source = new Map(files), release = built;
+    const manifest = "tests/suite.json";
+    let entry = manifest;
+    $("test-run").disabled = true;
+    $("test-stop").disabled = false;
+    testChecks.replaceChildren();
+    testStatus("Loading tests…", "running");
+    try {
+        const module = "./test-runner.mjs";
+        const runtime = await import(module);
+        signal.throwIfAborted();
+        if (!runtime.hasTests(source)) {
+            testStatus("No tests found. Add tests/suite.json or tests/chain.json to this project.");
+            return;
+        }
+        const artifacts = new Map();
+        if (source.has(manifest)) {
+            const suite = JSON.parse(text(source.get(manifest)));
+            if (typeof suite.entry === "string" && source.has(suite.entry))
+                entry = suite.entry;
+            // Match the worker's source tree before reusing any successful build.
+            // Pass only requested outputs. The test compiler builds missing ones.
+            if (release && suite.artifacts?.length && await treeId(source) === release.tree)
+                for (const path of suite.artifacts) {
+                    const bytes = release.files.get(path);
+                    if (bytes)
+                        artifacts.set(path, bytes);
+                }
+        }
+        signal.throwIfAborted();
+        const result = await runtime.testSession()(source, {
+            signal, artifacts, log: line => { if (!signal.aborted)
+                testStatus(line, "running"); },
+        });
+        if (signal.aborted)
+            return;
+        const { passed, failed, skipped, wallMs } = result;
+        testStatus(`${passed} passed · ${failed} failed · ${skipped} skipped · ${(wallMs / 1000).toFixed(2)} s`, failed ? "failed" : "passed");
+        for (const suite of result.suites) {
+            const group = node("details", "");
+            group.open = suite.checks.some(c => c.state === "failed");
+            group.append(node("summary", suite.name + " · " + suite.checks.length));
+            for (const check of suite.checks) {
+                const row = node("div", "", "test-case");
+                row.append(node("span", check.state, check.state), node("strong", check.name));
+                if (check.error)
+                    row.append(node("pre", check.error));
+                if (check.state === "failed")
+                    testLocation(suite.chain ? suite.name : entry, check.name, check.error || "", row);
+                group.append(row);
+            }
+            testChecks.append(group);
+        }
+    }
+    catch (error) {
+        if (signal.aborted)
+            return;
+        testStatus("Tests could not run", "failed");
+        testChecks.append(node("pre", messageOf(error)));
+        testLocation(entry, "", messageOf(error), testChecks);
+    }
+    finally {
+        if (testJob === job) {
+            testJob = undefined;
+            $("test-run").disabled = false;
+            $("test-stop").disabled = true;
+        }
+    }
+};
 const primaryScript = "tests/chain.json";
 const showChain = attachChainPanel({
     current(selected) {
@@ -1369,14 +1492,7 @@ function present(result, test = false) {
         }
         return;
     }
-    const code = b64(result.preview ?? result.files.get("site/app.js")), css = b64(result.files.get("site/app.css") || new Uint8Array());
-    const raw = text(result.files.get("site/index.html"));
-    const policy = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src data: 'wasm-unsafe-eval'; style-src data: 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'\">";
-    frame.srcdoc =
-        policy +
-            raw
-                .replace('src="./app.js"', 'src="data:text/javascript;base64,' + code + '"')
-                .replace('href="./app.css"', 'href="data:text/css;base64,' + css + '"');
+    frame.srcdoc = previewPage(result.files, result.preview, b64);
     if (test)
         frame.srcdoc += checkScript(frame);
     const icon = result.files.get("appstore/img/icon.svg");
