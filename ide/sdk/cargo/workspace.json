@@ -1,0 +1,698 @@
+{
+  "tickets": {
+    "cli-view/Cargo.toml": {
+      "dependencies": {
+        "psibase_client_plugin": {
+          "features": [
+            "view"
+          ],
+          "path": "../../../../rust/psibase_client_plugin"
+        },
+        "psio": {
+          "workspace": true
+        },
+        "psio-pql-macros": {
+          "path": "../../../../external/psio/rust/psio-pql-macros"
+        },
+        "ratatui": {
+          "default-features": false,
+          "version": "0.29"
+        },
+        "tickets-client-api": {
+          "path": "../client-plugin/api",
+          "version": "0.29.0"
+        }
+      },
+      "lib": {
+        "crate-type": [
+          "cdylib",
+          "rlib"
+        ],
+        "path": "../cli/tickets_cli.rs"
+      },
+      "package": {
+        "description": "Tickets app",
+        "edition": {
+          "workspace": true
+        },
+        "name": "tickets-cli-view",
+        "publish": {
+          "workspace": true
+        },
+        "rust-version": {
+          "workspace": true
+        },
+        "version": {
+          "workspace": true
+        }
+      },
+      "test": [
+        {
+          "name": "screen",
+          "path": "../tests/screen.rs"
+        }
+      ]
+    },
+    "client-plugin/Cargo.toml": {
+      "dependencies": {
+        "client-picture": {
+          "path": "../../ClientPicture",
+          "version": "0.29.0"
+        },
+        "ecdsa": {
+          "default-features": false,
+          "features": [
+            "verifying"
+          ],
+          "version": "0.16"
+        },
+        "event-wire": {
+          "path": "../../EventWire",
+          "version": "0.29.0"
+        },
+        "nft-client-api": {
+          "path": "../../Nft/client-plugin/api",
+          "version": "0.29.0"
+        },
+        "p256": {
+          "default-features": false,
+          "features": [
+            "ecdsa"
+          ],
+          "version": "0.13"
+        },
+        "psibase": {
+          "workspace": true
+        },
+        "psibase_client_plugin": {
+          "path": "../../../../rust/psibase_client_plugin"
+        },
+        "psio": {
+          "workspace": true
+        },
+        "psio-pql-macros": {
+          "path": "../../../../external/psio/rust/psio-pql-macros"
+        },
+        "tickets-client-api": {
+          "path": "api",
+          "version": "0.29.0"
+        },
+        "tickets-core": {
+          "path": "../core",
+          "version": "0.29.0"
+        },
+        "tokens-client-api": {
+          "path": "../../Tokens/client-plugin/api",
+          "version": "0.29.0"
+        }
+      },
+      "lib": {
+        "crate-type": [
+          "cdylib",
+          "rlib"
+        ],
+        "doctest": false,
+        "path": "../client/tickets_plugin.rs"
+      },
+      "package": {
+        "description": "Tickets app",
+        "edition": {
+          "workspace": true
+        },
+        "name": "tickets-client-plugin",
+        "publish": {
+          "workspace": true
+        },
+        "rust-version": {
+          "workspace": true
+        },
+        "version": {
+          "workspace": true
+        }
+      },
+      "test": [
+        {
+          "name": "live",
+          "path": "../tests/live.rs"
+        }
+      ]
+    },
+    "client-plugin/api/Cargo.toml": {
+      "dependencies": {
+        "psibase_client_plugin": {
+          "path": "../../../../../rust/psibase_client_plugin"
+        },
+        "psio": {
+          "workspace": true
+        }
+      },
+      "dev-dependencies": {
+        "tickets-core": {
+          "path": "../../core",
+          "version": "0.29.0"
+        }
+      },
+      "lib": {
+        "path": "../../shared/tickets_api.rs"
+      },
+      "package": {
+        "description": "Tickets app",
+        "edition": {
+          "workspace": true
+        },
+        "name": "tickets-client-api",
+        "publish": {
+          "workspace": true
+        },
+        "rust-version": {
+          "workspace": true
+        },
+        "version": {
+          "workspace": true
+        }
+      },
+      "test": [
+        {
+          "name": "schema",
+          "path": "../../tests/schema.rs"
+        }
+      ]
+    },
+    "core/Cargo.toml": {
+      "dependencies": {
+        "psibase": {
+          "workspace": true
+        },
+        "psibase-user-workspace-hack": {
+          "workspace": true
+        },
+        "psio": {
+          "workspace": true
+        },
+        "serde": {
+          "workspace": true
+        }
+      },
+      "lib": {
+        "crate-type": [
+          "rlib"
+        ],
+        "path": "../shared/tickets_types.rs"
+      },
+      "package": {
+        "description": "Tickets protocol and public data",
+        "edition": {
+          "workspace": true
+        },
+        "name": "tickets-core",
+        "publish": {
+          "workspace": true
+        },
+        "rust-version": {
+          "workspace": true
+        },
+        "version": {
+          "workspace": true
+        }
+      }
+    },
+    "query-service/Cargo.toml": {
+      "dependencies": {
+        "psibase": {
+          "workspace": true
+        },
+        "psibase-user-workspace-hack": {
+          "workspace": true
+        },
+        "psibase_service": {
+          "workspace": true
+        },
+        "psio": {
+          "workspace": true
+        },
+        "serde": {
+          "workspace": true
+        },
+        "serde_json": {
+          "workspace": true
+        },
+        "tickets": {
+          "path": "../service",
+          "version": "0.29.0"
+        },
+        "tickets-core": {
+          "path": "../core",
+          "version": "0.29.0"
+        }
+      },
+      "lib": {
+        "path": "../services/tickets_query.rs"
+      },
+      "package": {
+        "description": "Tickets event, ticket and gate queries",
+        "edition": {
+          "workspace": true
+        },
+        "name": "r-tickets",
+        "publish": {
+          "workspace": true
+        },
+        "rust-version": {
+          "workspace": true
+        },
+        "version": {
+          "workspace": true
+        }
+      }
+    },
+    "service/Cargo.toml": {
+      "dependencies": {
+        "async-graphql": {
+          "workspace": true
+        },
+        "psibase": {
+          "workspace": true
+        },
+        "psibase-user-workspace-hack": {
+          "workspace": true
+        },
+        "psibase_macros": {
+          "workspace": true
+        },
+        "psibase_service": {
+          "workspace": true
+        },
+        "psio": {
+          "workspace": true
+        },
+        "serde": {
+          "workspace": true
+        },
+        "tickets-core": {
+          "path": "../core",
+          "version": "0.29.0"
+        }
+      },
+      "dev-dependencies": {
+        "client-state-audit": {
+          "path": "../../ClientStateAudit",
+          "version": "0.29.0"
+        },
+        "p256": {
+          "default-features": false,
+          "features": [
+            "ecdsa"
+          ],
+          "version": "0.13"
+        },
+        "serde_json": {
+          "workspace": true
+        },
+        "tickets-client-plugin": {
+          "path": "../client-plugin",
+          "version": "0.29.0"
+        },
+        "tickets-pkg": {
+          "path": "..",
+          "version": "0.29.0"
+        },
+        "tokens": {
+          "path": "../../Tokens/service",
+          "version": "0.29.0"
+        }
+      },
+      "lib": {
+        "path": "../services/tickets.rs"
+      },
+      "package": {
+        "description": "Tickets event sales, transfer, resale and admission",
+        "edition": {
+          "workspace": true
+        },
+        "metadata": {
+          "psibase": {
+            "data": [
+              {
+                "dst": "/site",
+                "src": "../ui/dist"
+              },
+              {
+                "dst": "/",
+                "src": "../client-plugin/dist"
+              },
+              {
+                "dst": "/site",
+                "src": "../site-settings"
+              },
+              {
+                "dst": "/",
+                "src": "../listing"
+              }
+            ],
+            "postboot": [
+              {
+                "data": {},
+                "method": "init",
+                "sender": "tickets",
+                "service": "tickets"
+              },
+              {
+                "data": {
+                  "category": "social",
+                  "folder": "/site",
+                  "line": "Create events, sell tickets in your choice of tokens, and check guests in with a scan.",
+                  "name": "Tickets"
+                },
+                "method": "listIfReady",
+                "sender": "tickets",
+                "service": "appstore"
+              }
+            ],
+            "postinstall": [
+              {
+                "data": {},
+                "method": "init",
+                "sender": "tickets",
+                "service": "tickets"
+              },
+              {
+                "data": {
+                  "category": "social",
+                  "folder": "/site",
+                  "line": "Create events, sell tickets in your choice of tokens, and check guests in with a scan.",
+                  "name": "Tickets"
+                },
+                "method": "listIfReady",
+                "sender": "tickets",
+                "service": "appstore"
+              }
+            ],
+            "server": "r-tickets",
+            "site-store": "files"
+          }
+        },
+        "name": "tickets",
+        "publish": {
+          "workspace": true
+        },
+        "rust-version": {
+          "workspace": true
+        },
+        "version": {
+          "workspace": true
+        }
+      }
+    },
+    "verify/Cargo.toml": {
+      "package": {
+        "name": "verify-tkt",
+        "description": "Verifies P-256 admission evidence",
+        "version": {
+          "workspace": true
+        },
+        "rust-version": {
+          "workspace": true
+        },
+        "edition": {
+          "workspace": true
+        },
+        "publish": {
+          "workspace": true
+        },
+        "metadata": {
+          "psibase": {
+            "stack-size": 16384
+          }
+        }
+      },
+      "dependencies": {
+        "p256": {
+          "version": "0.13",
+          "default-features": false,
+          "features": [
+            "ecdsa"
+          ]
+        },
+        "psio": {
+          "workspace": true
+        },
+        "psibase": {
+          "workspace": true
+        },
+        "psibase_service": {
+          "workspace": true
+        },
+        "psibase_macros": {
+          "workspace": true
+        },
+        "serde": {
+          "workspace": true
+        },
+        "psibase-user-workspace-hack": {
+          "workspace": true
+        }
+      },
+      "lib": {
+        "path": "../services/verify_tkt.rs"
+      }
+    }
+  },
+  "give": {
+    "client-plugin/Cargo.toml": {
+      "dependencies": {
+        "event-wire": {
+          "path": "../../EventWire",
+          "version": "0.29.0"
+        },
+        "give-client-api": {
+          "path": "api",
+          "version": "0.29.0"
+        },
+        "give-core": {
+          "path": "../core",
+          "version": "0.29.0"
+        },
+        "psibase": {
+          "workspace": true
+        },
+        "psibase_client_plugin": {
+          "path": "../../../../rust/psibase_client_plugin"
+        },
+        "psio": {
+          "workspace": true
+        },
+        "psio-pql-macros": {
+          "path": "../../../../external/psio/rust/psio-pql-macros"
+        },
+        "tokens-client-api": {
+          "path": "../../Tokens/client-plugin/api",
+          "version": "0.29.0"
+        }
+      },
+      "lib": {
+        "crate-type": [
+          "cdylib",
+          "rlib"
+        ],
+        "doctest": false,
+        "path": "../client/give_plugin.rs"
+      },
+      "package": {
+        "description": "Common Good",
+        "edition": {
+          "workspace": true
+        },
+        "name": "give-client-plugin",
+        "publish": {
+          "workspace": true
+        },
+        "rust-version": {
+          "workspace": true
+        },
+        "version": {
+          "workspace": true
+        }
+      }
+    },
+    "client-plugin/api/Cargo.toml": {
+      "dependencies": {
+        "psibase_client_plugin": {
+          "path": "../../../../../rust/psibase_client_plugin"
+        },
+        "psio": {
+          "workspace": true
+        }
+      },
+      "lib": {
+        "path": "../../shared/give_api.rs"
+      },
+      "package": {
+        "description": "Common Good",
+        "edition": {
+          "workspace": true
+        },
+        "name": "give-client-api",
+        "publish": {
+          "workspace": true
+        },
+        "rust-version": {
+          "workspace": true
+        },
+        "version": {
+          "workspace": true
+        }
+      }
+    },
+    "core/Cargo.toml": {
+      "dependencies": {
+        "psibase": {
+          "workspace": true
+        },
+        "psibase-user-workspace-hack": {
+          "workspace": true
+        },
+        "psio": {
+          "workspace": true
+        },
+        "serde": {
+          "workspace": true
+        }
+      },
+      "lib": {
+        "crate-type": [
+          "rlib"
+        ],
+        "path": "../shared/give_types.rs"
+      },
+      "package": {
+        "description": "Crowdfunding protocol and public data",
+        "edition": {
+          "workspace": true
+        },
+        "name": "give-core",
+        "publish": {
+          "workspace": true
+        },
+        "rust-version": {
+          "workspace": true
+        },
+        "version": {
+          "workspace": true
+        }
+      }
+    },
+    "query-service/Cargo.toml": {
+      "dependencies": {
+        "give": {
+          "path": "../service",
+          "version": "0.29.0"
+        },
+        "give-core": {
+          "path": "../core",
+          "version": "0.29.0"
+        },
+        "psibase": {
+          "workspace": true
+        },
+        "psibase-user-workspace-hack": {
+          "workspace": true
+        },
+        "psibase_service": {
+          "workspace": true
+        },
+        "psio": {
+          "workspace": true
+        },
+        "serde": {
+          "workspace": true
+        },
+        "serde_json": {
+          "workspace": true
+        }
+      },
+      "lib": {
+        "path": "../services/give_query.rs"
+      },
+      "package": {
+        "description": "Common Good public campaign and receipt queries",
+        "edition": {
+          "workspace": true
+        },
+        "name": "r-give",
+        "publish": {
+          "workspace": true
+        },
+        "rust-version": {
+          "workspace": true
+        },
+        "version": {
+          "workspace": true
+        }
+      }
+    },
+    "service/Cargo.toml": {
+      "dependencies": {
+        "async-graphql": {
+          "workspace": true
+        },
+        "give-core": {
+          "path": "../core",
+          "version": "0.29.0"
+        },
+        "psibase": {
+          "workspace": true
+        },
+        "psibase-user-workspace-hack": {
+          "workspace": true
+        },
+        "psibase_macros": {
+          "workspace": true
+        },
+        "psibase_service": {
+          "workspace": true
+        },
+        "psio": {
+          "workspace": true
+        },
+        "serde": {
+          "workspace": true
+        }
+      },
+      "lib": {
+        "path": "../services/give.rs"
+      },
+      "package": {
+        "description": "Common Good campaigns and direct PSI donations",
+        "edition": {
+          "workspace": true
+        },
+        "metadata": {
+          "psibase": {
+            "data": [
+              {
+                "dst": "/site",
+                "src": "../ui/dist"
+              },
+              {
+                "dst": "/",
+                "src": "../client-plugin/dist"
+              }
+            ],
+            "server": "r-give",
+            "site-store": "files"
+          }
+        },
+        "name": "give",
+        "publish": {
+          "workspace": true
+        },
+        "rust-version": {
+          "workspace": true
+        },
+        "version": {
+          "workspace": true
+        }
+      }
+    }
+  }
+}

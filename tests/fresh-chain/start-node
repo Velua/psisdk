@@ -1,0 +1,20 @@
+#!/bin/bash
+. "$(dirname "$0")/setup"
+test "$(git -C "$P/psibase" rev-parse HEAD)" = "$PIN"
+test ! -e "$R"
+mkdir "$R" "$R/keys"
+for acct in prod blocks alice buyer devstore tickets door other; do
+ "$CLI" key generate -o "$R/keys/$acct" >/dev/null 2>&1
+done
+export PSIBASE_ADMIN_ENROLL_PASSWORD=$(openssl rand -hex 24)
+"$PSINODE" "$R/data" --producer prod --key "$(cat "$R/keys/blocks")" --host "$HOST" --listen "$R/s" --insecure-test-mode >"$R/node.log" 2>&1 &
+pid=$!
+trap 'kill "$pid" 2>/dev/null || true' EXIT
+echo "$pid" >"$R/pid"
+for i in {1..60};do test -S "$R/s" && break; kill -0 "$pid" || exit 1; sleep 0.5; done
+test -S "$R/s"
+api boot -p prod -k "$R/keys/prod" --block-key "$R/keys/blocks" --package-source "$D/share/psibase/packages" Minimal AuthSig Tokens Nft >"$R/boot.log" 2>&1 || { tail -8 "$R/boot.log" |cut -c1-230;exit 1; }
+sleep 3
+echo "Chain running $HOST"
+touch "$R/ready"
+wait "$pid"

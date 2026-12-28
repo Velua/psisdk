@@ -1,4 +1,4 @@
-//! RC1 release recipes from cpp-service.mjs and cpp.mjs. Each compilation
+//! Pinned release recipes from cpp-service.mjs and cpp.mjs. Each compilation
 //! stages only declared inputs and passes the resulting private tree to WASI.
 use crate::{files::Tree, host::Host, sdk_read};
 use anyhow::{Context, Result, ensure};
@@ -14,8 +14,8 @@ use std::{
 
 const EPOCH: SystemTime = SystemTime::UNIX_EPOCH;
 // Total payload bytes of the exact service.pack in ide-hashes.json.
-// Reserve once. The 17,947 files are mounted read-only for both jobs.
-pub(crate) const SERVICE_BYTES: u64 = 193_765_412;
+// Reserve once. The 18,089 files are mounted read-only for both jobs.
+pub(crate) const SERVICE_BYTES: u64 = 200_977_134;
 const CLANG: &str = "sdk/cpp/clang.wasm";
 const LDLINK: &str = "sdk/cpp/wasm-ld.wasm";
 
@@ -153,11 +153,12 @@ pub fn service(host: &Host, ide: &Path, files: &Tree) -> Result<Vec<u8>> {
     mount_sdk(ide, &sdk)?;
     let mut clang = words(
         "clang++ --target=wasm32-wasip1 -std=c++23 -fno-exceptions -fno-stack-protector -Os -flto=full \
-        -DPSIO_CODEC_ABORT_HANDLER=psibase_psio_codec_abort -DCOMPILING_WASM -DCOMPILING_SERVICE \
-        -msimd128 -mbulk-memory -mthread-model single -Werror=date-time -nostdinc",
+        -DPSIO_EXCEPTIONS_ENABLED=0 -DPSIO_HAVE_SIMDJSON=0 -DPSIO_CODEC_ABORT_HANDLER=psibase_psio_codec_abort -DCOMPILING_WASM -DCOMPILING_SERVICE \
+        -msign-ext -mnontrapping-fptoint -mbulk-memory -mwide-arithmetic -mthread-model single -Werror=date-time -nostdinc",
     );
     let roots = headers(files);
     for include in [
+        "/sdk/platform",
         "/sdk/include/wasm32-wasip1/c++/v1",
         "/sdk/clang",
         "/sdk/include/wasm32-wasip1",
@@ -171,9 +172,9 @@ pub fn service(host: &Host, ide: &Path, files: &Tree) -> Result<Vec<u8>> {
     }
     clang.extend(words("-c /work/services/tickets.cpp -o /tmp/service.o"));
     let ld = words(
-        "wasm-ld --stack-first --threads=1 --lto-O2 --entry=start --export=called -z stack-size=65536 \
+        "wasm-ld --stack-first --threads=1 --lto-O2 --entry=start --export=called --export=psibase_alloc -z stack-size=65536 \
         --no-merge-data-segments --strip-all /tmp/service.o -L/sdk/lib -lpsibase-service-base -lpsibase \
-        -lpsibase-service-verbose-abort -lcrypto -lc++ -lc++abi-replacements -lc-simple-malloc \
+        -lpsibase-service-verbose-abort -lcrypto -lz -lc++ -lc++abi-replacements -lc-simple-malloc \
         -lpsibase-service-wasi-polyfill /sdk/lib/rt.a -o /tmp/service.wasm",
     );
     compile(

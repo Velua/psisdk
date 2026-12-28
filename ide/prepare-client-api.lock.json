@@ -1,0 +1,74 @@
+{
+  "accounts": [
+    "Accounts",
+    "f8c4fc83baaeb6c7d88f5cdf585b2d26b9d42a43d3f5a0b6b06fe754fa686b62"
+  ],
+  "appstore": [
+    "AppStore",
+    "5e8bf8d64ba39fa740d2dd4989b492bc0deacadfd9d1319ec45a52fb916c2b46"
+  ],
+  "auth-delg": [
+    "AuthDelegate",
+    "d5dab8078818be93fa46228c28a0ad4faa92708fcbb7d146fec4a8d0bdb3f3bd"
+  ],
+  "auth-multi": [
+    "MultiAuth",
+    "9eff7e7f0d6a0e7c88f6d222d3cc502031213e3b9bca2f1b94165d403f1c1b4e"
+  ],
+  "auth-sig": [
+    "AuthSig",
+    "b353304edcd6548fdc69e48f90bcb862f77b5701809ef000cbb5e6141dc13986"
+  ],
+  "bridge": [
+    "Bridge",
+    "b610aeb40a6210730189a74a78e3183fabf77de6140eac383274f51ed19f2745"
+  ],
+  "home": [
+    "Home",
+    "73cf29fcb83e161ff5f8d3f618ccc9a05e1f34f0ebdacd61b09d1949f09ed998"
+  ],
+  "hosts": [
+    "Hosts",
+    "58892f889cac1949cccb4c5d36d1e0e94b80650e5a0f7f3341b2033616b4a4f0"
+  ],
+  "ipfs": [
+    "Ipfs",
+    "5800a57a7cec3cf0eb1ae66583c5ace05e2c022a649a42bdf4363029fa4832e1"
+  ],
+  "key-roots": [
+    "KeyRoots",
+    "87a4419d9575708ce09b64eea99b794274e8b35fc67e7ce0d78f4ceeeb7583dc"
+  ],
+  "nft": [
+    "Nft",
+    "74f0f362864dac3cffe73cf10d2ef288e3da5b7fb280d7878a0da3e447157b44"
+  ],
+  "profiles": [
+    "Profiles",
+    "30dd1bdf718952582cc3c0c548b6ba52ae537e4f5ca6a89b173030d06db30e3c"
+  ],
+  "relay": [
+    "Relay",
+    "5b754410e0f64d7589a6b4400aebd6c1c279365ceb18349a9e10f5e40898d890"
+  ],
+  "roles": [
+    "Roles",
+    "ccbee4a5ae88b4f540eeb6f3316bd16d842d505a0a5c58f7e479149400261322"
+  ],
+  "sites": [
+    "Sites",
+    "22f7272db8770f3a2de1b716b15cad8d6f6fa59dd3149e1d421efe5cb5a66823"
+  ],
+  "tokens": [
+    "Tokens",
+    "9124d3cfaaecaa174f81a0f44fb363718e705f8819b24f755013e5fc49e9a6a5"
+  ],
+  "transact": [
+    "Transact",
+    "4034901389decb8a050b1ff377e54b2d8e87cb994f980dd3c84a72f5da2daed6"
+  ],
+  "vserver": [
+    "VirtualServer",
+    "ae37c9fd6d95913964d3f8dd0ae41b3d82d7d59324ce9e8c7eab17e1f6070935"
+  ]
+}

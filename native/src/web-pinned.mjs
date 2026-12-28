@@ -10,7 +10,7 @@ async function installed() {
   try {
     return await import('./units/network/unit-project.mjs');
   } catch (cause) {
-    throw Error('Units SDK unavailable. Run psidk install --sdk units --dest sdk and start sdk/psidk web.',{cause});
+    throw Error('Units SDK unavailable. Run psidk install --sdk units --dest ../sdk and start ../sdk/psidk web.',{cause});
   }
 }
 export async function checkPinned(files) {

@@ -1,0 +1,48 @@
+#!/bin/bash
+# Called from run.sh inside its new, private directory.
+# Starts a disposable Unix-socket-only node at the psinet pin.
+. "$(dirname "$0")/setup"
+[[ "$run" =~ ^[a-z]{2}$ ]] || exit 1
+test ! -e "$R"
+test -f "$1/server/devstore.wasm"
+test -f "$2/server/tickets.wasm"
+test -f "$3/server/tickets.wasm"
+test -d "$PQL_SDK"
+
+bash "$P/tools/check-outputs.sh" "$D" "$P/psibase.lock" >"check-$run.log"
+./start-node >"boot-$run.log" 2>&1 &
+launcher=$!
+stop() {
+ if [[ -f "$R/pid" ]] && kill -0 "$launcher" 2>/dev/null;then
+   kill "$(cat "$R/pid")" || :
+ fi
+ wait "$launcher" || :
+}
+trap stop EXIT
+for ((i=0;i<240;i++)); do
+  test ! -f "$R/ready" || break
+  kill -0 "$launcher" || { echo boot failed; exit 1; }
+  sleep 1
+done
+test -f "$R/ready"
+echo "Signed node ready $HOST"
+curl --noproxy '*' -sSf --unix-socket "$R/s" "http://transact.$HOST/common/tapos/head" -o "$R/initial.head"
+./newacc devstore alice buyer tickets door other >"$R/create.log" 2>&1
+python3 fund.py >"$R/funding.log" 2>&1
+echo "Accounts signed and funded"
+./deploy devstore "$1" devstore >"$R/deploy-devstore.log" 2>&1
+python3 dev.py "$1" >"$R/flow-devstore.log" 2>&1
+echo 'Verified Dev Store'
+shift
+EVENT=1
+export EVENT
+for folder in "$@";do
+ tag="tickets-$EVENT"
+ ./deploy tickets "$folder" "$tag" >"$R/deploy-$tag.log" 2>&1
+ python3 tickets.py "$folder" "$tag" >"$R/flow-$tag.log" 2>&1
+ echo "Verified $tag"
+ EVENT=$((EVENT+1))
+done
+curl --noproxy '*' -sSf --unix-socket "$R/s" "http://transact.$HOST/common/tapos/head" -o "$R/final.head"
+if cmp -s "$R/initial.head" "$R/final.head";then echo "No new head"; exit 1;fi
+echo "Acceptance complete $(date -u '+%FT%TZ')"

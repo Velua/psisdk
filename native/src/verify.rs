@@ -173,17 +173,22 @@ fn sidecars(bundle: &Tree, rows: &mut [Value]) {
         let dir = &path[..path.rfind('/').map_or(0, |i| i + 1)];
         for (name, expected) in records {
             let mut key = format!("{dir}{name}");
-            if name == "service.schema.json" && dir == "server/" && !bundle.contains_key(&key) {
-                let service = path.trim_start_matches("server/").trim_end_matches(".wasm");
-                let base = service
-                    .strip_suffix("+1")
-                    .map(|v| format!("{v}-rpc"))
-                    .unwrap_or_else(|| service.to_owned());
-                key = format!("schema/{base}.json");
+            let adjacent = format!("{}.schema.json", path.trim_end_matches(".wasm"));
+            let mapped =
+                name == "service.schema.json" && dir == "server/" && bundle.contains_key(&adjacent);
+            if mapped {
+                key = adjacent;
             }
             if let (Some(row), Some(actual)) = (index.get_mut(&key), bundle.get(&key)) {
                 row["embeddedIn"] = path.as_str().into();
-                if expected != actual {
+                // Psibase publishes the raw service schema next to the Wasm.
+                // SDK custom sections can include extra reflection metadata.
+                let same_schema = mapped
+                    && matches!(
+                        (serde_json::from_slice::<Value>(expected), serde_json::from_slice::<Value>(actual)),
+                        (Ok(record), Ok(schema)) if record.get("schema").unwrap_or(&record) == &schema
+                    );
+                if expected != actual && !same_schema {
                     row["status"] = "changed".into();
                     row["reason"] =
                         format!("Schema differs from the custom section in {path}").into();

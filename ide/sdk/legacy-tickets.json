@@ -1,0 +1,17 @@
+{
+  "README.md": "41e42e163132fee35cbcbc55aa19e492890e52fee68534283d0bdaa4b2eab2ff",
+  "client-plugin/api/node.bin": "3eb328a14cb33e17160d1e92c50c704fe1717db591196c5ffe984e3c9856807e",
+  "client-plugin/api/schema.bin": "8b386cfb44f48259771d309d4d87ad90a27681b3617d5c848018acda0c4b9252",
+  "client-plugin/api/schema.graphql": "028187d4d41f9fd1809848684c5d1dac3233ab06c061735fb4b780ac2dde970d",
+  "pside.json": "b7586931abeb9e984641838dc0f66514f0aa381cef39d671f868756903b3ff0a",
+  "release/cli/cli.wasm": "e0f618cae055bab17fda65a836462fb44239824c28e85681ab14cce8a9bb80a2",
+  "release/client/client-plugin.wasm": "4b3691339d7b62db43a5a796ac687dddd59db70c7eec771afa28abccd5e7eff6",
+  "schema/node.graphql": "04fa839e5b7a561177333fb8f628aa14824ab806da8e46e738f749f57dfd250f",
+  "schema/schema.bin": "8b386cfb44f48259771d309d4d87ad90a27681b3617d5c848018acda0c4b9252",
+  "schema/schema.graphql": "028187d4d41f9fd1809848684c5d1dac3233ab06c061735fb4b780ac2dde970d",
+  "schema/tickets-rpc.json": "c17d4d5cd13bc00c58ad3fa86019705f076f5dabb4297885aca2cff946982638",
+  "schema/tickets.json": "8479a1a6982daa675e3dfd7cd7a1a9a2e1c7c91fb11495079087a18b34fb4392",
+  "schema/tickets.ui-events.json": "b8480eacaccf50d25ecebf1334eb0e21619a7bfbae5b1a56ef31440c9d6ddb59",
+  "schema/verify-tkt.json": "4e8fd377b35f1ae685f5af2d4a022bd11afdaf87657a2ef2c532f03a84cefb77",
+  "tickets.lock": "8799195e36e156e974bdcc853db674055508d34ba02487cd57ba17e03f4d9835"
+}

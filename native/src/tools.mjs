@@ -1,6 +1,6 @@
 // Adapters for the SDK's pinned validators, code generators and browser compilers.
 // The native driver chooses the stage and owns filesystem I/O and the build graph.
-import {recipe,copyTree,metadata,opaqueInput,simpleAsset,withSource} from './verify.mjs';
+import {prepareDeployment,serviceLayout,recipe,copyTree,metadata,opaqueInput,simpleAsset,withSource} from './verify.mjs';
 import {sourceLayout} from './layout.mjs';
 import {profile} from './provenance.mjs';
 import {generateBindings} from './interface-bindings.mjs';
@@ -150,6 +150,8 @@ const actions={
   },
   async hostedPlan(){
     const id=manifest.selfHost.app, store=id==='appstore';
+    if (!json(await localInput('sdk/self-inputs.json')).includes('sdk/cargo/app-rust.json'))
+      throw Error('This SDK lacks the platform libraries for this self-build. Select a matching platform SDK.');
     const api=store?await import('./appstore-rust.mjs'):await import('./app-rust.mjs');
     const spec=store?await api.buildAppStoreRust(source,log,app.account):await api.buildAppRust(id,source,log,app.account);
     tools=spec.tools;
@@ -190,8 +192,9 @@ const actions={
       if(!target&&!(schemas&&/^server\/.+\.wasm$/.test(path)))continue;
       const embedded=extractSchemas(code).get('service.schema.json');
       if(!embedded)continue;
-      const account=path.slice(7,-5);
-      const schemaPath=target?target.schemas+'/service.schema.json':'schema/'+account.replace(/\+1$/,'-rpc')+'.json';
+      const slot=target?null:serviceLayout(path,app.account);
+      const account=slot?.account;
+      const schemaPath=target?target.schemas+'/service.schema.json':slot.schema;
       if(!release.has(schemaPath)||await sha(release.get(schemaPath))!==await sha(embedded))throw Error('Embedded schema mismatch '+schemaPath);
       const parts=target?[{source:target.source,language:target.kind}]:manifest.components.filter(p=>p.account===account&&(['query','verify','types'].includes(p.role)||p.role==='service'&&p.language===manifest.implementation));
       const docs=await generateDocs(embedded,parts.map(p=>({path:p.source,language:p.language,data:project.get(p.source)})),project);
@@ -208,15 +211,16 @@ const actions={
       const embedded=extractSchemas(code).get('service.schema.json');
       if(!embedded)continue;
       const schema=json(embedded), account=accountName((schema.schema??schema).service);
-      if(path.startsWith('server/')&&path!=='server/'+account+'.wasm')throw Error('Wrong service identity in '+path);
+      if(path.startsWith('server/')&&serviceLayout(path,app.account).account!==account)throw Error('Wrong service identity in '+path);
       const prefix='interfaces/'+account+'/';
       add(prefix+'service.schema.json',embedded);
-      const docs=release.get('schema/'+account.replace(/\+1$/,'-rpc')+'.docs.json')??release.get(artifact?.schemas+'/service.schema.docs.json');
+      const docs=release.get('schema/'+account.replace(/\+1$/,'-rpc').replace(/\+255$/,'-validate')+'.docs.json')??release.get(artifact?.schemas+'/service.schema.docs.json');
       if(docs)add(prefix+'service.docs.json',docs);
       const exports=generateBindings(embedded,{vectors:true});
       for(const [name,data] of exports)add(prefix+name,data);
       add(prefix+'interface.json',pack({format:1,account,module:path,wasm:modules[path],schema:await sha(embedded),bindings:await fingerprint(exports)}));
     }
+    if(cargo)await prepareDeployment(release,app);
     if(Object.keys(imports).length||libraries.size)add('interfaces/imports.json',pack({format:1,modules,interfaces:imports,libraries:Object.fromEntries(libraries)}));
   },
   async append(){const modules=input();if(cargo)for(const path of Object.values(cargo.modules))add(path,modules.get(path))},

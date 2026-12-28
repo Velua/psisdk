@@ -59,9 +59,7 @@ const digest = async data => Array.from(
   byte => byte.toString(16).padStart(2,"0")
 ).join("");
 
-// A named service graph may include independent principals, e.g. a verifier.
-// Validate its actual embedded schemas and interface receipts without treating
-// any of those principals as a subaccount the owner can sign for.
+// The code map binds every compiled module to a unique subaccount of the project.
 async function namedServices(input, paths, account) {
   const project = decode(input.get("source/pside.json"));
   const units = project.format === "units-v1";
@@ -86,35 +84,36 @@ async function namedServices(input, paths, account) {
     throw Error("The deployed services do not match the project components.");
   const modules = [];
   for (const [target,role] of components) {
-    const name = "server/" + target + ".wasm";
+    const name = paths.find(path=>account+decode(input.get("psibase.json")).code?.[path]===target);
+    if (!name) throw Error("Missing code mapping for @" + target);
     const data = input.get(name);
     if (!data) throw Error("Missing named service " + name);
     const prefix = "interfaces/" + target + "/";
     const embedded = extractSchemas(data).get("service.schema.json");
     if (!embedded) throw Error("Missing embedded service schema in " + name);
-    const schemaPath = "schema/" + target.replace(/\+1$/,"-rpc") + ".json";
-    for (const key of units ? [schemaPath] : [schemaPath, prefix + "service.schema.json"]) {
+    const schemaPath = name.replace(/\.wasm$/,".schema.json");
+    for (const key of units ? [] : [prefix + "service.schema.json"]) {
       const published = input.get(key);
       if (published?.length !== embedded.length || !embedded.every((b,i)=>b===published[i]))
         throw Error("Embedded schema differs from " + key);
     }
     const reflection = decode(embedded);
     const schema = reflection.schema ?? reflection;
+    if (JSON.stringify(schema)!==JSON.stringify(decode(input.get(schemaPath)))) throw Error("Schema differs from " + name);
     if (schema.service !== target || !schema.types || !schema.actions ||
         (role === "query" && !schema.actions.serveSys) ||
-        (role === "verify" && !(schema.actions.verifySys && reflection.flags?.includes("isVerify"))))
+        (role === "verify" && (!schema.actions.verifySys || target!==account+"+255")))
       throw Error("Unexpected service role or schema in " + name);
     if (units) {
       // The units recipe embeds the schema and writes one matching sidecar.
-      // This preview grants no authority to install named services.
-      modules.push({name,target,role,schemaHash:await digest(embedded)});
+      modules.push({name,target,role,schemaHash:await digest(input.get(schemaPath))});
       continue;
     }
     const receipt = decode(input.get(prefix + "interface.json"));
     if (receipt.format !== 1 || receipt.account !== target || receipt.module !== name ||
         receipt.wasm !== await digest(data) || receipt.schema !== await digest(embedded))
       throw Error("Interface hashes differ for @" + target);
-    modules.push({name,target,role,schemaHash:receipt.schema});
+    modules.push({name,target,role,schemaHash:await digest(input.get(schemaPath))});
   }
   return modules;
 }
@@ -124,14 +123,13 @@ export async function network(args, input, send) {
     const {account} = args;
     const manifest = decode(input.get("psibase.json"));
     if (manifest?.account !== account) throw Error("Rebuild for the selected account.");
-    const paths = [...input.keys()].filter(k => k==="server" || k.startsWith("server/"));
-    if (paths.length && manifest.code === undefined && input.has("source/pside.json")) {
+    const paths = [...input.keys()].filter(k => k.startsWith("server/") && k.endsWith(".wasm") && k!=="server/nodelocal.wasm");
+    if (paths.length && input.has("source/pside.json") && (decode(input.get("source/pside.json")).cargo || decode(input.get("source/pside.json")).format==="units-v1")) {
+      serviceModules(input,account);
       const modules = await namedServices(input, paths, account);
       // The listing validator also calls the single-owner installation
       // validator. Use the separately checked graph for named services.
-      const profile = new Map([["psibase.json",input.get("psibase.json")],
-                                ["profile.json",input.get("profile.json")]]);
-      return {modules, card:args.list ? listing(profile,account) : null, named:true};
+      return {modules, card:args.list ? listing(input,account) : null, named:true};
     }
     const modules = serviceModules(input, account).map(({wasm, ...descriptor}) => descriptor);
     const card = args.list ? listing(input, account) : null;

@@ -12,7 +12,6 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
     env,
-    io::Write,
     path::{Path, PathBuf},
     process::{Command, Stdio},
 };
@@ -21,8 +20,8 @@ const HELP: &str = r#"psidk deploy DIR_OR_ZIP [-a ORIGIN] --account ACCOUNT [--l
              [--apply --psibase FILE --sign KEY_FILE [--use-login] [--ca FILE] [--proxy URL|unix:/socket]]
 
 Check the release locally by default. Only --apply requests signatures,
-stages a private snapshot in Files, and submits the App Store transaction.
---list includes the listing in that transaction. Use a trusted native
+stages a private snapshot in Files, and deploys code and pages together.
+--list sends the listing after deployment. Use a trusted native
 psibase executable and signing file outside the release directory."#;
 
 fn parse(args: &[String]) -> Result<Options> {
@@ -182,13 +181,9 @@ impl<'a> Release<'a> {
     }
 
     fn report(&self) -> Value {
-        let mut steps = vec!["upload"];
-        if !self.modules.is_empty() {
-            steps.push("appstore.install");
-        }
-        steps.push("appstore.release");
+        let mut steps = vec!["files.upload", "files.deploy"];
         if !self.card.is_null() {
-            steps.push("appstore.list");
+            steps.push("files.list");
         }
         let services = self
             .modules
@@ -209,12 +204,7 @@ impl<'a> Release<'a> {
         if !self.card.is_null() {
             report["listing"] = self.card.clone();
         }
-        if self.named {
-            report["applySupported"] = json!(false);
-            report["scope"] = json!(
-                "Named services, embedded schemas and interface hashes checked locally. Publishing requires separate account authorizations and a compatible App Store. No network, upload or signature."
-            );
-        }
+        report["applySupported"] = json!(true);
         report
     }
 
@@ -248,86 +238,6 @@ impl<'a> Release<'a> {
             "Files did not confirm the staged folder. No release requested."
         );
         Ok(cid)
-    }
-
-    fn actions(&self, cid: &str) -> Result<Vec<Value>> {
-        ensure!(
-            !self.named,
-            "A named service graph cannot use a single-owner installation"
-        );
-        let account = self.account;
-        let folder = &self.folder;
-        let mut actions = vec![];
-        let mut add = |sender: &str, service: &str, method: &str, data: Value| {
-            actions.push(json!({"sender":sender,"service":service,"method":method,"data":data}));
-        };
-        if !self.modules.is_empty() {
-            if self.modules.len() == 2 {
-                let name = format!("{account}+1");
-                add(account, "accounts", "preapproveAcc", json!({"name":name}));
-                add(
-                    account,
-                    "auth-delg",
-                    "newAccount",
-                    json!({"name":name,"owner":account,"mode":"matchExisting"}),
-                );
-                add(account, "http", "registerServer", json!({"server":name}));
-            }
-            for module in &self.modules {
-                add(
-                    account,
-                    "setcode",
-                    "authCode",
-                    json!({"service":module["target"],"codeHash":module["codeHash"],"vmType":0,"vmVersion":0}),
-                );
-            }
-            let code = self
-                .modules
-                .iter()
-                .map(|m| json!({"sub":m["sub"],"name":m["name"]}))
-                .collect::<Vec<_>>();
-            add(
-                account,
-                "ipfs",
-                "deploy",
-                json!({"folder":folder,"code":code,"site":false}),
-            );
-            let mut schemas = vec![];
-            for module in &self.modules {
-                let source = module["source"].as_str().context("Missing schema")?;
-                schemas.push(source);
-                let schema: Value = serde_json::from_str(source)?;
-                add(
-                    module["target"]
-                        .as_str()
-                        .context("Missing schema account")?,
-                    "packages",
-                    "setSchema",
-                    json!({"schema":schema}),
-                );
-            }
-            add(
-                account,
-                "appstore",
-                "install",
-                json!({"folder":folder,"expected":cid,"schemas":schemas}),
-            );
-        }
-        add(
-            account,
-            "appstore",
-            "release",
-            json!({"folder":folder,"expected":cid}),
-        );
-        if !self.card.is_null() {
-            add(
-                account,
-                "appstore",
-                "list",
-                json!({"folder":"/site","name":self.card["title"],"line":self.card["summary"],"category":self.card["category"]}),
-            );
-        }
-        Ok(actions)
     }
 }
 
@@ -373,10 +283,6 @@ fn publish(
     files: &Tree,
     plan: &Release,
 ) -> Result<String> {
-    ensure!(
-        !plan.named,
-        "This App Store signer only supports an owner and an optional +1 query. Named services require separate account authorizations. No upload requested."
-    );
     let program = outside(opts.need("--psibase")?, root)?;
     let key = outside(opts.need("--sign")?, root)?;
     let target = super::session::Target::new(opts)?;
@@ -455,24 +361,44 @@ fn publish(
         super::sdk::identify(&public)? == chain,
         "Network changed during upload. No release requested."
     );
-    let payload = serde_json::to_vec(&plan.actions(cid)?)?;
-    let mut child = signed(&["push"])
-        .arg("-")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .spawn()
-        .context("Submit App Store transaction")?;
-    let sent = child
-        .stdin
-        .take()
-        .context("Open transaction input")?
-        .write_all(&payload);
-    let status = child.wait()?;
-    sent.context("Send App Store transaction")?;
+    // Always use the local, verified snapshot. The pinned planner recomputes
+    // its CID and binds both the code and the site to that folder on chain.
+    let invoke = |op: &str| -> Result<std::process::Output> {
+        ensure!(
+            files::read_bundle(&snapshot)? == *files,
+            "Snapshot changed before files {op}"
+        );
+        signed(&["files", op])
+            .args(["--sender", plan.account, "--to", &plan.folder])
+            .arg(&snapshot)
+            .output()
+            .with_context(|| format!("Run psibase files {op}"))
+    };
+    let deployed = invoke("deploy")?;
     ensure!(
-        status.success(),
-        "App Store transaction failed. Folder remains staged in Files."
+        deployed.status.success(),
+        "Files deployment failed. The folder remains staged."
     );
+    let receipt = format!(
+        "{} deployed from {}{} (folder {cid}), in one transaction",
+        plan.account, plan.account, plan.folder
+    );
+    ensure!(
+        std::str::from_utf8(&deployed.stdout)?
+            .lines()
+            .any(|line| line == receipt),
+        "Deployment returned success without confirming the expected folder. Check the account before retrying."
+    );
+    if !plan.card.is_null() {
+        ensure!(
+            super::sdk::identify(&public)? == chain,
+            "Deployment succeeded, network changed before listing"
+        );
+        ensure!(
+            invoke("list")?.status.success(),
+            "Deployment succeeded, but listing failed. Retry files list."
+        );
+    }
     Ok(cid.to_owned())
 }
 
@@ -502,7 +428,8 @@ pub(crate) fn deploy(ide: &Path, args: &[String]) -> Result<()> {
     if opts.get("--apply").is_some() {
         report["cid"] = json!(publish(ide, &opts, &root, &files, &plan)?);
         report["dryRun"] = json!(false);
-        report["scope"] = json!("Clean source rebuild, staging in Files and App Store release.");
+        report["scope"] =
+            json!("Clean source rebuild, staging in Files and deployment of the verified folder.");
     }
     println!("{}", serde_json::to_string_pretty(&report)?);
     Ok(())
@@ -574,8 +501,8 @@ mod tests {
             count: 3,
             bytes: 42,
             modules: vec![
-                json!({"sub":0,"name":"server/service.wasm","codeHash":"abc","target":"example","source":"{}"}),
-                json!({"sub":1,"name":"server/query.wasm","codeHash":"def","target":"example+1","source":"{}"}),
+                json!({"sub":0,"name":"server/example.wasm","codeHash":"abc","target":"example","source":"{}"}),
+                json!({"sub":1,"name":"server/example-query.wasm","codeHash":"def","target":"example+1","source":"{}"}),
             ],
             fingerprint: String::new(),
             card: json!({"title":"Example","summary":"A demo","category":"tools"}),
@@ -605,13 +532,10 @@ mod tests {
             )
             .is_err()
         );
-        let actions = plan.actions(cid)?;
-        assert_eq!(actions[7]["sender"], "example+1");
-        assert_eq!(actions[8]["method"], "install");
-        assert_eq!(actions[8]["data"]["expected"], cid);
-        assert_eq!(actions[9]["method"], "release");
-        assert_eq!(actions[9]["data"]["expected"], cid);
-        assert_eq!(actions[10]["method"], "list");
+        assert_eq!(
+            plan.report()["steps"],
+            json!(["files.upload", "files.deploy", "files.list"])
+        );
         Ok(())
     }
 }

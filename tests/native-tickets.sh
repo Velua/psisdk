@@ -34,7 +34,7 @@ for lang in rust cpp; do
   tail -3 "$dir/verify.log"
   grep -q '"ok": true' "$dir/verify.json"
   invoke deploy "$zip" --network https://example.org --account tickets --list >"$dir/deploy.json"
-  grep -q '"account": "verify-tkt"' "$dir/deploy.json"
+  grep -q '"account": "tickets+255"' "$dir/deploy.json"
   grep -q '"dryRun": true' "$dir/deploy.json"
   if [ "${PSIDK_METER_VERIFY:-0}" = 1 ]; then
     # These fixtures run with exactly the same inputs on macOS and Linux.

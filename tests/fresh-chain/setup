@@ -1,0 +1,17 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")"
+C="$PWD"
+P="${PSINET:?set PSINET to a prepared psinet checkout}"
+PIN=becb3265e6d1c9854b3ae8d80a005c6088356b3d
+D="$P/out/cache/$PIN"
+CLI="$D/rust/release/psibase"
+PSINODE="$D/rust/rust-node-target/release/psinode-rs"
+export PSINODE_RS_PREFIX="$D"
+unset PSIBASE_TOKEN PSINODE_URL PSIBASE_CA
+export HOME="$C/home" TMPDIR="$C/tmp/"
+mkdir -p "$HOME" "$TMPDIR"
+R="$C/${run:?provide a unique test name}"
+HOST="psidk-${run:-aa}.localhost"
+api() { "$CLI" "$@" -a "http://$HOST/" --proxy "unix:$R/s"; }

@@ -1,0 +1,7 @@
+#!/bin/bash
+. "$(dirname "$0")/setup"
+for i in {1..120};do test -f "$R/ready" && break; sleep 1;done
+for name in "$@";do
+ echo create "$name"
+ api create -s "$R/keys/prod" --key-of prod -k "$R/keys/$name" "$name"
+done

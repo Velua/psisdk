@@ -1,42 +1,10 @@
 #!/usr/bin/env python3
-"""Package the pinned PsiDE units-v1 build profile alongside the base SDK.
+"""Repack the units SDK using verified inputs from this release.
 
-    python3 tools/pack_units.py /path/to/Profiles/PsiDE /new/output
-    python3 tools/pack_units.py /path/to/ide/units /new/repack --base-ide /path/to/ide
-    cmp /new/output/units.json /new/repack/units.json
-    cmp /new/output/psidk-units.tar.xz /new/repack/psidk-units.tar.xz
-
-The first command takes the prepared profile from gofractally/pside
-bd33776767573b82718f9f9a99feb1f19cfc4e8e (ui/ plus its SDK inputs).
-The release source fingerprint is
-0f2f5d5f31f3f682f3d2dcfb0dd8f785e13f9c857ebc99bdb5cd3d4910f5e56f.
-The source checkout alone omits the compiler and precompiled dependencies.
-All 433 required file hashes are covered by that release's site inventory
-and its sdk/self-assets.json, and are checked together by INVENTORY.
-
-The second command takes the extracted extension's ide/units folder plus
-a matching common + Rust base installation. It can reproduce both files
-without the original maintainer kit. This repacks checked binary inputs.
-It does not compile rustc or rebuild the precompiled libraries. Run in a
-maintainer environment with Python 3.10+ and lzma support. End users need
-only the native installer. The installed Rust tools consume units.json,
-which pins the archive, every logical file and its aliases. Package paths
-begin at ide/units/. Every alias resolves relative to the base ide/ folder.
-
-Keep the notices in the required common and Rust packs. These include
-LICENSE and NOTICE.md for PsiSDK and Psibase, notices/CRATES.txt and
-notices/crates.json for the source libraries, notices/rust and
-notices/optimizer for the compiler and Binaryen, and ide/sdk/PSIBASE-LICENSE,
-ide/sdk/SWC-LICENSE, ide/sdk/ROLLUP-LICENSE.md and ide/sdk/deps/LICENSES.txt
-for the runtime and web build. The extension is a delta for these packs.
-
-The default applies the base SDK's fixed-width mapping to home paths.
-It also replaces developer project, Rust source and temporary build
-roots with /sdk/ roots before regenerating the Cargo graph and lock.
-Reviewed upstream CI fixtures remain byte-identical. --local-exact
-preserves the old profile byte for byte, including private build paths.
-Use that mode only for local comparison. Neither mode changes the input
-tree, the base packs, the native inventory or any project's lock file.
+Supply a complete prepared profile, or its extracted ide/units directory
+and --base-ide pointing at the matching full installation's ide directory.
+Both inputs are checked against the release inventory before packaging.
+The common and Rust packs include the dependency notices.
 """
 import argparse
 from hashlib import sha256
@@ -48,9 +16,8 @@ import tarfile
 
 
 REPO = Path(__file__).resolve().parents[1]
-CLEAN_SDK = "721549d94692c2e4a9ce1868b68bde664b7f3f2dfe0215bfa647f0628d30f0d1"
-CLEAN_INVENTORY = "440cef9a1864917cf474c54bbb3cdc06779adfdd73981c494619c3255c6782a2"
-SDK = "52e32e550386701d8106a720a9cc70361896fb400bc4b2fc32837dc5c381b786"
+CLEAN_SDK = "664b5ffbcac76db83d6b26aef9031c0e11522066bf9da0f8433410cff0262d38"
+CLEAN_INVENTORY = "6c09033cd9c2120d2508485eddce29aec0fb18d0c3cf1c3c50aaa31a8b82e859"
 INPUTS = "network/sdk/units-inputs.json"
 LOCK = "network/sdk/units.lock"
 GRAPH = "sdk/cargo/manifest.json"
@@ -58,9 +25,8 @@ COMPILER = "sdk/rust/rustc.wasm"
 BLOBS = "sdk/cargo/files/"
 # The profile hashes logical inputs, not the forwarders used to resolve
 # them. Pin the entire reviewed source closure as well as the lock itself.
-INVENTORY = "a4e65a6d12d4d49851c9abf5448019261b1a591667f21c7e735a2f93260cbcfb"
 INPUTS_SHA = "6ba1e9d0ac31768f2b4ae500821de1b1a333b74b38829655b58f53b93efe658d"
-BASE_SHA = "53de3b415d3a1429cc29605ca5f670b0dff78178bcf61e03e66d414808ceb42e"
+BASE_SHA = "3c5e7770130a3b592d4865c077ffd571b56801ea8dfbb65016e4a93aba215a7a"
 
 # Of the logical inputs, network/project.mjs resolves only these from
 # network/. All others are read from the top level, even if a module
@@ -100,7 +66,7 @@ RESIDUE = (b"/Users/", b"Documents/Codex/", b"psiserve-rust-wasi", b"wasi-runtim
 
 
 def relocate(data):
-    # Match tools/relocate.py for anonymous, shareable Cargo inputs.
+    # A public pack must already have portable diagnostic paths.
     data = PREFIX.sub(lambda m: b"/src/" + b"_" * (len(m[0]) - 6) + b"/", data)
     data = LOCAL_ROOT.sub(lambda m: b"/sdk/" + b"_" * (len(m[0]) - 5), data)
     require(not any(token in data for token in RESIDUE), "Unmapped build directory")
@@ -151,7 +117,7 @@ def validate(load):
     files = {path: digest(load(path)) for path in sorted(paths)}
     lock = json.loads(load(LOCK))
     profile = lock["sdk"]
-    require(profile in (SDK, CLEAN_SDK), "Unknown profile")
+    require(profile == CLEAN_SDK, "Unknown profile")
     require(lock == dict(format=1, profile="pside-units",
                          algorithm="sha256-file-list-v1", sdk=profile)
             and fingerprint(names, files) == profile, "Wrong units SDK")
@@ -165,25 +131,29 @@ def validate(load):
         require(len(data) == entry["size"] and digest(data) == key,
                 "Incorrect Cargo dependency " + path)
         files[path] = key
-    expected = INVENTORY if profile == SDK else CLEAN_INVENTORY
+    expected = CLEAN_INVENTORY
     require(digest(canonical(files)) == expected, "Unknown units dependency tree")
     return names, files, graph, lock
 
 
-def generate(source, output, exact, base_ide=None):
+def generate(source, output, base_ide=None):
     base = (REPO / "native/ide-hashes.json").read_bytes()
     require(digest(base) == BASE_SHA, "Unexpected base SDK inventory")
     base_pins = json.loads(base)
 
+    installed_aliases = json.loads((REPO / "native/units.json").read_bytes())["aliases"]
+
     def load(key):
-        if base_ide and key in base_pins and not (source / key).exists():
-            data = read(base_ide, key)
-            require(digest(data) == base_pins[key], "Wrong base SDK input " + key)
+        if base_ide and not (source / key).exists() and key in installed_aliases:
+            target = installed_aliases[key]
+            data = read(base_ide, target)
+            require(digest(data) == base_pins[target], "Wrong base SDK input " + key)
             return data
+        if base_ide and (REPO / "units" / key).is_file():
+            return read(REPO / "units", key)
         return read(source, key)
 
     names, files, graph, lock = validate(load)
-    require(not exact or lock["sdk"] == SDK, "A relocated pack cannot restore private paths")
     output.mkdir(mode=0o700, parents=True)
 
     index = {v: k for k, v in sorted(base_pins.items(), reverse=True)
@@ -218,7 +188,8 @@ def generate(source, output, exact, base_ide=None):
             require(path.startswith(BLOBS) and
                     reviewed.get("ide/" + BLOBS + key, {}).get("sha256") == key,
                     "Review sensitive input " + path)
-        final = data if exact else clean
+        require(data == clean, "Nonportable input " + path)
+        final = data
         if path.startswith(BLOBS):
             moved[expected] = digest(final)
             path = BLOBS + moved[expected]
@@ -230,11 +201,7 @@ def generate(source, output, exact, base_ide=None):
     put(GRAPH, pretty(graph))
     lock["sdk"] = fingerprint(names, hashes)
     put(LOCK, pretty(lock))
-    if exact:
-        require(hashes == files, "Exact reproduction failed")
-    else:
-        require(lock["sdk"] == CLEAN_SDK and digest(canonical(hashes)) == CLEAN_INVENTORY,
-                "Unexpected relocated profile")
+    require(hashes == files, "Profile bytes changed while packing")
     meta = dict(format=1, profile=lock["profile"], sdk=lock["sdk"],
                 files=hashes, aliases=aliases)
     (output / "stage.json").write_bytes(pretty(meta, sort=True))
@@ -263,9 +230,5 @@ if __name__ == "__main__":
     parser.add_argument("source", type=Path, help="prepared profile directory with network/ and sdk/")
     parser.add_argument("output", type=Path, help="new output directory")
     parser.add_argument("--base-ide", type=Path, help="resolve omitted aliases in this base ide/")
-    parser.add_argument("--local-exact", action="store_true",
-                        help="retain original build paths for local comparisons only")
     args = parser.parse_args()
-    if args.local_exact:
-        print("For local use only. This profile contains developer paths.")
-    generate(args.source.resolve(), args.output, args.local_exact, args.base_ide)
+    generate(args.source.resolve(), args.output, args.base_ide)

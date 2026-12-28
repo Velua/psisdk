@@ -1,0 +1,42 @@
+{
+  "tickets-pkg": {
+    "source": "tickets_package.rs",
+    "manifestSha256": "0e84101709aba9bde82ef1bee54e2b41db4c290ba31f0983d6f3cb7e10384e68",
+    "baseSha256": "5d7ac7dbfa6ffb12fc8a9be53b7c7d672cbb2dd4450be1646af81515925fda14"
+  },
+  "tickets-core": {
+    "source": "shared/tickets_types.rs",
+    "manifestSha256": "35f018b8c63626670e38adaf1937c54e59084073db526740850bce8fc0a10005",
+    "baseSha256": "52f96dc20b6627444286c7f3c62e1c06bf8321a444e623ecab9e351d9d190fd3"
+  },
+  "verify-tkt": {
+    "source": "services/verify_tkt.rs",
+    "manifestSha256": "62e067d3da457de372f3edd48268068c9f0a6de564be63e3b5ba34aa38302a0e",
+    "baseSha256": "ddfed93a27a12e9aaa362af79a84910f9d88eb45bbb07577a997205c5e25fe06"
+  },
+  "tickets-cli-view": {
+    "source": "cli/tickets_cli.rs",
+    "manifestSha256": "11420f481078b861745af05ddd13609b2dc8f150bc9fbb998b5e1edb9dfd5058",
+    "baseSha256": "5163520fcb784f94c3322d2e4f97dbdd061a1875fee7ffd5f21c29d2b5161605"
+  },
+  "tickets-client-plugin": {
+    "source": "client/tickets_plugin.rs",
+    "manifestSha256": "775edba64f30a726d270de764e646f6457704df648fd2652f28ba3c8bb753505",
+    "baseSha256": "0c20e1736ec258ec330e6b4428fdc931952afa7c3077afb7a6ac9a371e6132ce"
+  },
+  "tickets": {
+    "source": "services/tickets.rs",
+    "manifestSha256": "1f5f7c54c91143874fc3eae70ae5d9fae76b3cee511aa74ffd6a89984d021c93",
+    "baseSha256": "1a7fa046ccaa3e07d09f5aef758d16412320c0970c965693ce364928e3b594bf"
+  },
+  "r-tickets": {
+    "source": "services/tickets_query.rs",
+    "manifestSha256": "d5966a088b47824ccd734a215f748ca33660f9497811a52e893e81db0ba48d5a",
+    "baseSha256": "b6907d96b73eee5c89dcc2f31fd9e8f17fea30149080ca7af8be92dc6a7f7ea5"
+  },
+  "tickets-client-api": {
+    "source": "shared/tickets_api.rs",
+    "manifestSha256": "e9d4eb1dc191f8735f699450918dd9f9451fd6f0509c31150ebdb98341232da3",
+    "baseSha256": "2d2c02d65b8cf5951ce8d71f466e69e41cfccc0164e1687ee8ee63c642a6894e"
+  }
+}

@@ -1,20 +1,20 @@
 # PsiSDK
 
-Build the same Psibase app in [PsiDE](https://github.com/gofractally/psibase/tree/aa4856120b383fa9ed389eef5193d2b5895290dd/packages/user/PsiDE/ide) and from a terminal. The native Rust command downloads the pinned SDK, creates projects, schedules parallel compiler jobs and verifies release bundles offline. **Build and verify offline without installing Node.js, Python, Cargo or LLVM.** Reading a live App Store requires network access and may require sign-in.
+Build the same Psibase app in [PsiDE](ide) and from a terminal. The native Rust command downloads the pinned SDK, creates projects, schedules parallel compiler jobs and verifies release bundles offline. **Build and verify offline without installing Node.js, Python, Cargo or LLVM.** Reading a live App Store requires network access and may require sign-in.
 
 ## Which command should I use?
 
 Use **psidk** for projects on your computer. The canonical executable lives in [native](native). It includes SDK management, release verification, testing, debugging, agent tools and deployment previews.
 
-Use **clpsi** to call a network account’s client plugin and terminal view. For example, `clpsi pside help` lists commands offered by the installed PsiDE account. The [generic client](https://github.com/gofractally/psibase/tree/c5d328851e9a617d3a70ddd4302b2c1e926b5b66/rust/clpsi) gives no account a built-in host program. Plugin preflight checks inspect inputs. To prove a release matches its sources, run `psidk verify` or use **Verify** in PsiDE.
+Use **clpsi** to call a network account’s client plugin and terminal view. Use `clpsi checkers --help` to inspect the client’s checker commands. The [generic client](https://github.com/gofractally/psibase/tree/becb3265e6d1c9854b3ae8d80a005c6088356b3d/rust/clpsi) gives no account a built-in host program. Plugin preflight checks inspect inputs. To prove a release matches its sources, run `psidk verify` or use **Verify** in PsiDE.
 
 ## Standalone SDK
 
-Download the [Apple Silicon](https://github.com/gofractally/psisdk/releases/download/v0.2.0-rc.5/psidk-macos-arm64.tar.gz) or [Linux x86-64](https://github.com/gofractally/psisdk/releases/download/v0.2.0-rc.5/psidk-linux-x86_64.tar.gz) archive and compare it with [SHA256SUMS](https://github.com/gofractally/psisdk/releases/download/v0.2.0-rc.5/SHA256SUMS). Extract the archive in an empty directory. Linux targets glibc and libgcc on x86-64. The macOS candidate is locally signed and has no Apple notarization.
+Download the [Apple Silicon](https://github.com/gofractally/psisdk/releases/download/v0.2.0-rc.6/psidk-macos-arm64.tar.gz) or [Linux x86-64](https://github.com/gofractally/psisdk/releases/download/v0.2.0-rc.6/psidk-linux-x86_64.tar.gz) archive and compare it with [SHA256SUMS](https://github.com/gofractally/psisdk/releases/download/v0.2.0-rc.6/SHA256SUMS). Extract the archive in an empty directory. Linux targets glibc and libgcc on x86-64. The macOS candidate is locally signed and has no Apple notarization.
 
 ## Verify a live App Store listing
 
-Put the [clpsi client](https://github.com/gofractally/psisdk/releases/tag/v0.2.0-rc.5) and psidk on your PATH, or keep the executables in the same directory. Keep `vault.wasm` beside `clpsi`. If you already use clpsi, your active login is enough.
+Put the [clpsi client](https://github.com/gofractally/psisdk/releases/tag/v0.2.0-rc.6) and psidk on your PATH, or keep the executables in the same directory. Keep `vault.wasm` and `supervisor.wasm` beside `clpsi`. If you already use clpsi, your active login is enough.
 
 ```sh
 psidk verify @tickets
@@ -46,9 +46,9 @@ Run these commands from the extracted directory.
 
 Open the loopback URL printed by the last command. Use the editor to open the project folder, build the app or run browser tests. Stop the local server with Ctrl+C. Signing and deployment are disabled on this loopback site.
 
-To compare the C++ implementation, create a second project using `--implementation cpp`. C++ Tickets includes Rust components, so keep both compiler packs. For a smaller installation, use `install --sdk cpp` for freestanding C++ apps or `install --sdk rust` for Rust apps. Use `install --offline DIR` with the [common and compiler archives from the same release](https://github.com/gofractally/psisdk/releases/tag/v0.2.0-rc.5) to install without a network.
+To compare the C++ implementation, create a second project using `--implementation cpp`. C++ Tickets includes Rust components, so keep both compiler packs. For a smaller installation, use `install --sdk cpp` for freestanding C++ apps or `install --sdk rust` for Rust apps. Use `install --offline DIR` with the [common and compiler archives from the same release](https://github.com/gofractally/psisdk/releases/tag/v0.2.0-rc.6) to install without a network.
 
-The [pack manifest](release.json) and [units inventory](native/units.json) pin the exact archives, sizes, file hashes and common dependencies. The base installation downloads about 206 MiB. A units installation reuses the Rust and common packs and adds a 71 MiB extension. Use `doctor` to check the installation. `PSIDK_HOME` can select a specific installation.
+The [pack manifest](release.json) and [units inventory](native/units.json) pin the exact archives, sizes, file hashes and common dependencies. A units installation reuses the Rust and common packs. The extra download is about 10 MiB. Use `doctor` to check the installation. `PSIDK_HOME` can select a specific installation.
 
 ## Build Dev Store
 
@@ -60,13 +60,23 @@ psidk verify ../devstore-release --report json
 psidk web
 ```
 
-**Open the local PsiDE link in Chrome or Chromium for Dev Store.** WebKit 27.2 can close the tab during Rust service reflection. The native Mac and Linux commands run independently of the browser.
+Open the local PsiDE link in a browser. The native Mac and Linux commands run independently of the browser.
 
-The first build fetches the base SDK and the [units profile](https://github.com/gofractally/psisdk/releases/download/v0.2.0-rc.5/psidk-units.tar.xz). It needs no network account. Subsequent local builds and clean verification can run offline. For a portable offline installation, run `psidk install --sdk units --dest ../sdk` or add `--offline DIR` with the common, Rust and units archives. The SDK stays outside the project. Start the local editor with `../sdk/psidk web`. Standard projects need only the base SDK.
+The first build fetches the base SDK and the [units profile](https://github.com/gofractally/psisdk/releases/download/v0.2.0-rc.6/psidk-units.tar.xz). It needs no network account. Subsequent local builds and clean verification can run offline. For a portable offline installation, run `psidk install --sdk units --dest ../sdk` or add `--offline DIR` with the common, Rust and units archives. The SDK stays outside the project. Start the local editor with `../sdk/psidk web`. Standard projects need only the base SDK.
 
 The `units-v1` manifest declares local Rust crates and dependencies in order, with an optional TypeScript entry and static `site/` assets. The units lock selects the compiler, libraries, web bundler and schema tooling. `--profile release` selects build settings within that SDK. The CLI rejects an unsupported lock before interpreting the project layout. A lock records an input fingerprint, independent of where the SDK and project are installed. It never rewrites a project lock during a build.
 
-This profile produces named service files and a separate `schema/` directory. It targets networks using that layout. Deploying on a network that requires a manifest code map and adjacent schema files needs a separate platform migration. The local editor and native verification can reproduce the artifacts without deploying.
+## Deployment format
+
+This kit targets the [Psibase revision selected by psinet](https://github.com/gofractally/psibase/tree/becb3265e6d1c9854b3ae8d80a005c6088356b3d). The same folders work on other networks with this Psibase protocol. The release’s `psibase.json` maps each module to the primary account or its subaccount. Files deploys the code and site together. A network may run without an App Store.
+
+| Module | Account suffix | Sidecar |
+| --- | --- | --- |
+| `server/tickets.wasm` | `""` | `server/tickets.schema.json` |
+| `server/tickets-query.wasm` | `+1` | `server/tickets-query.schema.json` |
+| `server/tickets-validate.wasm` | `+255` | `server/tickets-validate.schema.json` |
+
+Each schema next to a module is the raw reflected service schema. The SDK also exports typed bindings with their own interface metadata. Dev Store uses the first two roles. Tickets uses all three. To use a different account, rebuild the project for it before deployment.
 
 ## Build and verify
 
@@ -121,7 +131,7 @@ Use the actual offset from the trapped module for `locate`. It reads DWARF witho
 ./sdk/psidk deploy tickets.zip --account tickets --list
 ```
 
-The first command fetches the listing and validates content IDs before a clean rebuild. The second previews the deployment locally and shows the selected account and network. Use `-a URL` to override the active network. A session authorizes reads only. Publishing never passes the clpsi token to a signer. A signer that requires an automation token needs an explicit network and `--use-login`. For compatible projects, `--apply` also requires the explicit native `--psibase` signer and `--sign` file. Keep the signing key outside the release. Review the preview first. Tickets’ independent `verify-tkt` account requires separate authorization and the single-owner installer cannot apply that bundle. All three service modules and schemas are checked in its preview.
+The first command fetches the listing and validates content IDs before a clean rebuild. The second previews the deployment locally and shows the selected account and network. Use `-a URL` to override the active network. A session authorizes reads only. Publishing never passes the clpsi token to a signer. A signer that requires an automation token needs an explicit network and `--use-login`. For compatible projects, `--apply` also requires the explicit native `--psibase` signer and `--sign` file. Keep the signing key outside the release. Review the preview first. Use the matching Psibase CLI. It uploads a verified snapshot to Files and deploys the local folder. Pass `--list` only on networks with App Store. The listing request follows deployment and can be retried separately.
 
 ### Limit a build
 
@@ -147,7 +157,7 @@ The compiler modules have private WASI mounts, fixed arguments and no network or
 
 ## Implementation
 
-The [Rust driver](native/src/build.rs) builds the dependency graph, runs pinned compiler Wasm through Wasmtime, handles reflection passes and controls linking, optimizations, type checking, packaging and verification. [Platform profiles](native/src/hosted.rs) cover Git, GitHub, PsiDE and App Store. The [embedded V8 isolate](native/src/vm.rs) retains the SDK's validators, Cargo manifest resolver, schema and PQL codecs, TypeScript, SWC and Rollup tools. Its module loader admits pinned SDK code. Project source is passed as data. The browser continues to use its own worker-based implementation. The native CLI owns the filesystem, compiler limits, Git snapshots and explicit network or browser requests. Project code runs only inside the selected compiler and test environments.
+The [Rust driver](native/src/build.rs) builds the dependency graph, runs pinned compiler Wasm through Wasmtime, handles reflection passes and controls linking, optimizations, type checking, packaging and verification. This pin does not supply the supplemental libraries needed to rebuild the separate Git, GitHub, PsiDE and App Store projects. Their older platform recipes are unavailable on this kit. Use the units profile for Dev Store and the Cargo profile for Tickets. The [embedded V8 isolate](native/src/vm.rs) retains the SDK's validators, Cargo manifest resolver, schema and PQL codecs, TypeScript, SWC and Rollup tools. Its module loader admits pinned SDK code. Project source is passed as data. The browser continues to use its own worker-based implementation. The native CLI owns the filesystem, compiler limits, Git snapshots and explicit network or browser requests. Project code runs only inside the selected compiler and test environments.
 
 The two caches live in separate directories under `~/Library/Caches/wasm-toolkit` on macOS and `$XDG_CACHE_HOME/wasm-toolkit` on Linux (normally `~/.cache/wasm-toolkit`). Set `WASM_TOOLKIT_CACHE_DIR` to an absolute private path to override. Wasmtime caches native code for the compiler. The locked project cache stores individual compiler products keyed by inputs, arguments, dependencies and SDK identity. Keep both outside the source checkout. Never load JIT caches from third parties.
 
@@ -171,5 +181,7 @@ The test harness runs the installed CLI with an empty tool search path. Set `PSI
 ## Reproduce SDK inputs
 
 The [compiler family](https://github.com/gofractally/wasm-toolchain) tracks upstream pins, local patches and Linux build procedures. See [the base input pins](inputs.json) and [profile packer](tools/pack_units.py) for the checked source inventories and instructions for reproducing the units archive from installed inputs. These maintainer scripts are independent of the native build and verify commands.
+
+The repository carries editor sources under `ide/` and the units drivers under `units/`. To reconstruct the kit, pass a full installation of these packs and an unused output directory to `python3 tools/rebuild.py INSTALLATION OUT`. This uses Node for the maintainer lock checks. Run `python3 tools/pack.py OUT/kit PACKS` to rebuild the base packs. For units use `python3 tools/pack_units.py INSTALLATION/profiles/ARCHIVE_SHA256/ide/units EXTENSION --base-ide INSTALLATION/ide`. The SHA-256 digest is in `native/units.json`. These packaging steps reuse verified binary inputs. They do not bootstrap LLVM, Rust, or the precompiled libraries.
 
 Run `python3 tests/check-release-refs.py` with Python 3.11 or later before publishing a release. It checks the current download links against the CLI version and SDK manifests.

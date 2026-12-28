@@ -1,0 +1,27 @@
+{
+  "git": {
+    "file": "git/client/client-plugin.wasm",
+    "sha256": "4fe22b67cb2caa8a9e0f9a843e595a5651b9f38a67f09a57c3eca154454475fa",
+    "version": "0.29.0"
+  },
+  "github": {
+    "file": "github/client/client-plugin.wasm",
+    "sha256": "42adc345ce56323a96caba85d789dde9283085718e754f9d8b4fa8fed348bc02",
+    "version": "0.29.0"
+  },
+  "pside": {
+    "file": "pside/client/client-plugin.wasm",
+    "sha256": "9c9547c0d801467689c33d54705293d88e4c51e4ab38c76ea3c8d058cb9a12c9",
+    "version": "0.29.0"
+  },
+  "base": {
+    "file": "base.json",
+    "sha256": "e5f1ae20273c483e3ae9fee61130dfbbf2675d8b6d54bab8fe7682cb0a2fbefe",
+    "version": "0.29.0"
+  },
+  "appstore": {
+    "file": "appstore/client/client-plugin.wasm",
+    "sha256": "fd834bc4bb25a6f086bbf51df4106e3bd2606a8f64e14090963b6b3e4245bcab",
+    "version": "0.29.0"
+  }
+}

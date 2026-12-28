@@ -1,0 +1,16 @@
+{
+  "react": "react.js",
+  "react-dom": "react-dom.js",
+  "react-dom/client": "react-dom-client.js",
+  "react/jsx-runtime": "react-jsx-runtime.js",
+  "jsqr": "jsqr.js",
+  "lucide-react": "lucide-react.js",
+  "psio/pql-runtime": "pql-runtime.js",
+  "@psibase/common-lib": "common-lib.js",
+  "@psibase/markdown": "markdown.js",
+  "chunk-QRFFA3OL": "chunk-QRFFA3OL.js",
+  "chunk-62VOQVAY": "chunk-62VOQVAY.js",
+  "chunk-JNONI7Z4": "chunk-JNONI7Z4.js",
+  "chunk-2ZNDS7NT": "chunk-2ZNDS7NT.js",
+  "chunk-5TBO732O": "chunk-5TBO732O.js"
+}

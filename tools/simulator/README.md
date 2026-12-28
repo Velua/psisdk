@@ -1,0 +1,39 @@
+# PsiDE local test chain
+
+This is the disposable deterministic browser testing host and a native
+Tickets transaction oracle for Psibase becb3265e6d1c9854b3ae8d80a005c6088356b3d.
+The SDK uses the same two WebAssembly binaries in PsiDE and psidk.
+The interpreter runs packaged Psibase services inside a bounded Wasmi store.
+It simulates account selection in test mode. It does not represent consensus,
+chain authentication, economic metering or a replacement for live deployment checks.
+
+## Rebuild
+
+Use Rust 1.100.0 with wasm32-wasip1, the prepared source pin including psio,
+a built Rust Tickets deployment with source and server files, Python 3 with
+zlib 1.2.12, the matching data directory, and a
+new scratch directory. Example command for a release maintainer:
+
+    ./rebuild.sh /path/to/psibase /path/to/tickets-release /path/to/share/psibase /temporary/new-build
+
+The output stage/ide contains both Wasm hosts and their regression scripts.
+The regular SDK user needs none of these build dependencies.
+
+## Optional native replay
+
+Supply PSITEST pointing at the same pin's psitest-rs, PSIBASE_DATADIR
+containing the pinned package registry, Binaryen 133 wasm-merge, and Python 3.
+The tester uses a private in-memory chain with Minimal, AuthSig, Tokens and
+Nft, followed by Tickets installation via setCode with Files' uncompressed
+Brotli encoding. The oracle collects authorized and denied transactions,
+state deltas, typed PQL responses and emitted event bytes. The checker is
+tickets+255 and the transaction claim carries its stored code ID. AuthAny is
+used for the synthetic scenario accounts. The scan proof is cryptographically
+verified by the same checker module as the app.
+
+The package manifest records exact module hashes and archive checksums.
+The interpreter injects a memory export only after verifying the module bytes.
+Starting database handles match the pin. The browser replay enforces checker
+return bytes and the default eight-page memory limit. Browser execution
+uses Wasmi fuel limits and does not implement native proof cost accounting.
+Run native tests to check claim gas and admission before publication.

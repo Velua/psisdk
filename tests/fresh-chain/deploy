@@ -1,0 +1,16 @@
+#!/bin/bash
+. "$(dirname "$0")/setup"
+name="$1"
+folder="$2"
+dest="/$3"
+if [ -n "${PSIDK_BIN:-}" ]; then
+  export PSIDK_HOME="$KIT" WASM_TOOLKIT_CACHE_DIR="$C/wasm-cache"
+  PATH=/nonexistent "$PSIDK_BIN" deploy "$folder" --account "$name" \
+    -a "http://$HOST" --apply --psibase "$CLI" --sign "$R/keys/$name" \
+    --proxy "unix:$R/s" >"$R/$3-deploy.json"
+  exit 0
+fi
+for op in upload deploy;do
+ echo $op "$name" "$dest"
+ api files "$op" "$folder" --sender "$name" --sign "$R/keys/$name" --to "$dest"
+done

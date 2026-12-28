@@ -309,6 +309,23 @@ impl Workspace<'_> {
         ]
         .map(str::to_owned)
         .to_vec();
+        // A wrapper is the final link. Only its service's typed manifest
+        // controls the stack. Do not pass arbitrary application flags.
+        if ty == "cdylib"
+            && helper.is_some()
+            && let Some(service) = u.externs.get("service").and_then(|x| x.strip_prefix('@'))
+            && let Some(unit) = self.spec.units.get(service)
+            && let Some(stack) = unit.package.pointer("/metadata/psibase/stack-size")
+        {
+            let size = stack
+                .as_u64()
+                .filter(|n| *n > 0 && *n <= u32::MAX as u64 && n % 16 == 0)
+                .context("Invalid Psibase stack-size. Use a positive aligned multiple of 16.")?;
+            args.extend([
+                "-Clink-arg=-z".to_owned(),
+                format!("-Clink-arg=stack-size={size}"),
+            ]);
+        }
         let compiler = if let Some(recipe) = self.recipe {
             let level = recipe
                 .level

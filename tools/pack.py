@@ -14,7 +14,7 @@ repo = Path(__file__).resolve().parents[1]
 def group(path):
     # Keep this filter in sync with source-setup.mjs in the pinned PsiDE.
     if path.startswith("ide/bin/"):
-        if path not in ("ide/bin/clpsi", "ide/bin/vault.wasm"):
+        if path not in ("ide/bin/clpsi", "ide/bin/vault.wasm", "ide/bin/supervisor.wasm"):
             raise ValueError("Unexpected host artifact")
         # Older prepared trees can have a separate terminal installed.
         return None

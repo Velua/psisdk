@@ -1,27 +1,33 @@
 {
   "compilerRelease": "https://github.com/gofractally/wasm-toolchain/releases/tag/v0.1.0-rc.1",
   "native": {
-    "clpsi": "9958570783b3a8f7f066afaee679d5ff290b77cdd5a78b2f98e1e0c2e71189c6",
-    "vault.wasm": "20628cc71acd2c9f4cb47e56f2269337424b4e770d567d0481b76352d3582f09"
+    "clpsi": "03150d2526c12e0f3d00d1bd406ba77f3adf4cb242e99a9e6323ffc5be39d846",
+    "supervisor.wasm": "29ae8f2adc4924ba1a7b930c47ab4131c396feac675c754bcef6744f9f7e56b6",
+    "vault.wasm": "03f862e88573f9907e54562873fb13d035007ae63ffee1dc21ca52ebff77ce6c"
+  },
+  "nativeLinux": {
+    "clpsi": "9e4c0b43d0d650c2ea34160e2695cdde37dd234db5ebf054d3d87dbc66554c6b",
+    "supervisor.wasm": "68da11a7595b9402367167e6315b333df7b686afab6b8d958afd7075fea68683",
+    "vault.wasm": "42ab15a0e319623aa89b9b3492b4e9367385be1e3a1361119932f8f83c0c6c08"
   },
   "profiles": {
-    "cargo": "20357599b0100bab02ab83b20f73098b5c361cefba366e792b6244efa8b0d753",
-    "cpp": "8f41d465a5ed6743bb9d0f41d359372bc2b6287ac5ffe51b34be646a8d664857",
-    "rust": "ddd80a7c7338e83688412433fe725458146e91aac4b4da85e1433726dfe34aa1",
-    "self": "4dea83700b1861563b260d8eba523bf4ebc56476102ec430c3084f17db1f1f23",
-    "units": "721549d94692c2e4a9ce1868b68bde664b7f3f2dfe0215bfa647f0628d30f0d1",
-    "web": "eaded629ecda56449d15237a9435ff1e3b27c465743f3d6dcd1a691dd89efefb"
+    "cargo": "19d6f3527c986f504edb57a38150a0563c70c25261d721f35bcbed0bb3bb280e",
+    "cpp": "0dc6b73edefb47c1e0e79f6839bf3fe9aed361503e5b1361023942e8d6b44acf",
+    "rust": "b4b6af5de40460b586292c223ea9762ea07cfa7e6fb9a80bd51a551f72c1315f",
+    "self": "5326724a23644dff697b7cde62fbb61bfedb381ddc32cc036d629886e83c416a",
+    "units": "664b5ffbcac76db83d6b26aef9031c0e11522066bf9da0f8433410cff0262d38",
+    "web": "783b0da1fcfb63343d8ee282edae16c87fb750a3874ddbebd4918b00d2ba2e40"
   },
   "psio": "https://github.com/gofractally/psio/tree/c9504032f069cdb49c6d6b7f6cf6a7add4a0413d",
-  "source": "https://github.com/gofractally/psibase/tree/aa4856120b383fa9ed389eef5193d2b5895290dd",
+  "source": "https://github.com/gofractally/psibase/tree/becb3265e6d1c9854b3ae8d80a005c6088356b3d",
   "tools": {
     "clang.wasm": {
       "bytes": 45315603,
       "sha256": "0cda841425f6881dadd5ec6fa08b78b2723ada24899959601f4a2819ddcfdf2f"
     },
     "rustc.wasm": {
-      "bytes": 65944016,
-      "sha256": "ab4c142bd7c0e26d8de8b88d4244e297f0791cc6003599dc134acb6ba6752131"
+      "bytes": 92891818,
+      "sha256": "741861e97e67b42a6ae1ff6fe817cad2cc2a90b063e407b588753bbe6a45114b"
     },
     "wasm-ld.wasm": {
       "bytes": 25084028,
@@ -32,5 +38,5 @@
       "sha256": "6bd192a8a2f93885a60a82160c16c7762a3b0b86a86682074c8339bcb74a8099"
     }
   },
-  "unitsSource": "https://github.com/gofractally/pside/tree/bd33776767573b82718f9f9a99feb1f19cfc4e8e"
+  "unitsSource": "units/network"
 }
