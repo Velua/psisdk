@@ -14,6 +14,7 @@ from unittest.mock import patch
 TOOLS = Path(__file__).resolve().parents[1] / "tools"
 sys.path.insert(0, str(TOOLS))
 import pack
+import examples
 
 
 class TestRelease(unittest.TestCase):
@@ -29,6 +30,18 @@ class TestRelease(unittest.TestCase):
                      "ide/sdk/cpp/fs.mjs", "ide/sdk/cpp/wasi.mjs", "ide/sdk/cargo/psidk.json",
                      "ide/sdk/cargo/crates", "ide/sdk/rust/rustc.wasm"):
             self.add(name)
+        self.add("ide/sdk/cargo.lock")
+        self.add("ide/examples/tickets/pside.lock")
+        source = dict(repository=examples.REPOSITORY, commit="1" * 40,
+                      fingerprint=examples.fingerprint({"pside.lock": examples.digest(b"fixture")}))
+        catalog = [dict(folder="tickets", files=["pside.lock"], source=source)]
+        (self.tree / "ide/examples/index.json").write_text(json.dumps(catalog))
+
+    def test_no_pack_on_cache_drift(self):
+        self.add("ide/examples/tickets/unreviewed")
+        with self.assertRaisesRegex(ValueError, "pinned source"):
+            self.assemble()
+        self.assertFalse(self.dist.exists())
 
     def add(self, name):
         path = self.tree / name
