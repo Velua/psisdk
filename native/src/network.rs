@@ -321,22 +321,24 @@ fn reader(ide: &Path, public: &Public, mut args: Value, mut files: Tree) -> Resu
     }
 }
 
+#[derive(Debug)]
+struct SignInRequired(String);
+impl std::fmt::Display for SignInRequired {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "@{} requires sign-in (HTTP 401)", self.0)
+    }
+}
+impl std::error::Error for SignInRequired {}
+
 fn check_login(app: &str, status: u16) -> Result<()> {
+    if status == 401 {
+        return Err(SignInRequired(app.to_owned()).into());
+    }
     ensure!(
-        !matches!(status, 401 | 403),
-        "@{app} denied access (HTTP {status}). Sign in on this network and retry with --use-clpsi or --use-login"
+        status != 403,
+        "@{app} denied access (HTTP 403). Check account permissions"
     );
     Ok(())
-}
-
-pub(crate) fn fetch_selected(
-    ide: &Path,
-    account: &str,
-    network: &sdk::Network,
-) -> Result<(Tree, String)> {
-    let output = read_release(ide, account, &network.public)?;
-    network.recheck()?;
-    Ok(output)
 }
 
 fn read_release(ide: &Path, account: &str, public: &Public) -> Result<(Tree, String)> {
@@ -357,6 +359,24 @@ fn read_release(ide: &Path, account: &str, public: &Public) -> Result<(Tree, Str
 pub(crate) fn catalog(ide: &Path, origin: &str) -> Result<Value> {
     let public = Public::new(origin, None, None)?;
     Ok(reader(ide, &public, json!({"op":"catalog"}), Tree::new())?.0)
+}
+
+// Only the terminal's explicit dependency command can use an active
+// account. Keep model-supplied network reads on the separate path below.
+pub(crate) fn dependencies(
+    ide: &Path,
+    opts: &crate::Options,
+    options: Value,
+    files: Tree,
+) -> Result<(Value, Tree)> {
+    session::read(opts, |public, _| {
+        reader(
+            ide,
+            public,
+            json!({"op":"project","options":options}),
+            files.clone(),
+        )
+    })
 }
 
 pub(crate) fn project(

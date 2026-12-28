@@ -129,10 +129,7 @@ impl Policy {
         for (k, v) in &opt.flags {
             // The parent already selected and verified the SDK for local builds.
             if cmd == "build"
-                && matches!(
-                    k.as_str(),
-                    "--network" | "--proxy" | "--ca" | "--use-login" | "--use-clpsi"
-                )
+                && matches!(k.as_str(), "--network" | "--proxy" | "--ca" | "--use-login")
             {
                 continue;
             }

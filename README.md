@@ -10,21 +10,27 @@ Use **clpsi** to call a network account’s client plugin and terminal view. For
 
 ## Standalone SDK
 
-Download the [Apple Silicon](https://github.com/gofractally/psisdk/releases/download/v0.2.0-rc.3/psidk-macos-arm64.tar.gz) or [Linux x86-64](https://github.com/gofractally/psisdk/releases/download/v0.2.0-rc.3/psidk-linux-x86_64.tar.gz) archive and compare it with [SHA256SUMS](https://github.com/gofractally/psisdk/releases/download/v0.2.0-rc.3/SHA256SUMS). Extract the archive in an empty directory. Linux targets glibc and libgcc on x86-64. The macOS candidate is locally signed and has no Apple notarization.
+Download the [Apple Silicon](https://github.com/gofractally/psisdk/releases/download/v0.2.0-rc.4/psidk-macos-arm64.tar.gz) or [Linux x86-64](https://github.com/gofractally/psisdk/releases/download/v0.2.0-rc.4/psidk-linux-x86_64.tar.gz) archive and compare it with [SHA256SUMS](https://github.com/gofractally/psisdk/releases/download/v0.2.0-rc.4/SHA256SUMS). Extract the archive in an empty directory. Linux targets glibc and libgcc on x86-64. The macOS candidate is locally signed and has no Apple notarization.
 
 ## Verify a live App Store listing
 
-Extract [clpsi](https://github.com/gofractally/psisdk/releases/tag/v0.2.0-rc.3) in its own directory with its accompanying `vault.wasm`. After signing in with clpsi, use the same HTTPS origin in psidk.
+Put the [clpsi client](https://github.com/gofractally/psisdk/releases/tag/v0.2.0-rc.4) and psidk on your PATH, or keep the executables in the same directory. Keep `vault.wasm` beside `clpsi`. If you already use clpsi, your active login is enough.
 
 ```sh
-./psidk -a https://network.example --use-clpsi verify @tickets
+psidk verify @tickets
 ```
 
-- If your account key is already in the clpsi Vault, run `clpsi -a https://network.example login ACCOUNT`. Otherwise, run `clpsi -a https://network.example` and choose **Sign in**. For a development network, include `--ca /absolute/path/to/issuer.pem` when signing in. The `--use-clpsi` option reads the matching private session, checks the chain ID and reuses that session's TLS settings. It never opens your signing keys. Sign in again if the session expires.
-- For automation with `PSIBASE_TOKEN` set from `psibase login` for this network, use `./psidk -a https://network.example --use-login verify @tickets --report json`. Add `--ca FILE` when needed. Keep the token out of command arguments. Only omit the login option on networks that allow anonymous reads.
+**First use.** Enter the network's HTTPS address if asked. If the network requires a login, confirm that psidk should open clpsi. Choose **Sign in** and follow the prompts. For a browser account, approve the connection in Vault. Wait for **Your apps** in the terminal and press **Ctrl-Q**. Verification resumes automatically. An expired session can be renewed once with clpsi. A permission refusal does not trigger a login loop.
+
+**Network selection.** `clpsi whoami` shows the primary network first. To read a different network, use `psidk -a https://network.example verify @tickets`. In both commands `-a` is short for `--api`, the network API address. In psidk `--network` is also accepted. The command only uses a saved login for the matching HTTPS origin. It checks the chain ID before sending the saved token. If the chain was reset, confirm its new identity and sign in again through clpsi.
+
+For a local development network, you can sign in once with `clpsi -a https://network.example --ca /absolute/path/to/issuer.pem`. Alternatively, add `--ca /absolute/path/to/issuer.pem` to your first psidk verification. Subsequent commands reuse the saved TLS and proxy settings. Use the same `CLPSI_HOME` for both tools if you customize it.
+
+**Automation.** With redirected streams or CI set, the command fails with sign-in instructions if access is required. Use a private pre-signed-in clpsi home and `psidk verify @tickets --report json`, or supply a separate automation token through `PSIBASE_TOKEN` with both `-a URL` and `--use-login`. Keep credentials out of command arguments. Public listings can still be read anonymously.
+
 - The command reads the chain ID and compares the five PsiDE SDK locks with the profiles supported by this executable. An unknown profile stops the operation. A matching release downloads its pinned packs from GitHub once, verifies their lengths, SHA-256 digests and extracted inventory, and stores them under the user cache. Network credentials are never sent to GitHub. Two networks with the same SDK can reuse these inputs.
 - Verification reads the listing, checks the content IDs of the Files package, confirms the chain ID and rebuilds the included source from scratch. The JSON report identifies the chain, package CID, bundle fingerprint and file comparisons. This checks the release reported by the selected endpoint. It does not authenticate block finality.
-- For offline work, `./psidk -a https://network.example --use-clpsi doctor` fetches just the SDK. Later, omit the network options for local work such as `./psidk new tickets --example tickets`, `./psidk build tickets --out release` and `./psidk verify release`. The managed SDK shares the private cache base selected by `WASM_TOOLKIT_CACHE_DIR`. A manual installation or `PSIDK_HOME` takes precedence.
+- For offline work, `./psidk -a https://network.example doctor` fetches just the SDK. Later, omit the network options for local work such as `./psidk new tickets --example tickets`, `./psidk build tickets --out release` and `./psidk verify release`. The managed SDK shares the private cache base selected by `WASM_TOOLKIT_CACHE_DIR`. A manual installation or `PSIDK_HOME` takes precedence.
 
 ## Manual installation
 
@@ -76,7 +82,7 @@ Run from the installation’s parent directory. `PSIDK_HOME` can point a separat
 ```
 
 - `audit --standards` describes the source checks. Audit returns 0 for a complete scan without blocking findings, 1 for violations and 2 for incomplete coverage or command errors.
-- `deps --help` covers typed interface changes, compatible updates, binding generation and vendored libraries. Use a new output folder for changes. Public network reads are anonymous. For authenticated dependency reads, use `deps ... --network https://… --use-login` with `PSIBASE_TOKEN`.
+- `deps --help` covers typed interface changes, compatible updates, binding generation and vendored libraries. Use a new output folder for changes. An explicit `deps ... --network https://…` uses the matching clpsi session. Local dependency operations stay offline.
 - Chain-only scenarios run in the installed SDK. UI and browser suites, efficiency reports and live debugging require Chrome or Chromium. Set `CHROME` to its absolute path when necessary. The host uses a private browser pipe and a temporary profile. WebKit automation is unavailable in this CLI.
 - `agent --tool` runs an individual editor tool without a model. See `agent --help` for local model settings and explicit remote consent. A prompt writes its draft to a new folder. An example for an existing OpenAI-compatible loopback server is `./sdk/psidk agent --project tickets --output tickets-draft --origin 127.0.0.1:1234 -- 'Add a test for a sold-out event'`. Pass `--browser` to allow the model to exercise the browser tools.
 - `build --clear-cache` clears compiled project objects before rebuilding. It leaves the compiler JIT cache intact.
@@ -93,11 +99,11 @@ Use the actual offset from the trapped module for `locate`. It reads DWARF witho
 ### Check an App Store release
 
 ```sh
-./sdk/psidk verify @tickets --network https://network.example --report json
-./sdk/psidk deploy tickets.zip --network https://network.example --account tickets --list
+./sdk/psidk verify @tickets --report json
+./sdk/psidk deploy tickets.zip --account tickets --list
 ```
 
-The first command fetches the public listing and validates content IDs before a clean rebuild. The second performs a local deployment preview. For compatible projects, `--apply` also requires the explicit native `--psibase` signer and `--sign` file. Keep the signing key outside the release. Review the preview first. Tickets’ independent `verify-tkt` account requires separate authorization and the single-owner installer cannot apply that bundle. All three service modules and schemas are checked in its preview.
+The first command fetches the listing and validates content IDs before a clean rebuild. The second previews the deployment locally and shows the selected account and network. Use `-a URL` to override the active network. A session authorizes reads only. Publishing never passes the clpsi token to a signer. A signer that requires an automation token needs an explicit network and `--use-login`. For compatible projects, `--apply` also requires the explicit native `--psibase` signer and `--sign` file. Keep the signing key outside the release. Review the preview first. Tickets’ independent `verify-tkt` account requires separate authorization and the single-owner installer cannot apply that bundle. All three service modules and schemas are checked in its preview.
 
 ### Limit a build
 

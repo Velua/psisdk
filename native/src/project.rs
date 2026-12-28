@@ -69,8 +69,8 @@ pub fn run(ide: &Path, command: &str, words: &[String]) -> Result<()> {
             };
         input.extend(tree.into_iter().map(|(p, b)| (format!("{prefix}/{p}"), b)));
     }
-    let (value, output) = if let Some(origin) = network {
-        network::project(ide, origin, options, input)?
+    let (value, output) = if network.is_some() {
+        network::dependencies(ide, &opts, options, input)?
     } else {
         Vm::new(ide)?.call("deps", options, input)?
     };

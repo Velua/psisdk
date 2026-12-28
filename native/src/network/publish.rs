@@ -17,8 +17,8 @@ use std::{
     process::{Command, Stdio},
 };
 
-const HELP: &str = r#"psidk deploy DIR_OR_ZIP --network ORIGIN --account ACCOUNT [--list] [--folder /NAME]
-             [--apply --psibase FILE --sign KEY_FILE [--ca FILE] [--proxy URL|unix:/socket]]
+const HELP: &str = r#"psidk deploy DIR_OR_ZIP [-a ORIGIN] --account ACCOUNT [--list] [--folder /NAME]
+             [--apply --psibase FILE --sign KEY_FILE [--use-login] [--ca FILE] [--proxy URL|unix:/socket]]
 
 Check the release locally by default. Only --apply requests signatures,
 stages a private snapshot in Files, and submits the App Store transaction.
@@ -38,17 +38,17 @@ fn parse(args: &[String]) -> Result<Options> {
             continue;
         }
         let name = match word.as_str() {
-            "--network" => "--node",
+            "-a" | "--node" | "--api" => "--network",
             other => other,
         };
         let value = match name {
-            "--list" | "--apply" => String::new(),
-            "--node" | "--account" | "--folder" | "--psibase" | "--sign" | "--ca" | "--proxy" => {
-                args.next()
-                    .filter(|s| !s.starts_with('-') && !s.is_empty())
-                    .with_context(|| format!("Expected value for {name}"))?
-                    .clone()
-            }
+            "--list" | "--apply" | "--use-login" => String::new(),
+            "--network" | "--account" | "--folder" | "--psibase" | "--sign" | "--ca"
+            | "--proxy" => args
+                .next()
+                .filter(|s| !s.starts_with('-') && !s.is_empty())
+                .with_context(|| format!("Expected value for {name}"))?
+                .clone(),
             _ => bail!("Unknown deployment option\n{HELP}"),
         };
         ensure!(
@@ -57,18 +57,27 @@ fn parse(args: &[String]) -> Result<Options> {
         );
     }
     ensure!(arg.is_some(), "{HELP}");
+    if !flags.contains_key("--network") {
+        ensure!(
+            !flags.contains_key("--use-login"),
+            "--use-login requires an explicit -a URL"
+        );
+        let origin = super::session::active_origin()?
+            .context("Choose a network with -a URL or sign in with clpsi")?;
+        flags.insert("--network".to_owned(), origin);
+    }
     let opts = Options { flags, arg };
     ensure!(
         account_name(opts.need("--account")?),
         "Choose the app's primary account"
     );
-    origin_url(opts.need("--node")?)?;
+    origin_url(opts.need("--network")?)?;
     if opts.get("--apply").is_some() {
         opts.need("--psibase")?;
         opts.need("--sign")?;
     } else {
         ensure!(
-            ["--psibase", "--sign", "--ca", "--proxy"]
+            ["--psibase", "--sign", "--ca", "--proxy", "--use-login"]
                 .iter()
                 .all(|key| opts.get(key).is_none()),
             "Local checks use no signer or network. Omit publication-only options."
@@ -366,13 +375,13 @@ fn publish(
     );
     let program = outside(opts.need("--psibase")?, root)?;
     let key = outside(opts.need("--sign")?, root)?;
-    let ca = opts
-        .get("--ca")
-        .map(|file| outside(file, root))
+    let target = super::session::Target::new(opts)?;
+    let ca = target
+        .ca()
+        .map(|p| outside(p.to_str().context("Invalid CA path")?, root))
         .transpose()?;
-    let proxy = opts.get("--proxy");
-    let origin = opts.need("--node")?;
-    let public = Public::new(origin, ca.as_deref(), proxy)?;
+    let proxy = target.proxy().map(str::to_owned);
+    let origin = opts.need("--network")?;
     let scratch = tempfile::tempdir()?;
     let snapshot = scratch.path().join("release");
     files::write_dir(&snapshot, files)?;
@@ -388,7 +397,11 @@ fn publish(
         None,
         &sandbox::Policy::default(),
     )?;
-    let prior = check_dependencies(ide, &public, files, &Value::Null)?;
+    let (prior, public, chain) =
+        target.read(|public, _| check_dependencies(ide, public, files, &Value::Null))?;
+    eprintln!("Publishing @{} on {origin} (chain {chain})", plan.account);
+    // The supplied signing program never inherits the clpsi session.
+    // Forward a separate automation token only when specifically requested.
     let signed = |words: &[&str]| {
         let mut cmd = Command::new(&program);
         cmd.env_clear()
@@ -400,13 +413,15 @@ fn publish(
             .arg(origin)
             .arg("--sign")
             .arg(&key);
-        if let Some(token) = env::var_os("PSIBASE_TOKEN") {
+        if opts.get("--use-login").is_some()
+            && let Some(token) = env::var_os("PSIBASE_TOKEN")
+        {
             cmd.env("PSIBASE_TOKEN", token);
         }
         if let Some(path) = &ca {
             cmd.arg("--ca").arg(path);
         }
-        if let Some(path) = proxy {
+        if let Some(path) = &proxy {
             cmd.arg("--proxy").arg(path);
         }
         cmd
@@ -432,6 +447,10 @@ fn publish(
         check_dependencies(ide, &public, files, &prior)
             .context("Dependencies changed or unavailable. Folder remains staged.")?;
     }
+    ensure!(
+        super::sdk::identify(&public)? == chain,
+        "Network changed during upload. No release requested."
+    );
     let payload = serde_json::to_vec(&plan.actions(cid)?)?;
     let mut child = signed(&["push"])
         .arg("-")
@@ -471,6 +490,11 @@ pub(crate) fn deploy(ide: &Path, args: &[String]) -> Result<()> {
     let files = files::read_bundle(&root)?;
     let plan = Release::inspect(ide, &files, &opts)?;
     let mut report = plan.report();
+    eprintln!(
+        "Deployment target @{} on {}",
+        plan.account,
+        opts.need("--network")?
+    );
     if opts.get("--apply").is_some() {
         report["cid"] = json!(publish(ide, &opts, &root, &files, &plan)?);
         report["dryRun"] = json!(false);

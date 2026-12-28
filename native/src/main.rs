@@ -51,8 +51,7 @@ const HELP: &str = r#"PsiSDK • pinned WebAssembly toolchains for macOS and Lin
   psidk lock PROJECT
   psidk build PROJECT --out DIR [--zip FILE] [--profile release|debug] [--clean] [--clear-cache] [--release] [-j N]
   psidk verify DIR_OR_ZIP [--profile release|debug] [--report json] [--record FILE] [-j N]
-  psidk -a URL [--use-clpsi | --use-login] [--ca FILE] verify @ACCOUNT [--report json] [-j N]
-  psidk -a URL [--use-clpsi | --use-login] [--ca FILE] doctor
+  psidk verify @ACCOUNT [-a URL] [--ca FILE] [--proxy URL] [--report json] [-j N]
   psidk audit [PROJECT] [--json] [--migrate-deployed]
   psidk audit --standards [--json]
   psidk deps list|check|bindings|add|update|remove|export|vendor PROJECT [options]
@@ -63,10 +62,10 @@ const HELP: &str = r#"PsiSDK • pinned WebAssembly toolchains for macOS and Lin
   psidk debug PROJECT [options]
   psidk agent [--project DIR] --tool TOOL [options]
   psidk agent [--project DIR] --output NEW_DIR -- "prompt"
-  psidk deploy DIR_OR_ZIP --account NAME --network URL [options]
+  psidk deploy DIR_OR_ZIP --account NAME [-a URL] [options]
   psidk web [--port PORT]
   psidk stage-pages DIR
-  psidk doctor
+  psidk doctor [-a URL]
 
 Build / verify resource controls
   --sandbox                  8 GiB memory, 2 GiB scratch, 600 CPU seconds
@@ -78,9 +77,11 @@ Build / verify resource controls
 Use positive integers. Sizes accept bytes, KiB, MiB or GiB. Limits can
 be set individually. Metering bypasses the project cache.
 
-Use -a URL or --network URL to select the chain SDK for doctor, build, new
-or verify. Missing packs download once. --use-clpsi uses the matching clpsi
-login and its TLS settings. --use-login reads PSIBASE_TOKEN. --ca is optional.
+Live reads use the active clpsi network and offer sign-in in a terminal.
+  -a, --api URL, --network URL   override the network API address
+  --ca FILE, --proxy URL         connection settings for a new network
+  --use-login                    use PSIBASE_TOKEN with an explicit API address
+Local builds reuse the installed SDK offline. Missing packs download once.
 Use PSIDK_HOME to select a manual SDK installation.
 Use WASM_TOOLKIT_CACHE_DIR for a private absolute cache path. Verification
 always recompiles from source. --no-jit-cache disables the Wasmtime disk cache.
@@ -136,7 +137,7 @@ impl Options {
                 arg = Some(PathBuf::from(a));
                 continue;
             }
-            let (key, attached) = if a == "-a" {
+            let (key, attached) = if matches!(a.as_str(), "-a" | "--api") {
                 ("--network", None)
             } else if a == "--max-mem" {
                 ("--max-memory", None)
@@ -158,17 +159,14 @@ impl Options {
                         | "--gas-limit"
                 );
             let network_option = matches!(cmd, "doctor" | "build" | "verify" | "new")
-                && matches!(
-                    key,
-                    "--network" | "--ca" | "--proxy" | "--use-login" | "--use-clpsi"
-                );
+                && matches!(key, "--network" | "--ca" | "--proxy" | "--use-login");
             ensure!(
                 budget || network_option || allowed.contains(&key),
                 "Unknown option {a}"
             );
             let value = match key {
-                "--use-login" | "--use-clpsi" | "--release" | "--clean" | "--clear-cache"
-                | "--no-jit-cache" | "--measure-gas" | "--sandbox" => String::new(),
+                "--use-login" | "--release" | "--clean" | "--clear-cache" | "--no-jit-cache"
+                | "--measure-gas" | "--sandbox" => String::new(),
                 _ => attached
                     .or_else(|| args.next())
                     .filter(|v| !v.is_empty() && !v.starts_with('-'))
@@ -340,7 +338,7 @@ fn run(
     project: &Path,
     opts: &Options,
     verify: bool,
-    network: Option<&network::sdk::Network>,
+    mut network: Option<network::sdk::Network>,
     policy: &sandbox::Policy,
 ) -> Result<()> {
     let jobs = opts.jobs()?;
@@ -353,14 +351,20 @@ fn run(
         opts.need("--out")?;
     }
     let (bundle, listed) = if verify {
-        match (project.to_str().and_then(|s| s.strip_prefix('@')), network) {
+        match (
+            project.to_str().and_then(|s| s.strip_prefix('@')),
+            network.as_mut(),
+        ) {
             (Some(account), Some(connection)) => {
-                let (files, cid) = network::fetch_selected(ide, account, connection)?;
+                let (files, cid) = connection
+                    .release
+                    .take()
+                    .context("Missing App Store snapshot")?;
                 eprintln!("Rebuilding @{account} from App Store release {cid}");
                 (files, Some((account, cid)))
             }
             (None, _) => (files::read_bundle(project)?, None),
-            _ => bail!("Use verify @ACCOUNT --network URL or verify DIR_OR_ZIP"),
+            _ => bail!("Use verify @ACCOUNT or verify DIR_OR_ZIP"),
         }
     } else {
         (Tree::new(), None)
@@ -554,11 +558,11 @@ fn main() -> Result<()> {
     while args.peek().is_some_and(|s| {
         matches!(
             s.as_str(),
-            "-a" | "--network" | "--ca" | "--proxy" | "--use-login" | "--use-clpsi"
+            "-a" | "--api" | "--network" | "--ca" | "--proxy" | "--use-login"
         )
     }) {
         let flag = args.next().unwrap();
-        if matches!(flag.as_str(), "--use-login" | "--use-clpsi") {
+        if flag == "--use-login" {
             global.push(flag);
         } else {
             let value = args
@@ -584,8 +588,12 @@ fn main() -> Result<()> {
         return Ok(());
     }
     ensure!(
-        global.is_empty() || matches!(cmd.as_str(), "doctor" | "build" | "verify" | "new"),
-        "Global network options apply to doctor, new, build and verify"
+        global.is_empty()
+            || matches!(
+                cmd.as_str(),
+                "doctor" | "build" | "verify" | "new" | "deploy"
+            ),
+        "Global network options apply to doctor, new, build, verify and deploy"
     );
     if !worker
         && matches!(
@@ -601,7 +609,7 @@ fn main() -> Result<()> {
                 | "locate"
         )
     {
-        let words = args.collect::<Vec<_>>();
+        let words = global.into_iter().chain(args).collect::<Vec<_>>();
         if cmd == "locate" {
             return locate::run(&words);
         }
@@ -631,14 +639,12 @@ fn main() -> Result<()> {
     }
     if policy.supervise() && !worker {
         if cmd == "build" {
-            let selection = network::sdk::Network::select(&opt)?;
-            let ide = network::sdk::resolve(selection.is_some())?;
+            let (ide, _) = network::sdk::prepare(&cmd, &opt)?;
             check_output(&opt, &ide)?;
         }
         return policy.supervise_build(&cmd, &opt);
     }
-    let network = network::sdk::Network::select(&opt)?;
-    let ide = network::sdk::resolve(network.is_some())?;
+    let (ide, network) = network::sdk::prepare(&cmd, &opt)?;
     if cmd == "build" {
         check_output(&opt, &ide)?;
     }
@@ -653,7 +659,7 @@ fn main() -> Result<()> {
             opt.arg.as_ref().unwrap(),
             &opt,
             cmd == "verify",
-            network.as_ref(),
+            network,
             &policy,
         )?,
         _ => unreachable!(),

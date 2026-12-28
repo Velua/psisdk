@@ -55,84 +55,95 @@ fn read(public: &Public, app: &str, path: &str) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
-pub(crate) struct Network {
-    pub(crate) id: String,
-    pub(super) public: Public,
+pub(super) fn identify(public: &Public) -> Result<String> {
+    chain_id(&read(public, "transact", "/common/chainid")?)
 }
 
-impl Network {
-    pub(crate) fn select(opts: &Options) -> Result<Option<Self>> {
-        let Some(origin) = opts.get("--network") else {
-            ensure!(
-                opts.get("--ca").is_none()
-                    && opts.get("--proxy").is_none()
-                    && opts.get("--use-login").is_none()
-                    && opts.get("--use-clpsi").is_none(),
-                "Expected a network URL with -a or --network"
-            );
-            return Ok(None);
-        };
-        if let Some(account) = opts
-            .arg
-            .as_ref()
-            .and_then(|a| a.to_str())
-            .and_then(|s| s.strip_prefix('@'))
-        {
-            ensure!(account_name(account), "Invalid account name");
-        }
-        let (public, bound_id) = if opts.get("--use-clpsi").is_some() {
-            ensure!(
-                ["--ca", "--proxy", "--use-login"]
-                    .iter()
-                    .all(|key| opts.get(key).is_none()),
-                "--use-clpsi uses the signed-in session's TLS and connection settings"
-            );
-            let (client, expected) = super::session::connect(origin)?;
-            let actual = chain_id(&read(&client, "transact", "/common/chainid")?)?;
-            ensure!(
-                actual == expected,
-                "Network differs from the signed-in clpsi session"
-            );
-            (client, Some(actual))
-        } else {
-            let mut client =
-                Public::new(origin, opts.get("--ca").map(Path::new), opts.get("--proxy"))?;
-            if opts.get("--use-login").is_some() {
-                client.use_login()?;
-            }
-            (client, None)
-        };
-        let id = thread::scope(|scope| -> Result<String> {
-            let checks = PROFILES.map(|name| {
-                let client = &public;
-                scope.spawn(move || {
-                    let bytes = read(client, "pside", &format!("/sdk/{name}.lock"))?;
-                    check_lock(name, &bytes)
-                        .with_context(|| format!("Checking @pside/sdk/{name}.lock"))
-                })
-            });
-            let id = match bound_id {
-                Some(id) => id,
-                None => chain_id(&read(&public, "transact", "/common/chainid")?)?,
-            };
-            for check in checks {
-                check
-                    .join()
-                    .map_err(|_| anyhow::anyhow!("SDK discovery failed"))??;
-            }
-            Ok(id)
-        })?;
-        eprintln!("Matched PsiDE SDK on {origin} (chain {id})");
-        Ok(Some(Self { id, public }))
-    }
+// Return only the selected inputs and their provenance to the build.
+pub(crate) struct Network {
+    pub(crate) id: String,
+    pub(crate) release: Option<(crate::files::Tree, String)>,
+}
 
-    pub(super) fn recheck(&self) -> Result<()> {
-        ensure!(
-            chain_id(&read(&self.public, "transact", "/common/chainid")?)? == self.id,
-            "Network changed during App Store download"
-        );
+fn check_profiles(public: &Public) -> Result<()> {
+    thread::scope(|scope| {
+        let checks = PROFILES.map(|name| {
+            scope.spawn(move || {
+                let bytes = read(public, "pside", &format!("/sdk/{name}.lock"))?;
+                check_lock(name, &bytes).with_context(|| format!("Checking @pside/sdk/{name}.lock"))
+            })
+        });
+        for check in checks {
+            check
+                .join()
+                .map_err(|_| anyhow::anyhow!("SDK discovery failed"))??;
+        }
         Ok(())
+    })
+}
+
+pub(crate) fn prepare(cmd: &str, opts: &Options) -> Result<(PathBuf, Option<Network>)> {
+    let account = if cmd == "verify" {
+        opts.arg
+            .as_ref()
+            .and_then(|p| p.to_str())
+            .and_then(|s| s.strip_prefix('@'))
+    } else {
+        None
+    };
+    if let Some(name) = account {
+        ensure!(account_name(name), "Invalid account name");
     }
+    let explicit = ["--network", "--ca", "--proxy", "--use-login"]
+        .iter()
+        .any(|k| opts.get(k).is_some());
+    if account.is_none() && !explicit {
+        // A local build never depends on the health of a previously used network.
+        if !matches!(cmd, "new" | "build" | "verify" | "doctor") || installed()? {
+            return Ok((resolve(false)?, None));
+        }
+    }
+    super::session::read(opts, |public, id| {
+        check_profiles(public)?;
+        eprintln!(
+            "Matched PsiDE SDK on {} (chain {id})",
+            public.origin.origin().ascii_serialization()
+        );
+        let ide = resolve(true)?;
+        let release = account
+            .map(|name| super::read_release(&ide, name, public))
+            .transpose()?;
+        if release.is_some() {
+            ensure!(
+                identify(public)? == id,
+                "Network changed during App Store download"
+            );
+        }
+        Ok((
+            ide,
+            Some(Network {
+                id: id.to_owned(),
+                release,
+            }),
+        ))
+    })
+}
+
+fn installed() -> Result<bool> {
+    Ok(env::var_os("PSIDK_HOME").is_some()
+        || env::current_exe()?.with_file_name("ide").try_exists()?
+        || cache_root()?
+            .join("psisdk")
+            .join(sdk_digest())
+            .try_exists()?)
+}
+
+fn sdk_digest() -> String {
+    let digest = Sha256::new()
+        .chain_update(include_bytes!("../../../release.json"))
+        .chain_update(include_bytes!("../../ide-hashes.json"))
+        .finalize();
+    format!("{digest:x}")
 }
 
 fn private_dir(path: &Path) -> Result<()> {
@@ -152,15 +163,11 @@ fn private_dir(path: &Path) -> Result<()> {
 fn managed(parent: &Path, download: bool) -> Result<PathBuf> {
     ensure!(parent.is_absolute(), "Expected an absolute cache directory");
     let kits = parent.join("psisdk");
-    let digest = Sha256::new()
-        .chain_update(include_bytes!("../../../release.json"))
-        .chain_update(include_bytes!("../../ide-hashes.json"))
-        .finalize();
-    let dest = kits.join(format!("{digest:x}"));
+    let dest = kits.join(sdk_digest());
     let ide = dest.join("ide");
     ensure!(
         download || dest.try_exists()?,
-        "Select a chain with psidk -a URL doctor, or run psidk install --dest DIR"
+        "Select a chain with psidk doctor, or run psidk install --dest DIR"
     );
     private_dir(parent)?;
     private_dir(&kits)?;
@@ -235,18 +242,12 @@ mod tests {
             ])
             .is_err()
         );
-        for extra in [
-            vec!["--use-login"],
-            vec!["--ca", "some.pem"],
-            vec!["--proxy", "https://proxy.example"],
-        ] {
-            let mut flags = vec!["@tickets", "-a", "https://network.example", "--use-clpsi"];
-            flags.extend(extra);
-            let opts = parse(&flags)?;
+        for flag in ["-a", "--network", "--api"] {
+            let opts = parse(&["@tickets", flag, "https://network.example"])?;
             assert_eq!(opts.get("--network"), Some("https://network.example"));
-            assert!(Network::select(&opts).is_err());
         }
-        assert!(Network::select(&parse(&["@tickets", "--use-login"])?).is_err());
+        assert!(prepare("verify", &parse(&["@tickets", "--use-login"])?).is_err());
+        assert!(prepare("verify", &parse(&["@../invalid"])?).is_err());
         Ok(())
     }
 
