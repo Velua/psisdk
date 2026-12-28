@@ -1478,7 +1478,7 @@ function present(result, test = false) {
     const frame = node("iframe", "");
     frame.setAttribute("sandbox", "allow-scripts allow-forms");
     frame.title = "App preview";
-    const recipe = files.has("app.toml") && projectPlan(files).manifest.selfHost?.app;
+    const recipe = result.selfHost ?? (files.has("app.toml") && projectPlan(files).manifest.selfHost?.app);
     if (recipe) {
         const fail = (message) => { box("Preview unavailable", message); say("Preview  " + message); };
         $("ui-test").hidden = true;

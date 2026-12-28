@@ -58,7 +58,7 @@ interface Sync {signal: AbortSignal; revision: number; files: Tree; before?: Rem
 interface Opening {name:string; owner?:string|null; signal?:AbortSignal}
 interface Imported {gitRepo:Repo; link?:Remote}
 interface Stored {files?:Tree; repo?:Repo; version?:string}
-interface Build {checkedService?:{efficiency?:Efficiency};account:string; name:string; preview?:Uint8Array; files:Tree; sdk?:string; tree:string; hash:string}
+interface Build {selfHost?:string;checkedService?:{efficiency?:Efficiency};account:string; name:string; preview?:Uint8Array; files:Tree; sdk?:string; tree:string; hash:string}
 interface Dependency {name:string; methods?:string[]; sources?:string[]; reason?:string}
 interface Example {name:string; folder:string; files:string[]; source?: { repository:string; commit:string; fingerprint:string }}
 type FileItem = { path:string; name:string; role?:string; generated?:boolean; target?:boolean };
@@ -1564,7 +1564,7 @@ function present(result: Build, test = false) {
   const frame = node("iframe", "");
   frame.setAttribute("sandbox", "allow-scripts allow-forms");
   frame.title = "App preview";
-  const recipe = files.has("app.toml") && projectPlan(files).manifest.selfHost?.app;
+  const recipe = result.selfHost ?? (files.has("app.toml") && projectPlan(files).manifest.selfHost?.app);
   if (recipe) {
     const fail = (message: string) => { box("Preview unavailable", message); say("Preview  " + message); };
     $("ui-test").hidden = true;

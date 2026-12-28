@@ -77,3 +77,61 @@ for (const engine of ["chromium", "webkit"]) {
     } finally { await browser.close(); }
   });
 }
+
+for (const engine of ["chromium", "webkit"]) {
+  test(engine + " loads a static module graph with a signed-out Common API", async () => {
+    const browser = await engines[engine].launch({
+      executablePath: engine === "chromium" ? process.env.CHROME : process.env.WEBKIT,
+    });
+    try {
+      const page = await browser.newPage();
+      await page.context().setOffline(true);
+      const errors = [];
+      page.on("pageerror", e => errors.push(e.message));
+      page.on("console", m => { if (m.type() === "error") errors.push(m.text()); });
+      page.on("request", r => { if (/^https?:/.test(r.url())) errors.push(r.url()); });
+      const report = await page.evaluate(async source => {
+        const {previewPage} = await import(source);
+        const inputs = {
+          "site/index.html": `<link rel="modulepreload" href="/common/common-lib.js">
+            <script src="/common/preferences.js"></script>
+            <script type="module" src="js/start.js"></script>
+            <script defer src="ui.js"></script>`,
+          "site/js/start.js": `
+            import { hello } from "./view.js";
+            import "../shared/once.js";
+            import { account, clientPlugin, dock, onlyInHome } from "/common/common-lib.js";
+            let disabled = false;
+            try { clientPlugin(); } catch { disabled = true; }
+            window.output = dock.ready.then(async state => hello(
+              !onlyInHome() && disabled && (await account.ready) === null &&
+              !state.account && !state.supervisor && window.counter === 1));
+          `,
+          "site/js/view.js": 'export { hello } from "../shared/once.js";',
+          "site/shared/once.js": `
+            window.counter = (window.counter || 0) + 1;
+            export const hello = ok => ok ? "Sign in" : "Failed";`,
+          "site/ui.js": "window.output.then(text => document.body.textContent = text);",
+        };
+        const encode = data => new TextEncoder().encode(data);
+        const b64 = data => btoa(String.fromCharCode(...data));
+        const files = new Map(Object.entries(inputs).map(([k, v]) => [k, encode(v)]));
+        const frame = document.createElement("iframe");
+        frame.setAttribute("sandbox", "allow-scripts allow-forms");
+        frame.srcdoc = previewPage(files, undefined, b64);
+        document.body.append(frame);
+        files.set("site/js/start.js", encode('import "./start.js";'));
+        let cycle = false;
+        try { previewPage(files, undefined, b64); } catch (e) { cycle = /cyclic/.test(e.message); }
+        return {cycle,preloads:frame.srcdoc.includes("modulepreload")};
+      }, shell);
+      assert.deepEqual(report, {cycle:true,preloads:false});
+      const frame = page.frameLocator("iframe");
+      await frame.getByText("Sign in").waitFor({timeout:5000});
+      assert.match(await frame.locator("html").getAttribute("data-scheme"), /^(dark|light)$/);
+      assert.equal(await frame.locator("html").evaluate(() => window.origin),"null");
+      assert.equal(await page.evaluate(() => window.output),undefined);
+      assert.deepEqual(errors, []);
+    } finally { await browser.close(); }
+  });
+}

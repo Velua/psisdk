@@ -51,6 +51,11 @@ export async function toolchain(files) {
       const recipe=resolveBuildProfile(source);
       const built=await kit.buildWithArtifacts(source,log,preview,{...context,recipe});
       stampProfile(built.files,source,recipe);
+      // Only a recipe recognized by the installed SDK can select the
+      // isolated module preview. Keep the hint outside the release files.
+      const {hostedUI}=await import('./units/network/unit-hosted.mjs');
+      const {app}=projectPlan(source);
+      if (hostedUI(source,app)) built.selfHost=app.account;
       return built;
     },
     verify(source,release,log) {
