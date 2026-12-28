@@ -1,3 +1,4 @@
+import { readToml } from "./app-plan.mjs";
 import { attachDocs } from "./doc-reference.mjs";
 // API data belongs to the network SDK. Never fetch or instantiate a plugin
 // named by an imported project, and never put reference files in a release.
@@ -23,10 +24,13 @@ const record = (map, key) =>
 const accountPattern = /^[a-z][a-z0-9-]{0,23}(?:\+[1-9]\d{0,2})?$/;
 const packages = { httpserver: "http", verifyr1: "verify-r1" };
 export function linkedAccounts(files, parts = [], index = {}) {
-  const manifest = files.has("psibase.json")
-    ? "psibase.json"
-    : "release/psibase.json";
-  const app = decode(files.get(manifest));
+  const manifest = "app.toml";
+  let app;
+  try {
+    if (files.has(manifest)) app = readToml(files.get(manifest));
+  } catch {
+    // Keep pinned interfaces browsable during an incomplete edit.
+  }
   const owned = new Set([
     app?.account,
     ...parts
@@ -62,10 +66,8 @@ export function linkedAccounts(files, parts = [], index = {}) {
       for (const method of pin.methods)
         use(name, "dependencies.lock", { method });
   }
-  const deps = app?.dependencies;
-  if (Array.isArray(deps)) for (const name of deps) use(name, manifest);
-  else if (deps && typeof deps === "object")
-    for (const [name, meta] of Object.entries(deps)) use(name, manifest, meta);
+  for (const [name, reason] of Object.entries(app?.dependencies ?? {}))
+    use(name, manifest, {reason});
   // Cargo package names aren't necessarily account names. Only resolve
   // explicit Psibase package edges, never infer services from crate names.
   for (const [path, data] of files) {

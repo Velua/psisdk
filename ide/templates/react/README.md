@@ -11,17 +11,17 @@ Home shows the network, app icon, app name and signed-in Psibase account around 
 ## Make it your own
 
 1. Edit `src/main.tsx`, `src/style.css` and the page title in `index.html`.
-2. Set the target account in `release/psibase.json`. Keep the policy there in sync with `release/site/_csp`.
-3. Replace the example profile, listing, icon and terms under `release/`. Include screenshots of your actual app before submitting it.
+2. Set the target account in `app.toml`. Change policy directives under `[pages.policy]` only where the defaults need to differ.
+3. Replace the example profile, listing, icon and terms in the project. Include screenshots of your actual app before submitting it.
 4. Exercise the project in the PsiDE preview. Verify the final release from its source snapshot.
 
-PsiDE reads `pside.json` to find the entry point. Everything under `release/` is public in a deployed build. Keep credentials outside this project.
+PsiDE reads `app.toml` to find the entry point. Everything in the project is public in a deployed build. Keep credentials outside this project.
 
 ## Store artwork and listing
 
-Everything under `release/` travels with the public app. Edit the bundled artwork directly as SVG.
+Everything in the project travels with the public app. Edit the bundled artwork directly as SVG.
 
-| File under release/ | Before submitting |
+| File in the project | Before submitting |
 | --- | --- |
 | `profile.json` | Choose a one-line name of 1–40 bytes and a summary of at most 100 bytes. Choose the closest store category. Only add `links.source` when you have a real HTTPS repository URL. |
 | `appstore/listing.md` | Describe what people can do. Use simple Markdown, without raw HTML or embedded images. |
@@ -30,7 +30,7 @@ Everything under `release/` travels with the public app. Edit the bundled artwor
 | `appstore/img/banner.svg` | Use a 1200 × 500 canvas and leave room at left for the store title. Limit the file to 6,144 bytes. |
 | `appstore/img/screenshot-1.jpg` | Replace this capture after changing the interface. Keep one to six genuine screenshots numbered from 1 without gaps. Use JPG, PNG or WebP, at most 262,144 bytes each. |
 
-For all screenshots use one resolution, either 750 × 1334 for mobile or 1280 × 800 for desktop. Keep SVGs drawing-only, with no script, text, external references or embedded images. Credit any third-party artwork in `release/appstore/CREDITS.md` with its source, license and attribution.
+For all screenshots use one resolution, either 750 × 1334 for mobile or 1280 × 800 for desktop. Keep SVGs drawing-only, with no script, text, external references or embedded images. Credit any third-party artwork in `appstore/CREDITS.md` with its source, license and attribution.
 
 This project publishes a website. Browser Wasm stays under `site/`. It does not install a chain service. Check that the staged `psibase.json` identifies the intended account, that the policy matches the website and that the release contains no service mappings.
 

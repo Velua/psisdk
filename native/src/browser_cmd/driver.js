@@ -78,8 +78,8 @@ async function run(command, args, entries) {
     if (!files.has(key)) throw Error("Missing " + key);
     return JSON.parse(new TextDecoder().decode(files.get(key)));
   };
-  const { cargo } = input("pside.json");
-  const app = input(files.has("psibase.json") ? "psibase.json" : "release/psibase.json");
+  const {projectPlan} = await import("./app-plan.mjs");
+  const {manifest:{cargo},deployment:app} = projectPlan(files);
   const home = app.account === "tickets" || cargo === "service-v1" ||
     (cargo === "funding-v1" && files.has("tests/home.json"));
   const name = home ? "home.json" : "ui.json";

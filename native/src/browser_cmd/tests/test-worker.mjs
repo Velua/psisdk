@@ -31,8 +31,7 @@ function libraries(graph) {
   return result;
 }
 
-export function unitPlan(project, graph) {
-  const { units } = json(project.get("pside.json"));
+export function unitPlan(project, graph, units) {
   check(
     Array.isArray(units) && units.length && units.length <= 64,
     "Expected 1–64 Rust units.",
@@ -157,9 +156,9 @@ export function unitPlan(project, graph) {
   return plan;
 }
 
-export async function compileTestWorker(project, log, testLibrary) {
+export async function compileTestWorker(project, log, testLibrary, units) {
   const graph = json(await bytes("cargo/manifest.json"));
-  const plan = unitPlan(project, graph);
+  const plan = unitPlan(project, graph, units);
   const driver = await lockedDriver({
     project,
     projectRoot: "/work/application",

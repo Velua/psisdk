@@ -73,7 +73,7 @@ fn clock_time_get(mut caller: Caller<'_, Job>, _: u32, _: u64, ptr: u32) -> i32 
     0
 }
 
-fn runtime(err: wasmtime::Error) -> anyhow::Error {
+pub(crate) fn runtime(err: wasmtime::Error) -> anyhow::Error {
     anyhow::Error::from_boxed(err.into())
 }
 

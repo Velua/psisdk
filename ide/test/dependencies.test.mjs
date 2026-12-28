@@ -1,8 +1,9 @@
+import { projectPlan, readToml } from "../app-plan.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readTree } from "../host.mjs";
 import { fileURLToPath } from "node:url";
-import { projectInfo } from "../app-view.mjs";
+import { projectInfo, selectImplementation } from "../app-view.mjs";
 import { apiCatalog, linkedAccounts } from "../account-api.mjs";
 import { dependencyPicker } from "../dependencies.mjs";
 import { createProject } from "../project.mjs";
@@ -16,7 +17,8 @@ const read = (files, path = "psibase.json") =>
 const catalog = await apiCatalog();
 const picker = (files) =>
   dependencyPicker({ files, ...catalog, parts: projectInfo(files).parts });
-const single = (text, path = "psibase.json") => new Map([[path, encode(text)]]);
+const single = text => new Map([["app.toml", encode(text)], ["main.tsx", encode("export {};")]]);
+const source = files => readToml(files.get("app.toml"));
 
 test("Tickets edits are restricted to the runtime manifest for both implementations", async () => {
   const files = await readTree(
@@ -31,75 +33,71 @@ test("Tickets edits are restricted to the runtime manifest for both implementati
   assert.throws(() => m.apply("profiles", "add", "X".repeat(161)), /160/);
   assert.deepEqual(files, before);
   m.apply("profiles", "add", "  Help attendees find a seat  ");
-  const after = read(files, "release/psibase.json");
-  assert.equal(after.dependencies.profiles.reason, "Help attendees find a seat");
+  const after = source(files);
+  assert.equal(after.dependencies.profiles, "Help attendees find a seat");
   assert.deepEqual(
     after.dependencies.nft,
-    read(before, "release/psibase.json").dependencies.nft,
+    source(before).dependencies.nft,
   );
   assert.throws(() => m.apply("profiles", "remove"), /changed/);
   picker(files).apply("tokens", "remove");
   const linked = linkedAccounts(files, projectInfo(files).parts, catalog.index);
   assert(
     linked.some(
-      (d) => d.name === "tokens" && !d.sources.includes("release/psibase.json"),
+      (d) => d.name === "tokens" && !d.sources.includes("app.toml"),
     ),
   );
   picker(files).apply("profiles", "remove");
-  assert(!Object.hasOwn(read(files, "release/psibase.json").dependencies, "profiles"));
+  assert(!Object.hasOwn(source(files).dependencies, "profiles"));
   for (const [path, data] of before)
-    if (path !== "release/psibase.json") assert.equal(files.get(path), data, path);
+    if (path !== "app.toml") assert.equal(files.get(path), data, path);
   for (const implementation of ["rust", "cpp"]) {
+    selectImplementation(files, implementation);
     const inputs = sourceLayout(files);
     validateCargo(
       inputs,
-      { ...read(files, "pside.json"), implementation },
+      projectPlan(files).manifest,
       read(inputs, "release/psibase.json"),
     );
   }
 });
 
-test("legacy arrays convert on save, unrelated manifest text and schema pins survive", () => {
-  const path = "release/psibase.json";
-  const files = single(
-    '{"account":"hall","dependencies":["@nft","ipfs"],"x":9007199254740999}\n',
-    path,
-  );
-  assert.equal(picker(files).apply("tokens", "add"), path);
-  assert.deepEqual(read(files, path).dependencies, {
-    nft: {},
-    ipfs: {},
-    tokens: {},
-  });
-  assert.match(new TextDecoder().decode(files.get(path)), /9007199254740999/);
-  const pinned = { tokens: { schema: "a".repeat(64), reason: "Payments" } };
-  const copy = single(
-    JSON.stringify({ account: "hall", dependencies: pinned }),
-  );
-  picker(copy).apply("roles", "add", "Edit source");
-  picker(copy).apply("roles", "remove");
-  assert.deepEqual(read(copy).dependencies, pinned);
+const base = 'account = "hall" # keep this comment\r\n\r\n[pages]\r\nentry = "main.tsx"\r\n';
+test("TOML edits preserve unrelated lines, inline comments and CRLF endings", () => {
+  const input = base + '[dependencies]\r\n"nft" = "Read offers" # verified\r\n';
+  const files = single(input);
+  assert.throws(() => picker(files).apply("tokens", "add"), /purpose/);
+  assert.equal(picker(files).apply("tokens", "add", 'Accept "payment"'), "app.toml");
+  assert.deepEqual(source(files).dependencies, {nft:"Read offers", tokens:'Accept "payment"'});
+  assert.match(new TextDecoder().decode(files.get("app.toml")), /\r\n"tokens" =/);
+  picker(files).apply("tokens", "remove");
+  assert.deepEqual(files, single(input));
+  for (const name of ["ipfs"])
+    assert.throws(() => picker(files).apply(name, "add", "Automatic"), /external/);
+  const absent = single(base);
+  picker(absent).apply("tokens", "add", "Accept payment");
+  assert.equal(source(absent).dependencies.tokens, "Accept payment");
 });
 
 test("refuse invalid, ambiguous and stale edits without mutating the project", () => {
   for (const text of [
     "{}",
     "bad",
-    '{"account":"hall","dependencies":null}',
-    '{"account":"hall","dependencies":["nft","@nft"]}',
-    '{"account":"hall","dependencies":{"nft":{},"\\u006eft":{}}}',
-    '{"account":"hall","dependencies":{"tokens":{"reason":4}}}',
-    '{"account":"hall","dependencies":{"__proto__":{}}}',
+    base + "[dependencies]\nnft = 2",
+    base + '[dependencies]\nnft = "one"\n"nft" = "two"',
+    base + '[dependencies]\n"../bad" = "not an account"',
+    base + '[dependencies]\ntokens = {reason = 4}',
+    base + '[dependencies]\n__proto__ = "forbidden"',
   ]) {
     const files = single(text);
-    assert.throws(() => picker(files));
+    assert.throws(() => picker(files), undefined, text);
     assert.deepEqual(files, single(text));
   }
-  const files = single('{"account":"hall"}');
+  const files = single(base);
   const m = picker(files);
   assert.throws(() => m.apply("no-such-sdk-account", "add"));
-  files.set("release/psibase.json", files.get("psibase.json"));
-  assert.throws(() => picker(files), /two/);
+  files.set("psibase.json", encode("{}"));
+  assert.throws(() => picker(files), /Retired/);
   assert.throws(() => m.apply("tokens", "add"), /changed/);
 });
 

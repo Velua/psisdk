@@ -97,7 +97,7 @@ function simulation(role,service) {
 // Storage, deployment, credentials and nested toolchains are intentionally absent.
 function example() {
   const files = {
-    "pside.json": JSON.stringify({entry:"app.js",name:"Preview"}),
+    "app.toml": 'account = "demo"\n[pages]\nentry = "app.js"\n' ,
     "app.js": 'document.querySelector("h1").textContent = "Hello, PsiDE!";',
     "index.html": '<h1></h1><script type="module" src="./app.js"></script>',
     "style.css": "h1 { color: seagreen; }",
@@ -240,7 +240,7 @@ function demoStore() {
     const data = text => new TextEncoder().encode(text);
     const files = new Map([
       ["source/README.md", data("# " + page(account).card.name + "\n\nThis is a local example release.")],
-      ["source/pside.json", data(JSON.stringify({name: account}))],
+      ["source/app.toml", data("account = " + JSON.stringify(account) + '\n[pages]\nentry = "ui/main.tsx"\n')],
       ["source/ui/main.tsx", data('export const version = ' + (revision === previous ? 1 : 2) + ';')],
     ]);
     return {cid:revision || latest,latest,files,history:[{version:previous,label:"Previous preview",source:"publisher"}]};

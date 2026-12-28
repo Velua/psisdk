@@ -1,3 +1,4 @@
+import { projectPlan } from "../app-plan.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
@@ -76,7 +77,7 @@ test("Partial manifest edits and old example folders stay browsable", async () =
   files.delete("services/tickets.cpp");
   assert.equal(projectInfo(files).switchable, false);
   assert.throws(() => selectImplementation(files, "cpp"));
-  files.set("pside.json", enc("{"));
+  files.set("app.toml", enc("{"));
   assert.equal(projectInfo(files).switchable, false);
   assert.equal(groupsFor(files).get("Generated").length, 0);
   const old = await readTree(resolve(home, "examples/headcount"));
@@ -118,10 +119,10 @@ test("Generated shows live outputs only and can inspect schema metadata without 
     new Map([["service.schema.json", enc("{}")]]),
   );
   const output = new Map([
-    ["source/pside.json", files.get("pside.json")],
-    ["psibase.json", files.get("release/psibase.json")],
-    ["appstore/img/icon.svg", files.get("release/appstore/img/icon.svg")],
-    ["site/_csp", files.get("release/site/_csp")],
+    ["source/app.toml", files.get("app.toml")],
+    ["psibase.json", enc(projectPlan(files).app.manifest)],
+    ["appstore/img/icon.svg", files.get("appstore/img/icon.svg")],
+    ["site/_csp", enc(projectPlan(files).deployment.site["content-policy"])],
     ["site/app.js", enc("export default 1")],
     ["server/tickets.wasm", module],
     ["schema/tickets.json", enc("{}")],
@@ -129,8 +130,10 @@ test("Generated shows live outputs only and can inspect schema metadata without 
   const generated = groupsFor(files, output).get("Generated");
   assert.ok(generated.every((r) => r.generated));
   assert.deepEqual(generated.map((r) => r.path).sort(), [
+    "psibase.json",
     "schema/tickets.json",
     "server/tickets.wasm",
+    "site/_csp",
     "site/app.js",
   ]);
   const details = await binaryDetails("server/tickets.wasm", module);

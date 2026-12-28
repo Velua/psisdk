@@ -27,7 +27,7 @@ try {
         const enc = s => new TextEncoder().encode(s);
         const path = "ui/index.ts";
         const project = new Map([
-          ["pside.json", enc(JSON.stringify({ name:"example", entry:path }))],
+          ["app.toml", enc('account = "demo"\n[pages]\nentry = ' + JSON.stringify(path))],
           [path, enc("const score: number = 20;\nconst display: string = score;\n")],
         ]);
         const query = (kind, params={}) => checkDraft(project, {

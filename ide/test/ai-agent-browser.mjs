@@ -27,7 +27,7 @@ for (const engine of ["chromium", "webkit"]) {
         {
           tool: "exec_command",
           scope: "checkout",
-          cmd: "rg -n Tickets pside.json | head",
+          cmd: "rg -n tickets app.toml | head",
         },
       ],
     },
@@ -35,10 +35,6 @@ for (const engine of ["chromium", "webkit"]) {
       tool: "write",
       account: "hellolab",
       edits: [
-        {
-          path: "pside.json",
-          content: JSON.stringify({ name: "Hello", entry: "ui/main.tsx" }),
-        },
         {
           path: "ui/index.html",
           content:

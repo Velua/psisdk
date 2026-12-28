@@ -31,7 +31,7 @@ fn mime(key: &str) -> &'static str {
     }
 }
 
-// RC1 shares a literal list of hosted modules across its CLI and browser.
+// PsiDE shares a literal list of hosted modules across its CLI and browser.
 // Parse only the pinned JSON strings. Never run source code on the host.
 pub(crate) fn site_sources(source: &str) -> Result<BTreeSet<String>> {
     let (_, array) = source
@@ -71,21 +71,6 @@ impl Site {
         }
         if key == "pinned.mjs" && self.sources.contains(key) {
             return Some((mime(key), include_bytes!("web-pinned.mjs").to_vec()));
-        }
-        if key == "worker.mjs" && self.sources.contains(key) {
-            let bytes = crate::sdk_read(&self.ide, key).ok()?;
-            // Both entry points must select from the source, including verify.
-            let worker = std::str::from_utf8(&bytes)
-                .ok()?
-                .replace(
-                    "verifyBundle, extractSource } = await toolchain()",
-                    "verifyBundle, extractSource } = await toolchain(bundle)",
-                )
-                .replace(
-                    "buildWithArtifacts, withSource } = await toolchain()",
-                    "buildWithArtifacts, withSource } = await toolchain(files)",
-                );
-            return Some((mime(key), worker.into_bytes()));
         }
         if self.sources.contains(key)
             || key.starts_with("units/")
@@ -349,6 +334,23 @@ mod tests {
         );
     }
 
+    #[test]
+    fn installed_editor_serves_the_shared_manifest_and_files_readers() -> Result<()> {
+        let keys = site_sources(include_str!("../../ide/site-sources.mjs"))?;
+        for path in [
+            "app-plan.mjs",
+            "app-kit.mjs",
+            "reader.mjs",
+            "reader.wasm",
+            "files-handle.mjs",
+            "files-handle.wasm",
+            "sdk-identity.mjs",
+        ] {
+            assert!(keys.contains(path), "Missing {path} from editor");
+        }
+        assert_eq!(mime("reader.wasm"), "application/wasm");
+        Ok(())
+    }
     #[test]
     fn no_authority_or_native_files() -> Result<()> {
         let site = Site {

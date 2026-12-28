@@ -6,19 +6,9 @@ const dir = fileURLToPath(new URL("./examples/", import.meta.url));
 // from an absent, partially restored or edited working directory.
 const pinned = JSON.parse(await readFile(join(dir, "index.json"), "utf8")).filter(item => item.source);
 const examples = [];
-for (const [folder, name, account, summary] of [
-  [
-    "headcount",
-    "Headcount",
-    "headcount",
-    "Count admissions and track room capacity on this device.",
-  ],
-  [
-    "gate",
-    "Fresh Gate",
-    "freshgate",
-    "Test ticket expiration with a Rust module running in your browser.",
-  ],
+for (const [folder, name] of [
+  ["headcount", "Headcount"],
+  ["gate", "Fresh Gate"],
   ["tickets", "Tickets"],
   ["oneseat", "One Seat"],
 ]) {
@@ -29,36 +19,9 @@ for (const [folder, name, account, summary] of [
   }
   if (folder === "tickets") throw Error("Missing Tickets source pin");
   const root = join(dir, folder);
-  const save = (f, s) =>
-    writeFile(
-      join(root, f),
-      typeof s === "string" ? s : JSON.stringify(s, null, 2) + "\n",
-    );
-  if (folder !== "oneseat") {
-    const policy =
-      "default-src 'self';script-src 'self' 'wasm-unsafe-eval';style-src 'self' 'unsafe-inline';frame-ancestors 'self' home.{{root}};base-uri 'none';form-action 'none';object-src 'none';";
-    await save("pside.json", {
-      name,
-      entry: "src/main.tsx",
-      ...(folder === "gate" ? { rust: "src/check.rs" } : {}),
-    });
-    await save("release/psibase.json", {
-      account,
-      site: { "single-page": false, "content-policy": policy },
-    });
-    await save("release/site/_csp", policy + "\n");
-    await save("release/profile.json", { name, category: "tools", summary });
-    await save(
-      "release/terms-of-service.md",
-      "This example stores no records on the network. Reloading the page resets the demonstration.\n",
-    );
-    await save(
-      "index.html",
-      '<!doctype html>\n<html lang="en"><head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width,initial-scale=1">\n<title>' +
-        name +
-        '</title>\n</head><body>\n<div id="root"></div>\n<script type="module" src="/src/main.tsx"></script>\n</body></html>\n',
-    );
-  }
+  // app.toml and listing assets are source. Re-index the files without
+  // rewriting the developer's project or synthesizing deployment metadata.
+  await readFile(join(root, "app.toml"));
   const files = (await readdir(root, { recursive: true, withFileTypes: true }))
     .filter((f) => f.isFile())
     .map((f) =>

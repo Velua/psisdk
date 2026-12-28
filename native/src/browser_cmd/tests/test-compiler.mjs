@@ -1,5 +1,7 @@
 // Browser-only tests use a scratch project. Never write fixture aliases into
 // the application or expose project code to the compiler's JS environment.
+import { staticOutput } from "./app-kit.mjs";
+import { projectPlan } from "./app-plan.mjs";
 import { safePath } from "./files.mjs";
 import { build } from "./engine.mjs";
 const encode = (s) => new TextEncoder().encode(s);
@@ -127,8 +129,7 @@ function prepare(files, { imports = {}, preamble = {}, mount = {} }) {
 // A test library is compiled in memory as a disposable Wasm reactor, never
 // as a release unit. The Rust compiler applies #[cfg(test)] itself. Only
 // ordinary zero-argument #[test] functions returning () are supported.
-function reactor(project, { library, output }) {
-  const app = JSON.parse(get(project, "pside.json"));
+function reactor(project, app, { library, output }) {
   const unit = app.units?.find(
     (u) => u.name === library && u.role === "library",
   );
@@ -165,12 +166,10 @@ function reactor(project, { library, output }) {
   if (!tests.length) throw Error("No Rust tests found in " + library);
   unit.role = "worker";
   unit.output = output;
-  project.set("pside.json", encode(JSON.stringify(app)));
   return encode(JSON.stringify(tests));
 }
-async function compileArtifact(files, output, log, testLibrary) {
+async function compileArtifact(files, output, log, testLibrary, app = projectPlan(files).manifest) {
   const project = new Map(files);
-  const app = JSON.parse(get(project, "pside.json"));
   const worker = app.units?.find(
     (u) => u.role === "worker" && u.output === output,
   );
@@ -179,14 +178,13 @@ async function compileArtifact(files, output, log, testLibrary) {
   for (const u of [...app.units].reverse())
     if (required.has(u.name))
       for (const dep of u.dependencies) required.add(dep);
-  app.units = app.units.filter((u) => required.has(u.name));
-  project.set("pside.json", encode(JSON.stringify(app)));
+  const units = app.units.filter((u) => required.has(u.name));
   const { compileTestWorker } = await import("./test-worker.mjs");
-  return compileTestWorker(project, log, testLibrary);
+  return compileTestWorker(project, log, testLibrary, units);
 }
 export async function compileTests(project, options = {}, log = () => {}) {
   const files = new Map(project);
-  const spec = JSON.parse(get(files, "tests/pside.json"));
+  const spec = JSON.parse(get(files, "tests/suite.json"));
   const {
     entry,
     schema,
@@ -199,7 +197,7 @@ export async function compileTests(project, options = {}, log = () => {}) {
   } = spec;
   safePath(entry);
   const outputs = new Map();
-  let scratch;
+  let scratch, workerPlan;
   if (spec.worker) {
     const { output } = spec.worker;
     if (
@@ -214,7 +212,8 @@ export async function compileTests(project, options = {}, log = () => {}) {
     )
       throw Error("List the test worker output once in artifacts.");
     scratch = new Map(files);
-    outputs.set(output + ".json", reactor(scratch, spec.worker));
+    workerPlan = projectPlan(scratch).manifest;
+    outputs.set(output + ".json", reactor(scratch, workerPlan, spec.worker));
   }
   if (!options.discover)
     for (const name of artifacts) {
@@ -222,7 +221,7 @@ export async function compileTests(project, options = {}, log = () => {}) {
       // Never substitute a prebuilt worker for this checkout's Rust tests.
       const data =
         spec.worker?.output === name
-          ? await compileArtifact(scratch, name, log, spec.worker.library)
+          ? await compileArtifact(scratch, name, log, spec.worker.library, workerPlan)
           : (options.artifacts?.get(name) ??
             (await compileArtifact(files, name, log)));
       if (!data) throw Error("Missing artifact " + name);
@@ -232,22 +231,10 @@ export async function compileTests(project, options = {}, log = () => {}) {
   const html = spec.html ? get(files, spec.html) : "";
   for (const name of files.keys())
     if (name.startsWith("release/")) files.delete(name);
-  files.set(
-    "pside.json",
-    encode(
-      JSON.stringify({
-        name: "Browser tests",
-        entry,
-        schema,
-        queries,
-        generated,
-        sdl,
-        rust,
-        cpp,
-      }),
-    ),
-  );
-  files.set("release/psibase.json", encode('{"account":"tests"}'));
+  // The temporary test page has no deployment privileges or services.
+  files.set("app.toml", encode('account = "tests"\n[pages]\nentry = '+ JSON.stringify(entry)+'\n'));
+  for (const [name, data] of staticOutput(projectPlan(files).app, files))
+    files.set("release/" + name, data);
   files.set(
     "index.html",
     encode(
@@ -256,7 +243,7 @@ export async function compileTests(project, options = {}, log = () => {}) {
         '"></script></body></html>',
     ),
   );
-  const result = await build(files, log);
+  const result = await build(files, log, undefined, {entry, schema, queries, generated, sdl, rust, cpp});
   return {
     code: result.files.get("site/app.js"),
     css: result.files.get("site/app.css"),

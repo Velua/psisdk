@@ -74,17 +74,8 @@ test("Tickets combines component, policy and Cargo dependencies, excluding local
 test("new and imported projects follow edited account declarations, without matching ordinary Rust crates", () => {
   const f = new Map([
     [
-      "release/psibase.json",
-      enc(
-        JSON.stringify({
-          account: "day",
-          dependencies: {
-            "new-account": { reason: "Read events" },
-            "../bad": {},
-            day: {},
-          },
-        }),
-      ),
+      "app.toml",
+      enc('account = "day"\n[dependencies]\n"new-account" = "Read events"\n"../bad" = "Unsafe"\nday = "Self"'),
     ],
     [
       "Cargo.toml",
@@ -99,7 +90,7 @@ test("new and imported projects follow edited account declarations, without matc
       .sort(),
     ["new-account", "nft"],
   );
-  f.set("release/psibase.json", enc("{"));
+  f.set("app.toml", enc("{"));
   assert.deepEqual(
     linkedAccounts(f)
       .map((d) => d.name)

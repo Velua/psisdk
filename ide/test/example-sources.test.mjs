@@ -1,3 +1,4 @@
+import { readToml } from "../app-plan.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
@@ -16,7 +17,7 @@ test("Tickets offline cache is the full pinned checkout, with the upstream lock 
   const files = await exampleSource(item);
   assert.deepEqual(files, await readTree(resolve(home, "examples/tickets")));
   assert.equal(await fingerprint(files), item.source.fingerprint);
-  for (const name of ["release/psibase.json", "tests/pside.json", "tests/chain.json", "tests/home.json",
+  for (const name of ["app.toml", "tests/suite.json", "tests/chain.json", "tests/home.json",
                       "services/tickets.rs", "services/tickets.cpp", "AGENTS.md", "LICENSE"])
     assert.ok(files.has(name), name);
   assert.deepEqual(files.get("pside.lock"), await localInput("sdk/cargo.lock"));
@@ -26,8 +27,8 @@ test("implementation selection only edits the project copy and returning to Rust
   const files = await exampleSource(item);
   const original = new Map(files);
   selectImplementation(files, "cpp");
-  assert.deepEqual([...files.keys()].filter(p => files.get(p) !== original.get(p)), ["pside.json"]);
-  assert.equal(JSON.parse(new TextDecoder().decode(files.get("pside.json"))).implementation, "cpp");
+  assert.deepEqual([...files.keys()].filter(p => files.get(p) !== original.get(p)), ["app.toml"]);
+  assert.equal(readToml(files.get("app.toml")).service.source, "services/tickets.cpp");
   selectImplementation(files, "rust");
   assert.deepEqual(files, original);
   files.clear();

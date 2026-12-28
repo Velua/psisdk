@@ -59,12 +59,12 @@
       "sha256": "8a2bc8feba5372b20e960e7ce885247e0eaed48d7d04e806ddc92030e436dc16"
     },
     "sdk/cargo-inputs.json": {
-      "bytes": 2525,
-      "sha256": "c3ce4649635b3aa78606439290254df7dd9b6f4ce6db362c4d267e38e627abcc"
+      "bytes": 2712,
+      "sha256": "13919a0ee8ffb59009ff001a7189d2330aa87d9a03e5590ad5f8eb5c88eb8e0b"
     },
     "sdk/cargo.lock": {
-      "bytes": 161,
-      "sha256": "4b11fd007b9859ea6f494b49a0ceb2a45fed65ab89cdf5ee2a86c4519e42e805"
+      "bytes": 198,
+      "sha256": "37fe1429939fffffb36b543e19eb194e85cc2c6bf4fd3d8d9a4ce92f5065b171"
     },
     "sdk/cargo/clang.sha256": {
       "bytes": 65,
@@ -1319,12 +1319,12 @@
       "sha256": "983ff56698be6564b3dccaff5d4591c39b4085532c5b1cf11693fcef84cb0676"
     },
     "sdk/cpp-inputs.json": {
-      "bytes": 1785,
-      "sha256": "8d60ff8794d0ee04dd9de4a13c811773ac91e9d08bfa5c76d1646c23bf5287f2"
+      "bytes": 1972,
+      "sha256": "5c88c2157ca162dd326a702a64d79cb79feb558aa4b8bc126412b88477f6ece9"
     },
     "sdk/cpp.lock": {
-      "bytes": 159,
-      "sha256": "0f795238e33bce9da9b8effdc24feb7079207ce186e5428552e083fc5509748c"
+      "bytes": 196,
+      "sha256": "aece402ce6daf8b69438fdf7eb90298c14749ca06f83b80eac370fb1a219c362"
     },
     "sdk/cpp/clang.wasm": {
       "bytes": 45315603,
@@ -1575,12 +1575,12 @@
       "sha256": "f8164ec9bb823b0cd53fe97312acc2ee2c1064a6e2658d42b3b4237efcbbea11"
     },
     "sdk/rust-inputs.json": {
-      "bytes": 1964,
-      "sha256": "6634c3f19078366c66749fb5b1e62a59a0172df16a532f441b99371f87bb63d6"
+      "bytes": 2151,
+      "sha256": "a8a4d9402e6ecdec361dd466b4ce029700c19af33fda058c3144db009c485dc1"
     },
     "sdk/rust.lock": {
-      "bytes": 160,
-      "sha256": "cfcf0970082ad09ba1283bd4eab9d9c6dbf2bb7ccb772ae670e60a0dec1d9439"
+      "bytes": 197,
+      "sha256": "8472ec11a7ff467ed1e08d4d6f79c2a77ff8f6eeb4685e5b7d0d5a4e3525fea6"
     },
     "sdk/rust/fs.mjs": {
       "bytes": 3768,
@@ -1616,15 +1616,15 @@
     },
     "sdk/self-assets.json": {
       "bytes": 71135,
-      "sha256": "661e957a735b01a9c07b6ffb1c34d95de9a2cf2e3a7135d8f4586ba3c8403743"
+      "sha256": "efeb016ddf049cb34daef711666c6abda0f1a3989e1195400f1de6c828026cc7"
     },
     "sdk/self-inputs.json": {
-      "bytes": 2979,
-      "sha256": "f0665a193d6496ad6b24efbfc60f0214345308fbadd3e672b170edc4246f5fa1"
+      "bytes": 3114,
+      "sha256": "0a3cfa084f5944f97423e7b462327a4dcdf73f385119cbb38e4ba7928ed96f5f"
     },
     "sdk/self.lock": {
-      "bytes": 160,
-      "sha256": "65cab30f00ba2a21bc462cf9b728a4ae964a56275fb3c9a00c796139c40809fb"
+      "bytes": 197,
+      "sha256": "901bfb29500c659193b7ec5d1e74d11703c319731d634f0c1e8c5e281e824d83"
     },
     "sdk/store/declarations.json": {
       "bytes": 559223,
@@ -1675,12 +1675,12 @@
       "sha256": "c93a682d854fd4d2269972ea98e989ab8b2e63ca397347a93fa5f4ee697da0a1"
     },
     "sdk/web-inputs.json": {
-      "bytes": 1638,
-      "sha256": "53dc9ffe4da7f2745abb3497161dfb6ad8821cb30a7af452b491c69b6641cde9"
+      "bytes": 1841,
+      "sha256": "99abed93a7570786715f4823b9abbe35536235fc335a3bdaf0640651b5c1e7ab"
     },
     "sdk/web.lock": {
-      "bytes": 159,
-      "sha256": "7a2d22622c9d3f232968772ab2a72fbf054f2874722d6075e0e2d944dfbc646d"
+      "bytes": 196,
+      "sha256": "29bcf860c8d8d7f3a284876fdc4f22b1161e8c0a117a2e1780a78a91f15d3e2d"
     },
     "test/native-ticket-reference/release/cli/cli.wasm": {
       "bytes": 390288,

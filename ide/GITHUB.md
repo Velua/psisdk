@@ -8,7 +8,7 @@ In the installed Home app you can open Git once online, choose **Keep offline**,
 
 ## Open an app from GitHub
 
-In Home, open **PsiDE → Open → Open from GitHub**. Approve read access in GitHub, then return to PsiDE. Search by owner or repository. Choose **Check for apps** for a small sample, or check the rest of the visible page. The checks read default-branch metadata. **Likely apps only** narrows the results. Choose a repository and branch to check its manifests, then **Open as new project** to copy that revision and its available history into a fresh workspace. Your previous project and edits stay intact.
+In Home, open **PsiDE → Open → Open from GitHub**. Approve read access in GitHub, then return to PsiDE. Search by owner or repository. Choose **Check for apps** for a small sample, or check the rest of the visible page. The checks read default-branch metadata. **Likely apps only** narrows the results. Choose a repository and branch to read its root `app.toml`, then **Open as new project** to copy that revision and its available history into a fresh workspace. Your previous project and edits stay intact.
 
 The picker subscribes to GitHub access changes through PsiDE’s client plugin. Revocation or a changed grant clears the affected selection. Reopening the picker fetches the latest remote state. A successful clone remains local after remote access ends. New GitHub projects created in Home appear under the account that cloned them on this device. Switching accounts saves an active clone and closes it. Previously saved device projects stay in the device library. These files use browser storage. Use separate browser profiles on a shared computer for disk-level separation.
 
@@ -24,7 +24,7 @@ Open PsiDE in Home. Click **GitHub** in the footer to browse a linked project. *
 2. Choose a branch at the left. Filter loaded names by typing in **Filter branches**. The list identifies the default branch, protected branches and your linked branch. Use **Load more branches** for additional pages.
 3. Follow the colored parent lines. A ring indicates a merge. Branch labels identify the heads of loaded branches. **Compare with…** adds a second branch to the same graph. Shared commits appear once. This compares ancestry, with no merge or file changes. A branch may be entirely contained in the other.
 4. Select a commit to read its author, date and message. Follow a parent to jump to its row, copy the full SHA or open the GitHub commit page for file changes. **Load older commits** retrieves the next available page for each displayed history. Off-page parents become clickable once loaded. **Refresh** rereads heads and starts at the newest page. Extremely wide histories use the parent list in place of the graph.
-5. **Branch here…** creates a local branch at that exact revision and downloads its ancestry. **Open snapshot** in the history view imports the selected commit into a separate, unlinked browser workspace. The initial local commit records the original SHA. The source must include a valid `pside.json` at the root. The original workspace and its GitHub destination stay intact.
+5. **Branch here…** creates a local branch at that exact revision and downloads its ancestry. **Open snapshot** in the history view imports the selected commit into a separate, unlinked browser workspace. The initial local commit records the original SHA. The source must include a valid `app.toml` at the root. The original workspace and its GitHub destination stay intact.
 
 ## Work locally with branches
 
@@ -58,7 +58,7 @@ Use this mode to copy files between projects that do not share Git history. **Sy
 
 1. Paste a GitHub repository URL or enter `owner/repository`. Leave Branch empty to use the default. Use a repository with at least one commit.
 2. Click **Fetch snapshot**. Public reads can work without a token. Fetch shows the branch head and proposed changes. The list describes what a push would do to GitHub.
-3. For a repository with `pside.json` at the root, choose **Open as new project**. This creates a separate browser workspace with a local commit recording the fetched revision. Inspect source before running a build. Editing, local Git and cached SDK features remain usable offline. Network synchronization needs a connection.
+3. For a repository with `app.toml` at the root, choose **Open as new project**. This creates a separate browser workspace with a local commit recording the fetched revision. Inspect source before running a build. Editing, local Git and cached SDK features remain usable offline. Network synchronization needs a connection.
 
 ### Link an existing project and push a snapshot
 

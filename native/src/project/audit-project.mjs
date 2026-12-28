@@ -1,3 +1,4 @@
+import { projectPlan } from './app-plan.mjs';
 import { auditInput, reviewFiles } from "./ai-audit.mjs";
 export function reviewBatch(input) {
     return reviewFiles(input, 10000);
@@ -21,7 +22,7 @@ function reviewer(signal) {
         return new Promise((resolve, reject) => {
             const timer = setTimeout(() => {
                 clear();
-                reject(Error("The source review timed out. Run pside audit in a terminal to check this project."));
+                reject(Error("The source review timed out. Run psidk audit in a terminal to check this project."));
             }, 15000);
             const cancel = () => { clear(); reject(signal?.reason); };
             const clear = () => {
@@ -55,23 +56,15 @@ function reviewer(signal) {
 }
 // An empty baseline asks what would be flagged if the entire project were
 // proposed now. Keep the complete tree for role resolution, but never pass
-// pside.json as a *changed* path (that would expand the scope of each batch).
+// app.toml as a *changed* path (that would expand the scope of each batch).
 export async function auditProject(tree, options = {}) {
     const { signal, progress } = options;
     signal?.throwIfAborted();
-    const manifest = tree.get("pside.json");
+    const manifest = tree.get("app.toml");
     if (!manifest || manifest.length > 128 * 1024)
-        throw Error("Choose a project with pside.json at its root (up to 128 KiB).");
-    let config;
-    try {
-        config = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(manifest));
-    }
-    catch {
-        throw Error("Invalid pside.json. Check the project manifest.");
-    }
-    if (!config || typeof config !== "object" || Array.isArray(config))
-        throw Error("Expected an object in pside.json.");
-    const files = [...tree.keys()].filter(path => path !== "pside.json").sort();
+        throw Error("Choose a project with app.toml at its root (up to 128 KiB).");
+    projectPlan(tree);
+    const files = [...tree.keys()].filter(path => path !== "app.toml").sort();
     const result = {
         count: 0, checked: 0, skipped: 0, warnings: 0, blocking: 0, omitted: 0, findings: [],
         mode: options.migrate === true ? "migration" : "development",

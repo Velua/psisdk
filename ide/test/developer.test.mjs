@@ -1,3 +1,4 @@
+import { readToml } from "../app-plan.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { displayFile, releaseAddress, releaseDetails, pairDocumentation } from "../developer.mjs";
@@ -11,8 +12,7 @@ const data = new TextEncoder(), decode = new TextDecoder();
 const encode = (obj) => data.encode(JSON.stringify(obj));
 function published(app, custom={}) {
   const source = {
-    "source/pside.json":encode({entry:"app.mjs",selfHost:{format:1,app}}),
-    "source/release/psibase.json":encode({account:app}),
+    "source/app.toml":data.encode(`account = "${app}"\n\n[pages]\nentry = "app.mjs"\n`),
     "source/app.mjs":data.encode("neverRun();"),
     "source/README.md":data.encode("Release notes"),
     "schema/app.json":encode({api:"yes"}),
@@ -25,13 +25,13 @@ function published(app, custom={}) {
   ]});
 }
 for(const app of ["github","git","pside"]) {
-  test("fork "+app+" preserves its compiler target, original snapshot and Git ancestry",async()=>{
+  test("fork "+app+" preserves its source entry, original snapshot and Git ancestry",async()=>{
     const release=published(app), next="mine-"+app;
     release.manifest.snapshot=await releaseIdentity(release.source);
     const {gitRepo,files}=await forkRelease(release,next);
-    const read=path=>JSON.parse(decode.decode(files.get(path)));
-    assert.equal(read("pside.json").selfHost.app,app);
-    assert.equal(read("release/psibase.json").account,next);
+    const appFile = readToml(files.get("app.toml"));
+    assert.equal(appFile.pages.entry,"app.mjs");
+    assert.equal(appFile.account,next);
     assert.equal(gitRepo.history.length,2);
     assert.equal(gitRepo.history[1].oid,release.manifest.snapshot.head);
     assert.deepEqual(await checkout(gitRepo,gitRepo.history[1].oid),release.source);
@@ -45,14 +45,12 @@ for(const app of ["github","git","pside"]) {
     await assert.rejects(forkRelease(release,next),/Git revision differs/);
   });
 }
-test("fork changes the structured manifest account and matching components only",async()=>{
-  const release=published("demo",{"source/pside.json":encode({entry:"app.mjs",components:[
-    {role:"ui",account:"demo",source:"app.mjs"},{role:"service",account:"other",source:"other.rs"}
-  ]}),"source/psibase.json":encode({account:"demo"})});
-  release.source.delete("release/psibase.json");
+test("fork changes the source account and preserves dependencies",async()=>{
+  const release=published("demo",{"source/app.toml":data.encode('account = "demo"\n[pages]\nentry = "app.mjs"\n[dependencies]\nother = "Required service"\n')});
   const {files}=await forkRelease(release,"changed");
-  assert.deepEqual(JSON.parse(decode.decode(files.get("pside.json"))).components.map(row=>row.account),["changed","other"]);
-  assert.equal(JSON.parse(decode.decode(files.get("psibase.json"))).account,"changed");
+  const app = readToml(files.get("app.toml"));
+  assert.equal(app.account, "changed");
+  assert.equal(app.dependencies.other, "Required service");
   assert.equal(decode.decode(files.get("app.mjs")),"neverRun();");
 });
 test("hostile addresses and filesystem names cannot become a project",async()=>{
@@ -66,7 +64,7 @@ test("hostile addresses and filesystem names cannot become a project",async()=>{
     await assert.rejects(forkRelease(release,"changed"));
   }
   await assert.rejects(forkRelease(published("git"),"git"),/different account/);
-  const other=published("git",{"source/release/psibase.json":encode({account:"other"})});
+  const other=published("git",{"source/app.toml":data.encode('account = "other"\n[pages]\nentry = "app.mjs"\n')});
   assert.match(forkIssue(other),/another app/);
   assert.match(displayFile(Uint8Array.of(255,0),"attack.js"),/Binary/);
 });

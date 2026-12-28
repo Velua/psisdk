@@ -1,3 +1,4 @@
+import { projectPlan } from './app-plan.mjs';
 // Loaded only into PsiSDK's private V8 isolate. Use the same workspace,
 // permission checks, git draft and prompt loop as PsiDE. Rust controls all
 // host I/O. Model output is data, never executable source or a host command.
@@ -64,7 +65,7 @@ async function check(tree, options = {}) {
     }
     const {report, files} = await build(tree, !!options.verifyDraft);
     if (options.verifyDraft) return report;
-    if (parsed(tree.get("pside.json")).cargo === "funding-v1" && files.has("server/give.wasm")) {
+    if (projectPlan(tree).manifest.cargo === "funding-v1" && files.has("server/give.wasm")) {
       const {testFunding} = await import("./test-funding.mjs");
       const {checks, refused, balances, efficiency} = await testFunding(files, log);
       Object.assign(report, {checks, refused, balances, efficiency});
@@ -74,7 +75,7 @@ async function check(tree, options = {}) {
     if (scope) report.message += " " + scope;
     if (options.test) {
       const tests = [...tree.keys()].some(path =>
-        /^tests?\/(?:[a-zA-Z0-9_-]+\.)?chain\.json$/.test(path) || path === "tests/pside.json");
+        /^tests?\/(?:[a-zA-Z0-9_-]+\.)?chain\.json$/.test(path) || path === "tests/suite.json");
       if (tests) {
         const [result] = await request("test", {}, tree);
         report.checks = result.total;
@@ -109,7 +110,7 @@ async function example({account, path, query, offset}, network) {
     files = new Map(await Promise.all(item.files.filter(f => textFile(f)).map(async f =>
       [safePath(f), await localInput("examples/" + id + "/" + safePath(f))])));
   }
-  if (!files.has("pside.json")) throw Error("No source snapshot for @" + id);
+  if (!files.has("app.toml")) throw Error("No source snapshot for @" + id);
   const result = projectTool(files, {tool:path?"read":query?"rg":"ls",path,query,offset}, null);
   return {account:id,source,result};
 }
@@ -149,7 +150,7 @@ async function start(args, tree) {
   }
   if (tool === "apply_patch") {
     const draft = applyPatch(tree, v.query);
-    if (!draft.has("pside.json")) throw Error("Keep the project manifest.");
+    if (!draft.has("app.toml")) throw Error("Keep the project manifest.");
     send(draft);
     return {message:"Patched a new draft.",output};
   }
@@ -195,7 +196,7 @@ async function start(args, tree) {
   const changed = result.tree !== tree || git.changed;
   if (changed) {
     if (!output) throw Error("Specify a new --output folder to save the project.");
-    if (!result.tree.has("pside.json")) throw Error("Draft has no project manifest.");
+    if (!result.tree.has("app.toml")) throw Error("Draft has no project manifest.");
     send(result.tree);
     if (git.changed && git.repo) await exportGit(git.repo);
   }

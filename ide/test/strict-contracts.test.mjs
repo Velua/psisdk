@@ -1,3 +1,5 @@
+import { projectPlan } from "../app-plan.mjs";
+import { interfaceModules } from "../typed-interfaces.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { home, readTree } from "../host.mjs";
@@ -10,7 +12,7 @@ const bytes = s => new TextEncoder().encode(s);
 
 test("a strict template rejects a type error even when the JavaScript would be identical", async () => {
   const project=await createProject("sample", "react");
-  const entry=JSON.parse(new TextDecoder().decode(project.get("pside.json"))).entry;
+  const entry=projectPlan(project).manifest.entry;
   const reference=await buildWithArtifacts(project);
   const body=new TextDecoder().decode(project.get(entry));
   project.set(entry,bytes(body+'\nconst wrong: string = 1;\n'));
@@ -24,7 +26,7 @@ test("an agent sees the pinned token service and cannot omit payment details",as
   const project=await readTree(home+"/examples/tickets");
   const path="ui/payment.ts";
   // Use the real SDK contract, without executing a plugin or sending a transaction.
-  project.set("pside.json",bytes(JSON.stringify({entry:path,typescript:"strict"})));
+  project.set("app.toml",bytes('account = "tickets"\n[pages]\nentry = ' + JSON.stringify(path)));
   const program = `import type { Service, Address, Quantity } from "@psibase/tokens";
 export function pay(tokens: Pick<Service,"transfer">, from: Address, to: Address, amount: Quantity) {
   return tokens.transfer({token_id: 1, from, to, amount, memo: "Ticket", data: new Uint8Array(), flags: 0, terms: 0});
@@ -47,7 +49,7 @@ export function pay(tokens: Pick<Service,"transfer">, from: Address, to: Address
 test("client declarations reject invalid wire names and compare with the built plugin",async()=>{
   const schema={methods:[{name:"add",args:[{name:"name",type:"String"}],result:"bool"}]};
   const project=new Map([
-    ["pside.json",bytes(JSON.stringify({entry:"ui/test.ts",selfHost:{app:"demo"}}))],
+    ["app.toml",bytes('account = "demo"\n[pages]\nentry = "ui/test.ts"')],
     ["deps/demo/client-api.json",bytes(JSON.stringify(schema))],
     ["ui/test.ts",bytes('import type {Methods} from "@psibase/demo"; const a: Methods["add"]["args"] = {name: 2};')],
   ]);
@@ -55,5 +57,5 @@ test("client declarations reject invalid wire names and compare with the built p
   assert.match(checked.message,/TS2322/);
   assert.throws(()=>clientTypes({methods:[{name:"bad();",args:[],result:"bool"}]}),/identifier/);
   schema.methods[0].result="String";
-  await assert.rejects(checkTypes(project,new Map([["schema/client-api.json",bytes(JSON.stringify(schema))]])),/differs/);
+  await assert.rejects(interfaceModules(project,new Map([["schema/client-api.json",bytes(JSON.stringify(schema))]]),"demo"),/differs/);
 });

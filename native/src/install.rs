@@ -35,6 +35,9 @@ struct Pack {
     expanded: u64,
     files: u64,
     sha256: String,
+    handle: String,
+    #[serde(default)]
+    locations: Vec<String>,
 }
 
 pub(crate) fn pack_tag() -> Result<String> {
@@ -84,6 +87,59 @@ fn hash(reader: impl Read) -> Result<String> {
     Ok(format!("{:x}", digest.finalize()))
 }
 
+// The same pinned Files guest is available before any SDK assets are installed.
+// Stream directly into its chunk buffer, never materialize the pack in memory.
+fn files_handle(mut input: impl Read) -> Result<String> {
+    use crate::host::runtime;
+    use wasmtime::{Engine, Instance, Module, Store};
+    let engine = Engine::default();
+    let module =
+        Module::new(&engine, include_bytes!("../../ide/files-handle.wasm")).map_err(runtime)?;
+    let mut store = Store::new(&engine, ());
+    let instance = Instance::new(&mut store, &module, &[]).map_err(runtime)?;
+    let memory = instance
+        .get_memory(&mut store, "memory")
+        .context("Files memory")?;
+    let start = instance
+        .get_typed_func::<(), u32>(&mut store, "buffer")
+        .map_err(runtime)?
+        .call(&mut store, ())
+        .map_err(runtime)? as usize;
+    let cap = instance
+        .get_typed_func::<(), u32>(&mut store, "chunk_size")
+        .map_err(runtime)?
+        .call(&mut store, ())
+        .map_err(runtime)? as usize;
+    let push = instance
+        .get_typed_func::<(), ()>(&mut store, "push_chunk")
+        .map_err(runtime)?;
+    let mut n = 0;
+    loop {
+        let buf = &mut memory.data_mut(&mut store)[start + n..start + cap];
+        match input.read(buf) {
+            Ok(0) => break,
+            Ok(read) => n += read,
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e.into()),
+        }
+        if n == cap {
+            push.call(&mut store, ()).map_err(runtime)?;
+            n = 0;
+        }
+    }
+    let ptr = instance
+        .get_typed_func::<u32, u32>(&mut store, "finish")
+        .map_err(runtime)?
+        .call(&mut store, n as u32)
+        .map_err(runtime)? as usize;
+    let len = instance
+        .get_typed_func::<(), u32>(&mut store, "result_len")
+        .map_err(runtime)?
+        .call(&mut store, ())
+        .map_err(runtime)? as usize;
+    Ok(std::str::from_utf8(&memory.data(&store)[ptr..ptr + len])?.to_owned())
+}
+
 // Copy even offline packs into private staging so the bytes being decompressed
 // are exactly the bytes we verified, independent of subsequent mirror changes.
 fn checked_archive(src: impl Read, pack: &Pack, scratch: &Path) -> Result<File> {
@@ -92,6 +148,11 @@ fn checked_archive(src: impl Read, pack: &Pack, scratch: &Path) -> Result<File> 
     ensure!(len == pack.bytes, "incorrect archive length");
     file.rewind()?;
     ensure!(hash(&file)? == pack.sha256, "archive SHA-256 mismatch");
+    file.rewind()?;
+    ensure!(
+        files_handle(&file)? == pack.handle,
+        "archive Files handle mismatch"
+    );
     file.rewind()?;
     Ok(file)
 }
@@ -166,7 +227,13 @@ fn fetch(
 ) -> Result<()> {
     eprintln!("Checking {} ({} bytes)", pack.name, pack.bytes);
     let file = if let Some(dir) = offline {
-        let path = dir.join(&pack.name);
+        ensure!(valid_path(&pack.handle), "Invalid Files handle");
+        let cached = dir.join(&pack.handle);
+        let path = if cached.try_exists()? {
+            cached
+        } else {
+            dir.join(&pack.name)
+        };
         let file = File::from(
             openat(CWD, &path, READ, Mode::empty())
                 .with_context(|| format!("opening {}", path.display()))?,
@@ -181,12 +248,26 @@ fn fetch(
             "https://github.com/{}/releases/download/{}/{}",
             release.repository, release.tag, pack.name
         );
-        let response = http
-            .context("No download client")?
-            .get(url)
-            .send()?
-            .error_for_status()?;
-        checked_archive(response, pack, scratch)
+        // Locations are hints from the embedded SDK inventory only. Never
+        // turn a project's pside.lock into an outbound request.
+        let client = http.context("No download client")?;
+        let mut result = Err(anyhow::anyhow!("No permitted SDK download location"));
+        for location in pack.locations.iter().chain(std::iter::once(&url)) {
+            let Ok(source) = Url::parse(location) else {
+                continue;
+            };
+            if !allowed(&source) {
+                continue;
+            }
+            result = (|| {
+                let response = client.get(source).send()?.error_for_status()?;
+                checked_archive(response, pack, scratch)
+            })();
+            if result.is_ok() {
+                break;
+            }
+        }
+        result
     }
     .with_context(|| format!("verifying {}", pack.name))?;
     extract(XzReader::new(BufReader::new(file), false), pack, root)
@@ -334,7 +415,7 @@ fn provision(dest: &Path, offline: Option<&Path>, profile: &str, executable: boo
             &root,
         )?;
     }
-    if profile == "units" {
+    if matches!(profile, "units" | "all") {
         provision_units(&root.canonicalize()?.join("profiles"), offline)?;
     }
 
@@ -444,8 +525,8 @@ pub fn verify_sdk(ide: &Path) -> Result<()> {
         (false, true) => "rust",
         _ => bail!("SDK has no compiler profile"),
     };
-    // Older RC1 installations lack a profile marker. Their exact contents
-    // must still constitute complete packs with all shared inputs.
+    // Also validate an assembled SDK tree before the installer writes
+    // its profile marker. Its contents must be a complete set of packs.
     match openat(&dir, "../.psidk-profile", READ, Mode::empty()) {
         Ok(fd) => {
             let file = File::from(fd);
@@ -456,8 +537,13 @@ pub fn verify_sdk(ide: &Path) -> Result<()> {
                 "invalid SDK profile marker"
             );
             file.take(6).read_to_string(&mut profile)?;
-            if profile == "units" {
-                ensure!(actual == "rust", "Incomplete units installation");
+            let expected = if profile == "units" {
+                "rust"
+            } else {
+                profile.as_str()
+            };
+            ensure!(actual == expected, "SDK profile mismatch (found {actual})");
+            if matches!(profile.as_str(), "units" | "all") {
                 let base = ide
                     .parent()
                     .context("Missing kit")?
@@ -476,8 +562,6 @@ pub fn verify_sdk(ide: &Path) -> Result<()> {
                         );
                     }
                 }
-            } else {
-                ensure!(actual == profile, "SDK profile mismatch (found {actual})");
             }
         }
         Err(rustix::io::Errno::NOENT) => {}
@@ -504,6 +588,15 @@ mod tests {
         let extra: serde_json::Value = serde_json::from_str(include_str!("../units.json"))?;
         assert_eq!(pins["profiles"]["units"], extra["sdk"]);
         let u = units();
+        for pack in release()?.packs.values().chain(std::iter::once(&u.archive)) {
+            assert_eq!(pack.handle.len(), 59);
+            assert!(pack.handle.starts_with("baf"));
+            assert!(
+                pack.locations
+                    .iter()
+                    .all(|u| Url::parse(u).is_ok_and(|url| allowed(&url)))
+            );
+        }
         assert_eq!(u.archive.files as usize + u.aliases.len(), u.files.len());
         for (key, alias) in &u.aliases {
             assert_eq!(u.files.get(key), crate::hashes().get(alias));
@@ -534,16 +627,49 @@ mod tests {
     }
 
     #[test]
-    fn archive_length_and_digest_must_both_match() -> Result<()> {
+    fn files_guest_matches_ipfs_vectors() -> Result<()> {
+        for (size, handle) in [
+            (
+                0u32,
+                "bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku",
+            ),
+            (
+                1048576,
+                "bafkreigkmbztslxhdw6ruljvnq6kuiz7r6bivyl7r6f2qvyo4nerxyjivm",
+            ),
+            (
+                1048577,
+                "bafybeicazqphgjf4g4qf4skxzdrp4q4ggibd5eun436hnrf7iftnvy4pde",
+            ),
+        ] {
+            let data: Vec<_> = (0..size)
+                .map(|i| (i.wrapping_mul(2654435761) >> 24) as u8)
+                .collect();
+            assert_eq!(files_handle(data.as_slice())?, handle);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn archive_length_digest_and_handle_must_all_match() -> Result<()> {
         let tmp = tempfile::tempdir()?;
-        let pack = Pack {
+        let mut pack = Pack {
             name: "sample".into(),
             files: 1,
             expanded: 2,
             bytes: 2,
             sha256: hash(&b"ok"[..])?,
+            handle: files_handle(&b"ok"[..])?,
+            locations: vec![],
         };
         checked_archive(&b"ok"[..], &pack, tmp.path())?;
+        pack.handle = files_handle(&b"no"[..])?;
+        assert!(
+            checked_archive(&b"ok"[..], &pack, tmp.path())
+                .unwrap_err()
+                .to_string()
+                .contains("handle mismatch")
+        );
         for bytes in ["o", "ok!", "no"] {
             assert!(checked_archive(bytes.as_bytes(), &pack, tmp.path()).is_err());
         }

@@ -115,23 +115,7 @@ impl Vm {
                 .filter(|p| p.ends_with(".mjs") || p.ends_with(".js"))
             {
                 let key = format!("units/{path}");
-                let mut code = String::from_utf8(sdk_read(ide, &key)?)?;
-                if path == "network/unit-project.mjs" {
-                    code.push_str("\nexport {site};");
-                }
-                if path == "network/units.mjs" {
-                    // Obtain the exact schema helper source from the locked driver.
-                    let helper = code
-                        .split_once("const source = `")
-                        .and_then(|(_, s)| s.split_once("`;"))
-                        .context("Unit reflection helper")?
-                        .0
-                        .to_owned();
-                    code.push_str(&format!(
-                        "\nexport const reflectionSource={};",
-                        serde_json::to_string(&helper)?
-                    ));
-                }
+                let code = String::from_utf8(sdk_read(ide, &key)?)?;
                 modules.push((origin.join(&key)?, code));
             }
         }
@@ -145,7 +129,7 @@ impl Vm {
                 continue;
             }
             let mut code = String::from_utf8(sdk_read(ide, path)?)?;
-            // Expose pure RC1 validators and profile data to the native scheduler.
+            // Expose the pinned validators and profile data to the native scheduler.
             match path.as_str() {
                 "store-read.mjs" => {
                     code = code.replace(

@@ -1,3 +1,5 @@
+import { projectPlan } from "../app-plan.mjs";
+import { staticOutput } from "../app-kit.mjs";
 import { recordedProfile, stampProfile } from "../build-profiles.mjs";
 // Source-only projects with a static site and explicitly declared Rust crates.
 // Runs in the editor worker and in the command line kit. Only the installed
@@ -7,71 +9,32 @@ import { fingerprint, safePath } from "./files.mjs";
 import { extractSource, withSource } from "./verify.mjs";
 import { sha256 } from "./interface-compat.mjs";
 export { extractSource, withSource };
-const decode = new TextDecoder("utf-8", { fatal: true });
-const json = (files, p) => JSON.parse(decode.decode(files.get(p)));
 const asset =
   /^(?:psibase\.json|profile\.json|terms-of-service\.md|appstore\/(?:listing\.md|img\/[\w.-]+\.(?:png|jpe?g|webp|svg))|site\/(?:_csp|_csp-paths|_spa|message-schema|.+\.(?:html|css|m?js|json|webmanifest|svg|png|jpe?g|gif|webp|ico|woff2?|ttf|pssz|txt)))$/;
 function check(value, message) {
   if (!value) throw Error(message);
 }
-function site(project) {
-  const app = json(project, "psibase.json"),
-    account = app.account;
-  const manifest = json(project, "pside.json");
-  check(
-    manifest.format === "units-v1" &&
-      Array.isArray(manifest.units) &&
-      manifest.units.length &&
-      manifest.units.length <= 64,
-    "Provide an ordered list of Rust crates.",
-  );
-  check(
-    typeof account === "string" &&
-      account.length <= 24 &&
-      /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(account) &&
-      !account.startsWith("x-"),
-    "Invalid primary account.",
-  );
-  check(project.get("site/index.html")?.length, "Add site/index.html.");
-  check(
-    app.site?.["content-policy"] &&
-      decode.decode(project.get("site/_csp")).trim() === app.site["content-policy"].trim(),
-    "The site policy must match site/_csp.",
-  );
-  const files = new Map();
+export function site(project) {
+  const {app,manifest}=projectPlan(project);
+  const account=app.account;
+  check(manifest.format==="units-v1" && manifest.units.length <= 64, "Expected 1–64 Rust units.");
+  const files=staticOutput(app,project);
+  if (app.pages) check(files.get("site/index.html")?.length, "Add index.html to pages.source.");
+  for (const path of files.keys()) check(asset.test(safePath(path)), "Unsupported static file " + path);
   for (const [path, bytes] of project) {
     safePath(path);
+    check(!/^(?:release|source|server|client|cli|schema)\//i.test(path), "Reserved output path " + path);
     check(
       !/(\.(wasm|rlib|rmeta|o|a|so|dll|dylib|pfx|pem|key|br|zip|gz|p12)|(^|\/)build\.rs)$/i.test(path) &&
         !(bytes[0] === 0 && bytes[1] === 97 && bytes[2] === 115 && bytes[3] === 109),
       "Remove compiled or private input " + path,
     );
-    if (asset.test(path)) files.set(path, bytes);
-    else
-      check(
-        !/^(site|appstore|release|source|server|client|cli|schema)\//i.test(path),
-        "Unsupported static or generated input " + path,
-      );
   }
-  // Both native and browser drivers stage the site here. Only declared
-  // service roles have account slots. Unlinked modules fail the build.
-  const code = {};
-  const roles = new Set(manifest.units.map(unit => unit?.role));
-  if (roles.has("service")) code["server/" + account + ".wasm"] = "";
-  if (roles.has("query")) code["server/" + account + "-query.wasm"] = "+1";
-  if (app.code !== undefined) {
-    check(app.code && typeof app.code === "object" && !Array.isArray(app.code) &&
-      Object.keys(app.code).length === Object.keys(code).length &&
-      Object.keys(code).every(path => app.code[path] === code[path]),
-      "The psibase.json code mapping must match the service and query roles.");
-  }
-  if (Object.keys(code).length)
-    files.set("psibase.json", new TextEncoder().encode(JSON.stringify({ ...app, code }, null, 2) + "\n"));
-  return { files, account };
+  return {files,account};
 }
 async function compile(project, log, context) {
   const out = site(project);
-  if (json(project, "pside.json").web !== undefined) {
+  if (projectPlan(project).manifest.web !== undefined) {
     const { buildUnitWeb } = await import("./unit-web.mjs");
     await buildUnitWeb(project, out.files, log);
   }
@@ -122,7 +85,7 @@ export async function verifyBundle(bundle, log = () => {}, expectedProfile) {
       const status = !a ? "missing" : !b ? "unexpected" : got === wanted ? "match" : "changed";
       report.files.push({
         path,
-        kind: asset.test(path) ? "static" : "generated",
+        kind: b && source.get(path) === b ? "static" : "generated",
         expected: wanted,
         actual: got,
         expectedSize: b?.length,

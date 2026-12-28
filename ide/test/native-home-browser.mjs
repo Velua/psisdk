@@ -1,17 +1,17 @@
+import { projectPlan } from "../app-plan.mjs";
 // node test/native-home-browser.mjs /path/to/renamed-funding-source chromium
 // The service-v1 project should use the funding UI with its new account name.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
-import { serve } from "../host.mjs";
+import { serve, readTree } from "../host.mjs";
 
 const [, , path, engine = "chromium"] = process.argv;
 assert(path && ["chromium", "webkit"].includes(engine));
 const dir = resolve(path);
-const json = async (name) => JSON.parse(await readFile(join(dir, name)));
-assert.equal((await json("pside.json")).cargo, "service-v1");
-const { account } = await json("psibase.json");
+const {manifest, deployment:{account}} = projectPlan(await readTree(dir));
+assert.equal(manifest.cargo, "service-v1");
 const pw = createRequire(
   process.env.PLAYWRIGHT_CORE
     ? resolve(process.env.PLAYWRIGHT_CORE, "package.json")

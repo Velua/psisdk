@@ -1,3 +1,5 @@
+import { projectPlan } from "../app-plan.mjs";
+import {projectInfo} from "../app-view.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createProject, localInput } from "../project.mjs";
@@ -18,9 +20,13 @@ for (const [kind, language, module] of [
     const account = module ? "my-7-app" : "hall";
     const p = await createProject(account, kind);
     assert.equal(profile(p), language);
-    const read = (path) => JSON.parse(decode(p.get(path)));
+    const {manifest, deployment} = projectPlan(p);
+    for (const path of ["pside.json", "psibase.json", "release/psibase.json", "ui/_csp"])
+      assert(!p.has(path), path);
+    assert(p.has("app.toml"));
+    assert(deployment.site["content-policy"]);
     assert.equal(
-      read(module ? "psibase.json" : "release/psibase.json").account,
+      deployment.account,
       account,
     );
     const placeholder = /__(?:ACCOUNT|MODULE|APP)__/;
@@ -35,7 +41,6 @@ for (const [kind, language, module] of [
           "ui/My7App.tsx",
           "ui/style.css",
           "ui/index.html",
-          "ui/_csp",
           "appstore/listing.md",
           "appstore/profile.json",
           "appstore/terms.md",
@@ -48,33 +53,31 @@ for (const [kind, language, module] of [
         ]
       : [
           "src/main.tsx",
-          "release/appstore/listing.md",
-          "release/appstore/img/icon.svg",
-          "release/appstore/img/banner.svg",
-          "release/appstore/img/screenshot-1.jpg",
+          "appstore/listing.md",
+          "appstore/img/icon.svg",
+          "appstore/img/banner.svg",
+          "appstore/img/screenshot-1.jpg",
           "test/listing.test.mjs",
-          "release/terms-of-service.md",
+          "terms-of-service.md",
           "test/project.test.mjs",
         ];
     for (const path of ["README.md", "AGENTS.md", ...paths])
       assert(p.has(path), path);
     assert.match(decode(p.get("AGENTS.md")), /Home iframe/);
-    const entry = decode(p.get(read("pside.json").entry));
+    const entry = decode(p.get(manifest.entry));
     assert.match(entry, /<h1>/);
     assert.doesNotMatch(entry, /<header>.*(?:Dinner planner|Round tables|Launch checklist)/s);
     if (module) {
-      const manifest = read("pside.json");
       assert.equal(manifest.entry, "ui/My7App.tsx");
       assert.equal(manifest[language], module);
       assert.equal(manifest.artifacts[0].source, module);
-      assert.deepEqual(manifest.components, [
-        { role: "module", account, language, source: module, dependencies: [] },
+      assert.deepEqual(projectInfo(p).parts, [
+        { role: "module", account, language, source: module },
         {
           role: "ui",
           account,
           language: "tsx",
           source: manifest.entry,
-          dependencies: [],
         },
       ]);
       assert(![...p.keys()].some((path) => /^(src|release|test)\//.test(path)));
@@ -108,7 +111,7 @@ test("a change to a compiler input requires a different lock", async () => {
     /differs/,
   );
 });
-test("a release binds the committed source and a fresh rebuild", async (t) => {
+test("psidk binds a release to the source snapshot and a fresh rebuild", async (t) => {
   const tmp = await mkdtemp(join(tmpdir(), "pside-release-"));
   t.after(() => rm(tmp, { force: true, recursive: true }));
   const src = join(tmp, "hall"),
@@ -121,46 +124,21 @@ test("a release binds the committed source and a fresh rebuild", async (t) => {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
     });
-  const git = (...args) => run("git", ["-C", src, ...args]);
-  const cli = (...args) =>
-    run(process.execPath, [join(home, "pside.mjs"), ...args]);
-  git("init", "-q", "--object-format=sha1", "-b", "main");
-  git("add", ".");
-  git(
-    "-c",
-    "user.name=Test",
-    "-c",
-    "user.email=test@localhost",
-    "-c",
-    "core.hooksPath=/dev/null",
-    "commit",
-    "-qm",
-    "Start",
-    "--no-gpg-sign",
-  );
+  const cli = (...args) => run(process.env.PSIDK_BIN || join(home, "..", "psidk"), args);
   cli("build", src, "--out", out, "--release");
-  assert.match(cli("verify", src, "--record", record), /Matched commit/);
+  const report = JSON.parse(cli("verify", out, "--record", record, "--report", "json"));
+  assert(report.ok && report.locked);
   const r = JSON.parse(await readFile(record, "utf8"));
-  assert.equal(r.source.commit, git("rev-parse", "HEAD").trim());
+  assert.match(r.source.commit, /^[a-f0-9]{40}$/);
+  assert.equal(r.source.files, await fingerprint(await readTree(src)));
   const all = await readTree(out);
   assert.equal(r.release, await fingerprint(all));
-  const legacy = {
-    ...r,
-    release: await fingerprint(
-      new Map([...all].filter(([path]) => !path.startsWith("source/"))),
-    ),
-  };
-  await writeFile(record, JSON.stringify(legacy));
-  assert.match(cli("verify", src, "--record", record), /Matched commit/);
   r.release = "0".repeat(64);
   await writeFile(record, JSON.stringify(r));
-  assert.throws(() => cli("verify", src, "--record", record), /differs/);
+  assert.throws(() => cli("verify", out, "--record", record), /differs/);
   await writeFile(join(src, "README.md"), "uncommitted");
   const edited = join(tmp, "edited");
-  assert.match(
-    cli("build", src, "--out", edited, "--release"),
-    /No Git record/,
-  );
+  cli("build", src, "--out", edited);
   assert.equal(
     await readFile(join(edited, "source/README.md"), "utf8"),
     "uncommitted",

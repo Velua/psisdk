@@ -50,10 +50,9 @@ class TestRelease(unittest.TestCase):
 
     def assemble(self):
         # The real bootstrap checker needs a fully prepared compiler kit.
-        with patch.object(pack.subprocess, "run") as checker, contextlib.redirect_stdout(io.StringIO()):
+        with patch.object(pack, "check_inputs") as checker, contextlib.redirect_stdout(io.StringIO()):
             pack.package(self.tree, self.dist, None, None)
-        checker.assert_called_once_with(["node", "source-setup.mjs", "--check"],
-                                        cwd=self.tree / "ide", check=True)
+        checker.assert_called_once_with(self.tree)
 
     def record(self):
         return subprocess.run([sys.executable, "-B", TOOLS / "record.py", "v1.0.0", self.dist],
@@ -69,6 +68,7 @@ class TestRelease(unittest.TestCase):
             path = self.dist / info["name"]
             self.assertEqual(path.name, f"psisdk-{kind}.tar.xz")
             self.assertEqual(info["sha256"], hashlib.sha256(path.read_bytes()).hexdigest())
+            self.assertRegex(info["handle"], r"^b[a-z2-7]{58}$")
             with tarfile.open(path, "r:xz") as tf:
                 self.assertEqual(len(tf.getnames()), info["files"])
                 self.assertTrue(all(pack.group(name) == kind for name in tf.getnames()))

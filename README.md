@@ -50,11 +50,46 @@ Open the loopback URL printed by the last command. Use the editor to open the pr
 
 **Tickets comes from [gofractally/tickets](https://github.com/gofractally/tickets).** The [example catalog](ide/examples/index.json) records the exact commit and project fingerprint. The common SDK pack stores the complete unmodified Git snapshot, including the listing, both ledgers and the project tests. Neither the editor nor `psidk new` needs GitHub access. Each verifies the source before opening an editable copy. A new pin never replaces your working files. Use **Restore** on the built-in example to explicitly discard edits and reload the cached snapshot.
 
-In the Home PWA, install **both** compiler packs in PsiDE before going offline. In the terminal, install the full SDK once, then use `psidk new`, `build` and `verify` with that installation. The Rust project is identical to the Git commit. Selecting C++ changes only `implementation` in `pside.json`. Compare releases for the same language across hosts. The two ledgers compile to different Wasm.
+In the Home PWA, install **both** compiler packs in PsiDE before going offline. In the terminal, install the full SDK once, then use `psidk new`, `build` and `verify` with that installation. The Rust project is identical to the Git commit. Selecting C++ adds `source = "services/tickets.cpp"` to the `[service]` table of `app.toml`. Compare releases for the same language across hosts. The two ledgers compile to different Wasm.
 
 To compare the C++ implementation, create a second project using `--implementation cpp`. C++ Tickets includes Rust components, so keep both compiler packs. For a smaller installation, use `install --sdk cpp` for freestanding C++ apps or `install --sdk rust` for Rust apps. Use `install --offline DIR` with the [common and compiler archives from the same release](https://github.com/gofractally/psisdk/releases/tag/v0.2.0-preview) to install without a network.
 
 The [pack manifest](release.json) and [units inventory](native/units.json) pin the exact archives, sizes, file hashes and common dependencies. A units installation reuses the Rust and common packs. The extra download is about 10 MiB. Use `doctor` to check the installation. `PSIDK_HOME` can select a specific installation.
+
+## One project description
+
+Write `app.toml` in the project root. For example, this is the shape of a Rust service with a query service and a web UI.
+
+```toml
+account = "catalog"
+
+[service]
+source = "rust/catalog"
+
+[query]
+source = "rust/reader"
+
+[pages]
+source = "site"
+entry = "ui/main.ts"
+
+[pages.policy]
+style-src = "'self'"
+```
+
+PsiDE and psidk use [one Wasm reader](tools/app-reader) adapted from Psibase app-build at 8816592cb4. It produces a plan and the deployment manifest. It reports unknown keys with their source line. The compiler writes `psibase.json`, the content policy and sidecars to the built folder. Keep them out of source. The browser and CLI read each Rust part's `Cargo.toml` as data. They never run the project's scripts, Cargo, Yarn or CMake.
+
+The reader understands more than the released compiler profiles. The units driver compiles Rust crates against its prepared dependencies. Unsupported crates are reported by name. Tickets has a prepared mixed-language graph. Arbitrary C++ library linking, custom stack settings, platform self-builds and arbitrary package versions still require additional SDK support. A valid TOML declaration alone does not make a new compiler profile available.
+
+### Migrate an existing checkout
+
+Use `python3 tools/convert.py OLD NEW REVIEW` from an SDK source checkout once, with Python 3.11 or later. Start from a clean checkout. Keep both output directories outside it. Review `REVIEW/gaps.json`, update any references in the project documentation, then use `psidk lock NEW` with the selected trusted SDK. Compare the resulting folder with a clean baseline build before committing. The converter runs separately from application builds. The retired project descriptions `pside.json`, `build-profiles.json` and hand-written `psibase.json` are refused.
+
+### Pin the toolchain
+
+Commit the generated `pside.lock`. Version 2 names a profile and the Files handle of its sorted input inventory. It also records a SHA-256 fingerprint for the compiler cache. Optional `locations` are retrieval hints only. Project files cannot direct the compiler to execute another toolchain. SDK installers check archive sizes, hashes and Files handles before installation. Each application build checks the installed profile against its lock.
+
+The preview URL can change. Compare downloaded assets with `SHA256SUMS` and `handles.json` from the same preview. Archive the exact packs with the project if you need a permanent offline build environment. The [Files guest](tools/files-core) uses Psibase Ipfs/core for both small and multi-chunk inputs.
 
 ## Build Dev Store
 
@@ -70,7 +105,7 @@ Open the local PsiDE link in a browser. The native Mac and Linux commands run in
 
 The first build fetches the base SDK and the [units profile](https://github.com/gofractally/psisdk/releases/download/v0.2.0-preview/psidk-units.tar.xz). It needs no network account. Subsequent local builds and clean verification can run offline. For a portable offline installation, run `psidk install --sdk units --dest ../sdk` or add `--offline DIR` with the common, Rust and units archives. The SDK stays outside the project. Start the local editor with `../sdk/psidk web`. Standard projects need only the base SDK.
 
-The `units-v1` manifest declares local Rust crates and dependencies in order, with an optional TypeScript entry and static `site/` assets. The units lock selects the compiler, libraries, web bundler and schema tooling. `--profile release` selects build settings within that SDK. The CLI rejects an unsupported lock before interpreting the project layout. A lock records an input fingerprint, independent of where the SDK and project are installed. It never rewrites a project lock during a build.
+The shared reader discovers Rust roles in `app.toml` and orders the crates by their local Cargo dependencies. The pages can include a TypeScript entry and static assets. The units lock selects the compiler, libraries, web bundler and schema tooling. `--profile release` selects build settings within that SDK. The CLI rejects an unsupported lock before interpreting the project layout. A lock records an input fingerprint, independent of where the SDK and project are installed. It never rewrites a project lock during a build.
 
 ## Deployment format
 
@@ -121,7 +156,7 @@ Run from the installation’s parent directory. `PSIDK_HOME` can point a separat
 - `agent --tool` runs an individual editor tool without a model. See `agent --help` for local model settings and explicit remote consent. A prompt writes its draft to a new folder. An example for an existing OpenAI-compatible loopback server is `./sdk/psidk agent --project tickets --output tickets-draft --origin 127.0.0.1:1234 -- 'Add a test for a sold-out event'`. Pass `--browser` to allow the model to exercise the browser tools.
 - `build --clear-cache` clears compiled project objects before rebuilding. It leaves the compiler JIT cache intact.
 
-For a standalone C++ or Rust template, use `build demo --profile debug --out demo-debug` and `verify demo-debug --profile debug`. The name and optimization level enter the cache key. `build-profiles.json` may set a default profile and per-profile `optLevel` of `0`, `1`, `2`, `3`, `s` or `z`. The Cargo and hosted recipes have fixed optimization settings. Omit the option for the standard browser release.
+For a standalone C++ or Rust template, use `build demo --profile debug --out demo-debug` and `verify demo-debug --profile debug`. The name and optimization level enter the cache key. Select the profile at build time. The default is release. The Cargo and hosted recipes have fixed optimization settings. Omit the option for the standard browser release.
 
 ```sh
 ./sdk/psidk debug demo --module site/tables.wasm --method tables --args '[13,6]'

@@ -80,8 +80,8 @@ try {
       await button("View API →").click();
       await dialog.waitFor({ state: "detached" });
       assert.deepEqual(await page.evaluate(() => window.events), [
-        ["psibase.json", "tokens"],
-        ["psibase.json", "tokens"],
+        ["app.toml", "tokens"],
+        ["app.toml", "tokens"],
         "nft",
       ]);
       await page.setViewportSize({ width: 1300, height: 850 });

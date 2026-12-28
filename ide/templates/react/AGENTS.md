@@ -1,8 +1,10 @@
 # Working on this PsiDE app
 
+Treat `app.toml` as the only application description. The SDK generates `psibase.json` and site policy in the release. Keep the SDK lock with the project. Build offline with prepared inputs and no project commands.
+
 Choose **Build**, then **Test UI** above the PsiDE preview. The test starts from a fresh page and uses `test/ui.json`. Each row clicks an optional button ID and checks the text of an element. No installation is needed. The command-line checks below are optional.
 
-Keep the app independently buildable. Read `README.md`, `pside.json`, `pside.lock` and `release/psibase.json` first. The app account is `__ACCOUNT__`. Treat a change of account, network or publishing authority as a separate decision.
+Keep the app independently buildable. Read `README.md`, `app.toml` and `pside.lock` first. The app account is `__ACCOUNT__`. Treat a change of account, network or publishing authority as a separate decision.
 
 ## Make and test changes
 

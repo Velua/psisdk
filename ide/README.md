@@ -79,9 +79,9 @@ Choose **Prompt lab → Build example → Test UI** to build One Seat and run th
 - **C++** compiles the seating calculation with Wasm Clang and wasm-ld. The freestanding C++20 module runs without system headers or a standard library.
 - **React** starts with a TypeScript checklist and a stylesheet. It keeps the original `src/`, `test/ui.json` and `release/` layout.
 
-For a Rust or C++ starter named `my-hall`, edit `services/my_hall.rs` or `services/my_hall.cpp` and `ui/MyHall.tsx`. The account remains `my-hall` in both manifests. The `components` list in `pside.json` identifies the browser Wasm module and UI in Application View. The build writes the public package and its source snapshot separately from the working tree.
+Use `app.toml` at the root as the source description. The editor and terminal derive the build from the same account, roles and source files. For a Rust or C++ starter named `my-hall`, the UI entry is `ui/MyHall.tsx`. Its `pside:wasm` import loads the helper built from `services/my_hall.rs` or `services/my_hall.cpp`. The helper runs in the browser. When you need an on-chain service, start with a service project such as Tickets or Funding.
 
-Use **Test UI** to exercise `tests/ui.json`. For the same checks in clpsi, run `./bin/clpsi pside test-ui /path/to/my-hall --sdk "$PWD" --report json` from the SDK folder with Node 22.13+, Playwright Core and Chromium. Review `AGENTS.md`, update the policy in `ui/_csp` and `psibase.json`, and replace the artwork, screenshots, profile, listing and terms in `appstore/` before publishing.
+Use **Test UI** to exercise `tests/ui.json`, or run `psidk test-ui /path/to/my-hall --json` with Chromium. Review `AGENTS.md`, check `[pages.policy]` in `app.toml` and replace the artwork, screenshots, profile, listing and terms before publishing.
 
 Every starter includes a README, tests, project settings, SDK lock, frontend, site policy, profile, icon, listing and terms. Replace the sample content. Review the complete release directory before sharing it. The examples also include Tickets, which uses a separate locked Cargo profile to compile its three services, client plugin, CLI view, ten schema files, four PQL queries and React UI. See [the dependency pack](prepare-cargo-sdk.md) for the network maintainer workflow. The example supports its pinned dependency graph. Adding dependencies or arbitrary build scripts requires a new profile.
 
@@ -125,7 +125,7 @@ git -C hall fsck --full --strict
 
 ## Compare the two implementations
 
-In **Application** view, expand **Services**. The two @tickets rows open `services/tickets.rs` and `services/tickets.cpp`. Choose the active version from **Service** and press **Build**. The selector writes `implementation` in `pside.json`. Editing either file leaves the other available. The package always contains both sources and a single active event ledger. Switching the service gives the preview a fresh local chain.
+In **Application** view, expand **Services**. The two @tickets rows open `services/tickets.rs` and `services/tickets.cpp`. Choose the active version from **Service** and press **Build**. Selecting C++ adds `source = "services/tickets.cpp"` under `[service]` in `app.toml`. Selecting Rust removes that override and uses the default crate. Editing either file leaves the other available. The package always contains both sources and a single active event ledger. Switching the service gives the preview a fresh local chain.
 
 The C++23 ledger implements all nine actions with PSIDK dispatch, tables and PSIO reflection. It calls Tokens and NFT directly through typed C++ service wrappers. At compile time, the generated interfaces check the full reflected Tickets API and the methods Tickets uses on Accounts, NFT, Tokens and Transact. Each dependency can add unrelated actions independently. The SDK runs Clang, wasm-ld and Binaryen in Wasm. Both ledgers use the same table layout, RPC service, admission verifier, client plugin, CLI, UI and test scenarios.
 
@@ -143,11 +143,11 @@ Try `setState` under **@tokens**. The `DepositPolicy` enum shows what each value
 
 Open **Dependencies → @tokens**, search for `transfer`, expand the action and choose `Address` in its signature to inspect that type. Choose **Client** for plugin calls or **Live queries** for the subscribed view. **Queries** shows the service’s read interface. Available sections depend on the package. Select **Used by** to open a declaring file, or use the back button to return to your previous editor position.
 
-The list merges application component declarations, the dependencies and reasons in `psibase.json`, and named Psibase packages and install actions in Cargo manifests. For Tickets this includes @nft, @tokens, @appstore, @home, @accounts, @http, @ipfs, @transact and @verify-r1. Its own services appear under **Services**. The references come from the network SDK snapshot and work offline. The package version and digests are in **SDK package**. Undeclared runtime calls cannot be discovered from metadata. An unknown account stays visible even if its interface is unavailable.
+The list merges application component declarations, the account names and purpose strings under `[dependencies]` in `app.toml`, and named Psibase packages and install actions in Cargo manifests. For Tickets this includes @nft, @tokens, @appstore, @home, @accounts, @http, @ipfs and @transact. Its own services appear under **Services**. The references come from the network SDK snapshot and work offline. The package version and digests are in **SDK package**. Undeclared runtime calls cannot be discovered from metadata. An unknown account stays visible even if its interface is unavailable.
 
 ## How builds work
 
-PsiDE and `clpsi` share a JavaScript build driver. The project’s `pside.json` selects a recipe. The driver hashes the installed SDK inputs and checks them against `pside.lock` before using the persistent cache. The browser runs the driver in a worker. The CLI runs it in a restricted Node process. Both execute the same Wasm compilers against a virtual filesystem.
+PsiDE and `psidk` read the same `app.toml` and run Wasm tools against a virtual filesystem. The editor runs compilation in a browser worker. The terminal uses the native Rust executable. The SDK profile, fingerprint and Files handle in `pside.lock` bind the project to the installed toolchain. Optional `locations` help find the content. The SDK generates `psibase.json`, service mappings and site policy in the deployment folder.
 
 * **Rust** uses a Cargo-compatible subset. SDK preparation resolves the external crates and features. The driver checks each Cargo manifest against that graph, orders the local crates, and runs `rustc` and its procedural macros. Adding new dependencies or changing features requires a new graph. General Cargo workspaces and arbitrary `build.rs` scripts are unsupported.
 * **C++** uses Clang and the Wasm linker directly. The standalone template builds a freestanding module. For Tickets, Clang and wasm-ld build the service using the pinned PSIDK headers and libraries. There is no CMake configure step.
@@ -295,17 +295,20 @@ node test/cargo-tamper.mjs ../cargo-qa
 The comparison checks the entire folder, all three verification reports, all five embedded schema sections and ten regenerated schema files against a native reference. The files in `test/native-ticket-reference` are regression fixtures, excluded from the browser build and compiler filesystem.
 
 
-### Compare the ledgers from clpsi
+### Compare the ledgers from psidk
 
-Copy `examples/tickets` to a second working directory and set its `implementation` to `cpp` in `pside.json`. One way to do this is to switch the service in PsiDE and unzip **Source**. From the SDK folder, build and verify both working directories in separate locations.
+Start from the same pinned Tickets source in two new working directories. The C++ copy changes just the service source in `app.toml`. Verify each output against its own source snapshot. Compare each language’s output to the corresponding build from PsiDE.
 
 ```sh
-./bin/clpsi pside build examples/tickets --sdk "$PWD" --out ../rust-release
-./bin/clpsi pside build ../tickets-cpp --sdk "$PWD" --out ../cpp-release
-./bin/clpsi pside verify ../rust-release --sdk "$PWD"
-./bin/clpsi pside verify ../cpp-release --sdk "$PWD"
-node test/tickets-parity.mjs ../rust-release ../cpp-release
+psidk new ../tickets-rust --example tickets --implementation rust
+psidk new ../tickets-cpp --example tickets --implementation cpp
+psidk build ../tickets-rust --out ../rust-release
+psidk build ../tickets-cpp --out ../cpp-release
+psidk verify ../rust-release
+psidk verify ../cpp-release
 ```
+
+Maintainers with the test harness installed can additionally run `node test/tickets-parity.mjs ../rust-release ../cpp-release`.
 
 The parity test installs the rebuilt service modules into separate test runtimes. It checks the ten schemas, reference transactions, exact event payloads, access checks and edge cases. Use `TICKETS_IMPL=cpp` with `test/cargo-browser.mjs` or `test/market-browser.mjs` to select the other service in browser tests.
 
@@ -317,7 +320,7 @@ With a trusted Psibase checkout and its package mirror, run `node prepare-accoun
 
 Open a TypeScript file. **Ctrl+Space** offers completions. Point at a symbol or use **Ctrl+I** for its type and documentation. **F12** follows a definition, **Shift+F12** finds references and **F2** previews a rename. Review the edits before applying them. The shortcuts work with standard editing and Vim. The language service runs in a worker on this device.
 
-Build and Verify enforce `"typescript": "strict"` in this project's `pside.json`. The editor, compiler worker, Git and AI adapters, and release explorer have TypeScript sources. Shared runtime libraries use ES modules. Templates and examples are projects in their own right. Open them separately to check them against their own schemas. Editor builds use the pinned compiler without running scripts from the checkout.
+The SDK enforces strict TypeScript checks for the editor. The editor, compiler worker, Git and AI adapters, and release explorer have TypeScript sources. Shared runtime libraries use ES modules. Templates and examples are projects in their own right. Open them separately to check them against their own schemas. Editor builds use the pinned compiler without running scripts from the checkout.
 
 ### Typed inter-app calls
 

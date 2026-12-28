@@ -4,7 +4,7 @@ Open **PsiDE.html** in a recent Chromium or WebKit browser. Select **Tickets** i
 
 ## Compare the two implementations
 
-In **Application** view, expand **Services**. The two @tickets rows open `services/tickets.rs` and `services/tickets.cpp`. Choose the active version from **Service** and press **Build**. The selector writes `implementation` in `pside.json`. Editing either file leaves the other available. The package always contains both sources and a single active event ledger. Switching the service gives the preview a fresh local chain.
+In **Application** view, expand **Services**. The two @tickets rows open `services/tickets.rs` and `services/tickets.cpp`. Choose the active version from **Service** and press **Build**. Selecting C++ adds `source = "services/tickets.cpp"` under `[service]` in `app.toml`. Selecting Rust removes that override and uses the default crate. Editing either file leaves the other available. The package always contains both sources and a single active event ledger. Switching the service gives the preview a fresh local chain.
 
 The C++23 ledger implements all nine actions with PSIDK dispatch, tables and PSIO reflection. It calls Tokens and NFT directly through typed C++ service wrappers. At compile time, the generated interfaces check the full reflected Tickets API and the methods Tickets uses on Accounts, NFT, Tokens and Transact. Each dependency can add unrelated actions independently. The SDK runs Clang, wasm-ld and Binaryen in Wasm. Both ledgers use the same table layout, RPC service, admission verifier, client plugin, CLI, UI and test scenarios.
 
@@ -20,7 +20,7 @@ Try `setState` under **@tokens**. The `DepositPolicy` enum shows what each value
 
 Open **Dependencies → @tokens**, search for `transfer`, expand the action and choose `Address` in its signature to inspect that type. Choose **Client** for plugin calls or **Live queries** for the subscribed view. **Queries** shows the service’s read interface. Available sections depend on the package. Select **Used by** to open a declaring file, or use the back button to return to your previous editor position.
 
-The list merges application component declarations, the dependencies and reasons in `psibase.json`, and named Psibase packages and install actions in Cargo manifests. For Tickets this includes @nft, @tokens, @appstore, @home, @accounts, @http, @ipfs, @transact and @verify-r1. Its own services appear under **Services**. The references come from the network SDK snapshot and work offline. The package version and digests are in **SDK package**. Undeclared runtime calls cannot be discovered from metadata. An unknown account stays visible even if its interface is unavailable.
+The list merges application component declarations, the account names and purpose strings under `[dependencies]` in `app.toml`, and named Psibase packages and install actions in Cargo manifests. For Tickets this includes @nft, @tokens, @appstore, @home, @accounts, @http, @ipfs and @transact. Its own services appear under **Services**. The references come from the network SDK snapshot and work offline. The package version and digests are in **SDK package**. Undeclared runtime calls cannot be discovered from metadata. An unknown account stays visible even if its interface is unavailable.
 
 ## What happens before deployment
 

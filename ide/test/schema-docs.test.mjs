@@ -1,3 +1,5 @@
+import { projectPlan } from "../app-plan.mjs";
+import { readTree, home } from "../host.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFile } from "node:fs/promises";
@@ -295,7 +297,7 @@ test("signed and unsigned enum bounds are checked without narrowing 128-bit valu
 
 test("actual Tickets Rust and C++ sidecars match exactly except source locations", async () => {
   const root = new URL("../examples/tickets/", import.meta.url);
-  const manifest = decode(await readFile(new URL("pside.json", root)));
+  const {manifest} = projectPlan(await readTree(home+"/examples/tickets"));
   const schemaBytes = await readFile(
     new URL("./native-ticket-reference/schema/tickets.json", import.meta.url),
   );

@@ -1,3 +1,4 @@
+import { readToml } from "../app-plan.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -152,10 +153,6 @@ test("new projects have no source, starter or example until requested", async ()
       account: "club",
       edits: [
         {
-          path: "pside.json",
-          content: JSON.stringify({ name: "Club", entry: "ui/main.tsx" }),
-        },
-        {
           path: "ui/index.html",
           content:
             '<div id="root"></div><script type="module" src="/ui/main.tsx"></script>',
@@ -186,16 +183,14 @@ test("new projects have no source, starter or example until requested", async ()
   assert.match(seen[1], /write your own project/);
   assert.equal(drafts.length, 2);
   assert.deepEqual([...result.tree.keys()].sort(), [
-    "psibase.json",
-    "pside.json",
+    "app.toml",
     "pside.lock",
     "tests/ui.json",
-    "ui/_csp",
     "ui/index.html",
     "ui/main.tsx",
   ]);
   assert.equal(
-    JSON.parse(text(result.tree.get("psibase.json"))).account,
+    readToml(result.tree.get("app.toml")).account,
     "club",
   );
   assert.equal(

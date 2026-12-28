@@ -17,10 +17,21 @@ for lang in rust cpp; do
   dir=$out/$lang
   mkdir "$dir"
   invoke new "$dir/src" --example tickets --implementation "$lang"
+  test -s "$dir/src/app.toml"
+  test ! -e "$dir/src/pside.json"
+  test ! -e "$dir/src/psibase.json"
+  grep -q '"handle": *"b' "$dir/src/pside.lock"
+  if [ "$lang" = cpp ]; then
+    grep -q 'source = "services/tickets.cpp"' "$dir/src/app.toml"
+  elif grep -q 'services/tickets.cpp' "$dir/src/app.toml"; then
+    echo "Unexpected C++ selection in Rust example" >&2; exit 1
+  fi
   for pass in cold warm; do
     invoke build "$dir/src" --out "$dir/$pass" --zip "$dir/$pass.zip" -j 3 >"$dir/$pass.out" 2>"$dir/$pass.log" || { cat "$dir/$pass.log"; exit 1; }
     tail -3 "$dir/$pass.log"
   done
+  cmp "$dir/src/app.toml" "$dir/cold/source/app.toml"
+  cmp "$dir/src/pside.lock" "$dir/cold/source/pside.lock"
   cmp "$dir/cold.zip" "$dir/warm.zip"
   if [ -n "$refs" ]; then
     cmp "$dir/cold.zip" "$refs/$lang/browser.zip"

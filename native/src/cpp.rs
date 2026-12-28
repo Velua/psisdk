@@ -138,7 +138,7 @@ fn compile(
 }
 
 pub fn service(host: &Host, ide: &Path, files: &Tree) -> Result<Vec<u8>> {
-    // RC1's sole C++ service recipe is the Tickets profile in cargo.mjs.
+    // The prepared C++ service recipe is the Tickets profile in cargo.mjs.
     ensure!(
         files.contains_key("work/services/tickets.cpp"),
         "Missing C++ service source"
@@ -218,10 +218,7 @@ pub fn standalone(
     );
     clang.extend(headers(files).into_iter().map(|p| format!("-I{p}")));
     clang.push("-Werror=date-time".into());
-    let level = mode
-        .level
-        .as_deref()
-        .unwrap_or(if mode.debug { "0" } else { "s" });
+    let level = if mode.debug { "0" } else { "s" };
     clang.push(format!("-O{level}"));
     clang.extend(words(if mode.debug {
         "-g -gdwarf-4"

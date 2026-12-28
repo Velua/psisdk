@@ -1,3 +1,4 @@
+import { projectPlan } from "./app-plan.mjs";
 // Shared by App Store and PsiDE. Render publisher data as text, never modules,
 // scripts, markup or URLs to fetch. Only store-read talks to the network.
 
@@ -57,7 +58,10 @@ export function releaseDetails(account, { files, cid, latest, history }) {
     if (/^(?:source\/)?(?:release\/)?(?:schema\/.*\.json|server\/.*\.schema\.json|.*\.graphql|.*\.gql)$/i.test(path)) schemas.push(path);
     if (/(?:^|\/)(?:readme(?:\.\w+)?|[^/]+\.(?:md|mdx|rst))$/i.test(path) || /(?:^|\/)docs\/api\//.test(path)) docs.push(path);
   }
-  const project = json(source.get("pside.json"));
+  let project;
+  try {
+    project = projectPlan(source).manifest;
+  } catch { /* The public files stay readable even if the app cannot be forked. */ }
   const manifest = json(files.get("appstore/developer.json") ?? source.get("release/appstore/developer.json"));
   const info = manifest?.format === 1 ? manifest : undefined;
   const doc = "source/" + short(info?.documentation, 512);

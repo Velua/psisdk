@@ -1,3 +1,4 @@
+import { projectPlan } from "../app-plan.mjs";
 // The same pinned SWC, Rollup and dependencies used for PsiDE's web profile.
 // The manifest names entry files only. No application-supplied build code runs.
 import { build } from "./engine.mjs";
@@ -9,10 +10,10 @@ const encode = (value) => utf8.encode(value);
 const fail = (message) => { throw Error(message); };
 
 export async function buildUnitWeb(project, files, log = () => {}) {
-  const { name, entry, web } = JSON.parse(text.decode(project.get("pside.json")));
+  const { name, entry, web } = projectPlan(project).manifest;
   if (!web || typeof web !== "object" || Array.isArray(web) ||
       Object.keys(web).some((key) => key !== "workers"))
-    fail("Use web: {} or declare web.workers in pside.json.");
+    fail("Expected the SDK web build plan.");
   const workers = web.workers ?? {};
   if (typeof workers !== "object" || Array.isArray(workers) || Object.keys(workers).length > 8)
     fail("web.workers must map up to eight output names to source files.");
@@ -29,12 +30,11 @@ export async function buildUnitWeb(project, files, log = () => {}) {
   }
   async function compile(file, worker) {
     if (!sources.has(file) || !/^ui\/[a-zA-Z0-9_./-]+\.(?:[jt]sx?|mjs)$/.test(file))
-      fail("Set a valid web entry file under ui/ in pside.json.");
-    sources.set("pside.json", encode(JSON.stringify({ name, entry: file })));
+      fail("Set a valid web entry file under ui/ in [pages].");
     sources.set("index.html", worker
       ? encode('<script type="module" src="' + file + '"></script>')
       : files.get("site/index.html"));
-    return (await build(sources, log)).files;
+    return (await build(sources, log, undefined, { name, entry:file })).files;
   }
   const app = await compile(entry, false);
   for (const key of ["site/index.html", "site/app.js", "site/app.css", "site/THIRD-PARTY.txt"])

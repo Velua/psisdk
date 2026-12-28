@@ -24,8 +24,8 @@ async function fixture() {
   const files = (title, notes = "Tickets") =>
     new Map([
       [
-        "pside.json",
-        encode(JSON.stringify({ name: "Tickets", entry: "app.ts" })),
+        "app.toml",
+        encode('account = "tickets"\n[pages]\nentry = "app.ts"\n'),
       ],
       ["app.ts", encode('export const title = "' + title + '";\n')],
       ["README.md", encode(notes + "\n")],

@@ -1,3 +1,14 @@
+import { projectPlan } from "../app-plan.mjs";
+export const reflectionSource = `
+use application::service_wasm_interface::psibase::ToServiceSchema;
+type Service = application::service_wasm_interface::Wrapper;
+#[no_mangle]
+pub extern "C" fn pside_schema(_:u32)->u64 {
+    let bytes = psio::to_ijson(&Service::schema()).into_bytes();
+    let data = Box::leak(bytes.into_boxed_slice());
+    ((data.len() as u64)<<32)|(data.as_ptr() as u64)
+}
+`;
 // A source-only, dependency-ordered Rust graph compiled by the SDK's
 // in-memory driver. No Cargo discovery, project hooks or native execution.
 const decoder = new TextDecoder("utf8", { fatal: true });
@@ -28,7 +39,7 @@ function libraries(graph) {
 }
 
 export function unitPlan(project, graph) {
-  const { units } = json(project.get("pside.json"));
+  const { units } = projectPlan(project).manifest;
   check(Array.isArray(units) && units.length && units.length <= 64, "Expected 1–64 Rust units.");
   const sdk = libraries(graph),
     seen = new Map(),
@@ -118,22 +129,13 @@ async function service(project, driver, unit, files, hasQuery) {
   const { generateBindingSchemas } = await import("./cargo-schema.mjs");
   const { optimizeService } = await import("./cargo-opt.mjs");
   const { embedSchemas, verifySchemas } = await import("./schema.mjs");
-  const app = json(project.get("psibase.json") || project.get("release/psibase.json")).account;
+  const app = projectPlan(project).app.account;
   check(
     typeof app === "string" && /^[a-z][a-z0-9-]{0,23}$/.test(app) && !/--|-$|^x-/.test(app),
     "Invalid primary app account.",
   );
   check(unit.externs.psio, "The service needs the pinned psio dependency.");
-  const source = `
-use application::service_wasm_interface::psibase::ToServiceSchema;
-type Service = application::service_wasm_interface::Wrapper;
-#[no_mangle]
-pub extern "C" fn pside_schema(_:u32)->u64 {
-    let bytes = psio::to_ijson(&Service::schema()).into_bytes();
-    let data = Box::leak(bytes.into_boxed_slice());
-    ((data.len() as u64)<<32)|(data.as_ptr() as u64)
-}
-`;
+  const source = reflectionSource;
   const raw = await driver.helper("reflect_" + unit.role, source, {
     application: "@" + unit.name,
     psio: unit.externs.psio,

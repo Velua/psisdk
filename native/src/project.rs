@@ -61,12 +61,12 @@ pub fn run(ide: &Path, command: &str, words: &[String]) -> Result<()> {
     let mut input = Tree::new();
     for (prefix, path) in [("project", Some(project.as_path())), ("source", source)] {
         let Some(path) = path else { continue };
-        let tree =
-            if path.is_file() || path.join("source/pside.json").is_file() || action == "export" {
-                files::read_bundle(path)?
-            } else {
-                files::read_source(path)?
-            };
+        let tree = if path.is_file() || path.join("source/app.toml").is_file() || action == "export"
+        {
+            files::read_bundle(path)?
+        } else {
+            files::read_source(path)?
+        };
         input.extend(tree.into_iter().map(|(p, b)| (format!("{prefix}/{p}"), b)));
     }
     let (value, output) = if network.is_some() {

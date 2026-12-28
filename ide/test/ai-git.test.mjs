@@ -27,7 +27,7 @@ const text = (b) => new TextDecoder().decode(b);
 const bytes = (s) => new TextEncoder().encode(s);
 const initial = () =>
   new Map([
-    ["pside.json", bytes('{"name":"Demo","entry":"ui/main.tsx"}')],
+    ["app.toml", bytes('account = "demo"\n[pages]\nentry = "ui/main.tsx"')],
     ["ui/main.tsx", bytes("export const title='initial';\n")],
     ["ui/style.css", bytes("main{display:block}")],
     ["guide.md", bytes("Demo\n".repeat(350))],

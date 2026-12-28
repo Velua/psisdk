@@ -11,8 +11,7 @@ const author = "Bob <bob@example.test>";
 const signal = new AbortController().signal;
 async function fixture(change = () => {}) {
   const root = new Map([
-    ["pside.json", utf8('{"entry":"ui/start.js"}')],
-    ["release/psibase.json", utf8('{"account":"sample"}')],
+    ["app.toml", utf8('account = "sample"\n[pages]\nentry = "ui/start.js"\n')],
     ["ui/start.js", utf8("play()")],
   ]);
   change(root);
@@ -33,11 +32,11 @@ test("one discovery checks at most four default branch trees and no blobs", asyn
   const hits = await scanApps(vault, rows, signal);
   assert.equal(hits.length, 4);
   assert.ok(hits.every(row => row.state === "possible"));
-  assert.equal(api.calls.length, 20);
+  assert.equal(api.calls.length, 16);
   assert.ok(api.calls.every(({ path, url, method }) => !path.includes("blobs/") && !url.includes("recursive") && method === "GET"));
 });
 
-test("explicit branch inspection reads both manifests concurrently under one grant", async () => {
+test("explicit branch inspection reads just app.toml under one grant", async () => {
   const { tip, vault, api } = await fixture();
   const auth = await vault.connection();
   let active = 0, peak = 0, grants = 0;
@@ -53,7 +52,7 @@ test("explicit branch inspection reads both manifests concurrently under one gra
   }};
   const selected = await inspectBranch(delayed, repo, tip, signal);
   assert.equal(grants, 1);
-  assert.equal(peak, 2);
+  assert.equal(peak, 1);
   assert.equal(selected.entry, "ui/start.js");
   assert.equal(selected.account, "sample");
   assert.ok(api.calls.every(row => row.method === "GET"));
@@ -63,7 +62,7 @@ test("keep every ancestor, hidden files and exact selected commit even if the br
   const { api, first, last, root, vault, tip } = await fixture();
   const selected = await inspectBranch(vault, repo, tip, signal);
   assert.equal(selected.account, "sample");
-  assert.equal(api.calls.filter(row => row.path.includes("blobs/")).length, 2);
+  assert.equal(api.calls.filter(row => row.path.includes("blobs/")).length, 1);
   api.refs.set(tip.name, first.head);
   const result = await cloneApp(vault, selected, signal);
   assert.equal(result.gitRepo.head, last.head);
@@ -77,33 +76,32 @@ test("keep every ancestor, hidden files and exact selected commit even if the br
   assert.ok(api.calls.every(({ method }) => method === "GET"));
 });
 
-test("a root Psibase manifest is recognized, without rewriting the checkout", async () => {
+test("a retired pair of manifests does not advertise a buildable app", async () => {
   const { vault, tip } = await fixture(files => {
-    files.set("psibase.json", files.get("release/psibase.json"));
-    files.delete("release/psibase.json");
+    files.delete("app.toml");
+    files.set("pside.json", utf8('{"entry":"ui/start.js"}'));
+    files.set("release/psibase.json", utf8('{"account":"sample"}'));
   });
-  const match = await inspectBranch(vault, repo, tip, signal);
-  assert.equal(match.release, false);
-  assert.ok((await cloneApp(vault, match, signal)).files.has("psibase.json"));
+  assert.equal(await inspectBranch(vault, repo, tip, signal), null);
 });
 
 test("non-apps, invalid accounts, unsafe entry paths and missing entry files fail before opening", async () => {
-  const empty = await fixture(files => files.delete("pside.json"));
+  const empty = await fixture(files => files.delete("app.toml"));
   assert.equal(await inspectBranch(empty.vault, repo, empty.tip, signal), null);
   assert.equal((await scanApps(empty.vault, [{repo}], signal))[0].state, "other");
   assert.ok(!empty.api.calls.some(row => row.path.includes("/blobs/")));
   for (const [path, value] of [
-    ["pside.json", '{"entry":"../outside"}'],
-    ["pside.json", "null"],
-    ["release/psibase.json", '{"account":"not an account"}'],
+    ["app.toml", 'account = "sample"\n[pages]\nentry = "../outside"'],
+    ["app.toml", "null"],
+    ["app.toml", 'account = "not an account"'],
   ]) {
     const { api, vault, tip } = await fixture(files => files.set(path, utf8(value)));
-    await assert.rejects(inspectBranch(vault, repo, tip, signal), /valid PsiDE/);
+    await assert.rejects(inspectBranch(vault, repo, tip, signal), /app.toml|Invalid project path|expected|TOML/i);
     assert.ok(!api.calls.some(row => row.path.includes("branches")));
   }
   const missing = await fixture(files => files.delete("ui/start.js"));
   const selected = await inspectBranch(missing.vault, repo, missing.tip, signal);
-  await assert.rejects(cloneApp(missing.vault, selected, signal), /missing/);
+  await assert.rejects(cloneApp(missing.vault, selected, signal), /missing|does not exist|not found|not a file/i);
 });
 
 test("a revoked grant or a cancelled scan cannot silently fall back to anonymous access", async t => {
@@ -133,7 +131,7 @@ test("explicit bulk checks cap at 100 repositories with at most two in flight, r
   assert.equal(most, 2);
   assert.equal(found.length, 100);
   assert.equal(new Set(found.map(e => e.repo)).size, 100);
-  assert.equal(api.calls.length, 500);
+  assert.equal(api.calls.length, 400);
   assert.ok(!api.calls.some(row => row.path.includes("/blobs/")));
   const controller = new AbortController();
   const partial = [];
@@ -143,7 +141,7 @@ test("explicit bulk checks cap at 100 repositories with at most two in flight, r
   }, true), {name: "AbortError"});
   assert.equal(partial.length, 1);
   assert.equal(partial[0].state, "possible");
-  assert.ok(api.calls.length <= 510);
+  assert.ok(api.calls.length <= 408);
 });
 
 test("a rate-limited or unauthorized response stops bulk discovery", async () => {

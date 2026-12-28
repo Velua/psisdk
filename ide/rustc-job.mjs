@@ -1,6 +1,5 @@
 // Only the SDK's compiler tools run in this disposable worker. Data from
 // the project is never evaluated as host JavaScript.
-import { execute, volume, mountInput } from "./cargo-driver.mjs";
 
 async function compile(job, send) {
   const attempt = {};
@@ -15,6 +14,7 @@ async function compile(job, send) {
       data = await optimizeService(job.input);
     } else {
       const {module, entries, deferred, observed, args, env, output} = job;
+      const { execute, volume, mountInput } = await import("./cargo-driver.mjs");
       const fs = volume();
       fs.entries = entries;
       for (const input of deferred) mountInput(fs, input, null, attempt);

@@ -18,7 +18,7 @@ export const chainPaths = (files) =>
 export const previewPath = (files) =>
   [...files.keys()].find((p) => /^tests?\/(?:home|ui)\.json$/.test(p));
 export const hasTests = (files) =>
-  files.has("tests/pside.json") || !!chainPaths(files).length;
+  files.has("tests/suite.json") || !!chainPaths(files).length;
 
 function compile(files, options, signal, log) {
   return new Promise((resolve, reject) => {
@@ -253,7 +253,7 @@ export function testSession() {
     let browser;
     const chains = chainPaths(files);
     const web = filter?.filter(([s]) => !chains.includes(s));
-    if (files.has("tests/pside.json") && (!web || web.length)) {
+    if (files.has("tests/suite.json") && (!web || web.length)) {
       const before = performance.now();
       if (cache?.hash !== hash || (!discover && cache.onlyDiscovery)) {
         log("Compiling browser tests…");
@@ -268,7 +268,7 @@ export function testSession() {
           bundle,
           onlyDiscovery:
             discover &&
-            !!JSON.parse(decode(files.get("tests/pside.json"))).artifacts
+            !!JSON.parse(decode(files.get("tests/suite.json"))).artifacts
               ?.length,
         };
         result.compileMs = performance.now() - before;

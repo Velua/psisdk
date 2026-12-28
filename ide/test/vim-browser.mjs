@@ -150,8 +150,8 @@ async function testBrowser(b, engine) {
     await p.click('[data-path="services/tickets.rs"]');
     assert.equal(await p.inputValue("#implementation"), "cpp");
     await p.click("#file-view");
-    await p.click('[data-path="pside.json"]');
-    assert.equal(JSON.parse(await value()).implementation, "cpp");
+    await p.click('[data-path="app.toml"]');
+    assert.match(await value(), /\[service\]\s+source = "services\/tickets\.cpp"/);
     await p.locator('[data-path="ui/Tickets.tsx"]').waitFor();
     await p.waitForSelector(".cm-content");
     for (const name of ["appstore", "screenshots"])

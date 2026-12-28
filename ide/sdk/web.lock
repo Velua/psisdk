@@ -1,6 +1,6 @@
 {
-  "format": 1,
+  "format": 2,
   "profile": "pside-web",
-  "algorithm": "sha256-file-list-v1",
-  "sdk": "783b0da1fcfb63343d8ee282edae16c87fb750a3874ddbebd4918b00d2ba2e40"
+  "sdk": "fcb992001d259eadce3f913d8d1c1e47725af8c864a204c73944e12688847722",
+  "handle": "bafkreif334voe3khzt6bbmjpdedwczek3wffhcwurb57bkdkigyjbmygju"
 }

@@ -90,8 +90,8 @@ export function historyFixture() {
   }
 
   const config = blob(
-    "pside.json",
-    JSON.stringify({ name: "Tickets", entry: "ui/main.tsx" }, null, 2) + "\n",
+    "app.toml",
+    'account = "tickets"\n[pages]\nentry = "ui/main.tsx"\n',
   );
   const styles = blob(
     "style.css",

@@ -33,7 +33,7 @@
   },
   "ide/test/ai-checkout.test.mjs": {
     "reason": "key detector negative-test string",
-    "sha256": "96a399845bdd84a2b1a91355e1e993bb8d25add42f83af1a4e9d8dcd630a136e"
+    "sha256": "5a17070e25facaae5233212f509f97bb764fd6d255a11b48a827042932156635"
   },
   "ide/test/github-full.test.mjs": {
     "reason": "key detector negative-test string",

@@ -1,3 +1,4 @@
+import { readToml } from "../app-plan.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -25,20 +26,18 @@ test("native init offers a pinned empty Rust package without implementation or p
   ])
     assert.throws(() => nativeName(name));
   const { project, inputs } = await configureNative("orchard", "Our orchard");
-  const settings = JSON.parse(
-    new TextDecoder().decode(project.get("pside.json")),
-  );
-  assert.equal(settings.cargo, "service-v1");
+  const settings = readToml(project.get("app.toml"));
   assert.equal(settings.name, "Our orchard");
-  assert.deepEqual(
-    settings.components.map((c) => c.account),
-    ["orchard", "orchard", "orchard+1", "orchard", "orchard", "orchard"],
-  );
+  assert.equal(settings.account, "orchard");
+  assert.equal(settings.pages.entry, "ui/main.tsx");
+  assert.equal(settings.query.source, "query-service");
+  assert.deepEqual(settings.service, {});
+  assert.deepEqual(settings.plugin, {});
   assert.equal(project.size, 8);
   assert(inputs.every((name) => !project.has(name)));
   assert(
     [...project.keys()].every((k) =>
-      /Cargo\.toml$|^pside\.(json|lock)$/.test(k),
+      /Cargo\.toml$|^pside\.lock$|^app\.toml$/.test(k),
     ),
   );
 });
@@ -50,7 +49,7 @@ test("browser tools only accept scoped test actions and keep the authority outsi
   assert(!providerTools(before).some((t) => t.name === "chain"));
   let invoked = 0;
   index.chain = async (files, op) => {
-    assert(files.has("pside.json"));
+    assert(files.has("app.toml"));
     invoked++;
     return { user: "alice", block: 1, pending: null };
   };
@@ -92,7 +91,7 @@ test("browser tools only accept scoped test actions and keep the authority outsi
   assert.equal(invoked, 1);
   assert.match(r.events[1].error, /only on an empty project/);
   const read = (m) =>
-    JSON.parse(new TextDecoder().decode(m.get("psibase.json")));
+    readToml(m.get("app.toml"));
   const old = read(r.tree);
   assert.equal(old.account, "orchard");
   const request = {
@@ -104,7 +103,7 @@ test("browser tools only accept scoped test actions and keep the authority outsi
   const { files } = await manageDependencies(r.tree, request);
   assert.deepEqual(read(files), {
     ...old,
-    dependencies: { tokens: { reason: request.reason } },
+    dependencies: { tokens: request.reason },
   });
   assert.deepEqual(read(r.tree), old);
   await assert.rejects(

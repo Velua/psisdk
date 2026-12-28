@@ -1,3 +1,4 @@
+import { projectPlan } from './app-plan.mjs';
 // Shared, pinned wire codecs only. This isolate has neither network primitives
 // nor credentials. Rust checks and services each requested read and enforces
 // its own URL policy, byte budgets, timeouts and concurrency.
@@ -60,8 +61,7 @@ const digest = async data => Array.from(
 ).join("");
 
 // The code map binds every compiled module to a unique subaccount of the project.
-async function namedServices(input, paths, account) {
-  const project = decode(input.get("source/pside.json"));
+async function namedServices(input, paths, account, project) {
   const units = project.format === "units-v1";
   const components = new Map();
   if (units) {
@@ -124,9 +124,12 @@ export async function network(args, input, send) {
     const manifest = decode(input.get("psibase.json"));
     if (manifest?.account !== account) throw Error("Rebuild for the selected account.");
     const paths = [...input.keys()].filter(k => k.startsWith("server/") && k.endsWith(".wasm") && k!=="server/nodelocal.wasm");
-    if (paths.length && input.has("source/pside.json") && (decode(input.get("source/pside.json")).cargo || decode(input.get("source/pside.json")).format==="units-v1")) {
+    const source = new Map([...input].filter(([p])=>p.startsWith("source/")).map(([p,b])=>[p.slice(7),b]));
+    const project = source.size ? projectPlan(source) : undefined;
+    if (project && project.deployment.account !== manifest.account) throw Error("Account differs from app.toml.");
+    if (paths.length && (project?.manifest.cargo || project?.manifest.format==="units-v1")) {
       serviceModules(input,account);
-      const modules = await namedServices(input, paths, account);
+      const modules = await namedServices(input, paths, account, project.manifest);
       // The listing validator also calls the single-owner installation
       // validator. Use the separately checked graph for named services.
       return {modules, card:args.list ? listing(input,account) : null, named:true};

@@ -93,7 +93,7 @@ export function verification({ current, save, open, network }:Options) {
     headline.className = data.status;
     $("verify-download").hidden = false;
     $("verify-open").hidden =
-      !source?.has("pside.json") || mode.value === "local";
+      !source?.has("app.toml") || mode.value === "local";
     box.append(el("p", data.summary));
     for (const reason of data.errors) box.append(el("p", reason, "changed"));
     for (const [label, value] of [

@@ -1,0 +1,16 @@
+[workspace]
+[package]
+name = "files-handle"
+version = "0.1.0"
+edition = "2021"
+[lib]
+crate-type = ["cdylib"]
+path = "lib.rs"
+[dependencies]
+ipfs-core = { path = "@CORE@" }
+[profile.release]
+opt-level = "s"
+strip = true
+codegen-units = 1
+panic = "abort"
+lto = true

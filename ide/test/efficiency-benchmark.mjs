@@ -1,3 +1,4 @@
+import { readToml } from "../app-plan.mjs";
 // Run both revisions through the same locked SDK. The reference replay kit
 // contains native Cargo binaries, which cannot establish a PsiSDK size baseline.
 // node test/efficiency-benchmark.mjs GIVE_RELEASE TICKETS_RELEASE [--baseline]
@@ -20,7 +21,7 @@ const json = path => JSON.parse(readFileSync(path, "utf8"));
 const lock = json(new URL("../sdk/cargo.lock", import.meta.url));
 const releaseLock = json(join(tickets, "source/pside.lock"));
 assert.deepEqual(releaseLock, lock, "Build Tickets using this SDK's Cargo profile.");
-const { implementation } = json(join(tickets, "source/pside.json"));
+const implementation = readToml(readFileSync(join(tickets, "source/app.toml"))).service.source === "services/tickets.cpp" ? "cpp" : "rust";
 assert(["rust", "cpp"].includes(implementation), "Expected Rust or C++ Tickets.");
 const { steps } = JSON.parse(readFileSync(new URL("../examples/tickets/tests/chain.json",import.meta.url)));
 const evidence = JSON.parse(readFileSync(new URL("./tickets-evidence.json", import.meta.url)));

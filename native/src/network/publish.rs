@@ -143,14 +143,9 @@ impl<'a> Release<'a> {
         let metadata = files
             .iter()
             .filter(|(key, _)| {
-                matches!(
-                    key.as_str(),
-                    "profile.json"
-                        | "psibase.json"
-                        | "server"
-                        | "source/pside.json"
-                        | "source/pside.lock"
-                ) || key.starts_with("server/")
+                matches!(key.as_str(), "profile.json" | "psibase.json" | "server")
+                    || key.starts_with("source/")
+                    || key.starts_with("server/")
                     || key.starts_with("schema/") && key.ends_with(".json")
                     || key.starts_with("interfaces/")
                         && (key.ends_with("/interface.json")

@@ -53,8 +53,8 @@
     ],
     [
       "sdk/cargo-inputs.json",
-      2525,
-      "c3ce4649635b3aa78606439290254df7dd9b6f4ce6db362c4d267e38e627abcc"
+      2712,
+      "13919a0ee8ffb59009ff001a7189d2330aa87d9a03e5590ad5f8eb5c88eb8e0b"
     ],
     [
       "sdk/cargo/clang.sha256",
@@ -1623,8 +1623,8 @@
     ],
     [
       "sdk/cpp-inputs.json",
-      1785,
-      "8d60ff8794d0ee04dd9de4a13c811773ac91e9d08bfa5c76d1646c23bf5287f2"
+      1972,
+      "5c88c2157ca162dd326a702a64d79cb79feb558aa4b8bc126412b88477f6ece9"
     ],
     [
       "sdk/cpp/clang.wasm",
@@ -1933,8 +1933,8 @@
     ],
     [
       "sdk/rust-inputs.json",
-      1964,
-      "6634c3f19078366c66749fb5b1e62a59a0172df16a532f441b99371f87bb63d6"
+      2151,
+      "a8a4d9402e6ecdec361dd466b4ce029700c19af33fda058c3144db009c485dc1"
     ],
     [
       "sdk/rust/fs.mjs",
@@ -1978,8 +1978,8 @@
     ],
     [
       "sdk/self-inputs.json",
-      2979,
-      "f0665a193d6496ad6b24efbfc60f0214345308fbadd3e672b170edc4246f5fa1"
+      3114,
+      "0a3cfa084f5944f97423e7b462327a4dcdf73f385119cbb38e4ba7928ed96f5f"
     ],
     [
       "sdk/store/declarations.json",
@@ -2038,8 +2038,8 @@
     ],
     [
       "sdk/web-inputs.json",
-      1638,
-      "53dc9ffe4da7f2745abb3497161dfb6ad8821cb30a7af452b491c69b6641cde9"
+      1841,
+      "99abed93a7570786715f4823b9abbe35536235fc335a3bdaf0640651b5c1e7ab"
     ]
   ]
 }

@@ -15,8 +15,7 @@ const service = await serve({ port: 0 });
 const origin = "http://127.0.0.1:" + service.address().port;
 const cid = "bafybei"+"a".repeat(52), old = "bafybei"+"b".repeat(51)+"a";
 const source = new Map(Object.entries({
-  "pside.json": '{"entry":"ui/index.js","selfHost":{"format":1,"app":"git"}}',
-  "release/psibase.json": '{"account":"git","version":"1.0.0"}',
+  "app.toml": 'account = "git"\n[pages]\nentry = "ui/index.js"\n',
   "ui/index.js": 'throw Error("Do not run untrusted code")',
   "README.md": '# Guide\n\n## Overview\n\n**Read this first** and use `register`.\n\n<img src="https://malicious.invalid/stop">\nRelease docs',
   "LICENSE": "Nonstandard file",

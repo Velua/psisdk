@@ -1,3 +1,4 @@
+import { projectPlan } from './app-plan.mjs';
 // Independent, read-only draft review. This module never imports project
 // code or sends source to a provider. Findings contain locations and fixed
 // diagnostics only. The same checks run in a browser worker and the CLI.
@@ -87,12 +88,12 @@ export function layerResolver(base, tree) {
     const entry = (value) => !!value && typeof value === "object" && !Array.isArray(value);
     const list = (v) => Array.isArray(v) ? v.slice(0, 128) : [];
     for (const project of base === tree ? [base] : [base, tree]) {
-        const bytes = project?.get("pside.json");
+        const bytes = project?.get("app.toml");
         if (!bytes || bytes.byteLength > 128 * 1024)
             continue;
         let m;
         try {
-            m = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+            m = projectPlan(project).manifest;
         }
         catch {
             continue;
@@ -461,7 +462,7 @@ export function auditInput(base, tree, paths, migrate = false) {
     const candidates = new Set(paths);
     // Becoming a service/plugin is itself a boundary change, even when the
     // implementation was already present as an unmodified library.
-    if (candidates.has("pside.json")) {
+    if (candidates.has("app.toml")) {
         for (const path of tree.keys()) {
             if (!eligible.test(path) || nonSource.test(path) || (testSource.test(path) && !javascript.test(path)))
                 continue;

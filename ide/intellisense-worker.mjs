@@ -1,10 +1,12 @@
-import { languageSession } from "./typecheck.mjs";
 // Compiler and virtual file system live in this worker. Never import a project's
 // code, run a build, or fetch a dependency in response to an editor operation.
 let session;
 async function answer({ id, project, artifacts, edits, query }) {
     if (project) {
         session = undefined;
+        // Leave startup synchronous so a first query cannot overtake the
+        // handler while the SDK's manifest reader is being loaded.
+        const { languageSession } = await import("./typecheck.mjs");
         session = await languageSession(project, artifacts);
     }
     if (!session)
@@ -25,3 +27,4 @@ self.onmessage = ({ data }) => {
         }
     });
 };
+export {};

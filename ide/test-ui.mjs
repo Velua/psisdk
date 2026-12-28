@@ -1,3 +1,4 @@
+import { projectPlan } from "./app-plan.mjs";
 // Host-only command. Build an imported working copy through PsiDE's own editor
 // and run its UI scenario in a disposable browser with no deployment bridge.
 import { lines } from "./efficiency.mjs";
@@ -30,11 +31,7 @@ async function run() {
     if (!files.has(name)) throw Error("Missing " + name);
     return JSON.parse(new TextDecoder().decode(files.get(name)));
   };
-  const settings = input("pside.json");
-  // Use the same script selection as the editor, including older exports.
-  const app = input(
-    files.has("psibase.json") ? "psibase.json" : "release/psibase.json",
-  );
+  const {manifest:settings, deployment:app} = projectPlan(files);
   const home = app.account === "tickets" || settings.cargo === "service-v1" ||
     (settings.cargo === "funding-v1" && files.has("tests/home.json"));
   const scenario = home ? "home.json" : "ui.json";

@@ -6,9 +6,9 @@ Choose **Build** to run the seating planner in PsiDE. With 21 guests at tables f
 
 - Edit the Rust calculation in `services/__MODULE__.rs`. This starter is a freestanding browser Wasm module. It runs locally without a deployed service. Use Rust 2021 with `#![no_std]`.
 - Edit `ui/__APP__.tsx` for the React page. It calls `wasm.tables(guests, seats)` through the built-in `pside:wasm` import. A change to the export name must be reflected here.
-- Update `ui/style.css` and `ui/index.html` for styling and the page title. Keep `ui/_csp` and the policy in `psibase.json` in sync. This module needs `'wasm-unsafe-eval'`.
-- In `pside.json`, `components` describes each source and its role in Application View. Keep these paths, the entry points and the generated artifact recipe together when renaming files. The build also writes `site/tables.wasm` for independent byte comparison.
-- Check the target account in `psibase.json`. Replace the sample artwork, listing and terms before publishing.
+- Update `ui/style.css` and `ui/index.html` for styling and the page title. Review any policy changes in `[pages.policy]` in `app.toml`. This module needs `'wasm-unsafe-eval'`.
+- Set the React entry in `[pages]` in `app.toml`. The `pside:wasm` import requests the local browser module. Keep its source under `services/`.
+- Check the target account in `app.toml`. Replace the sample artwork, listing and terms before publishing.
 
 ## Design for Home
 

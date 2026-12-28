@@ -1,3 +1,4 @@
+import { projectPlan } from "../app-plan.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
@@ -26,15 +27,13 @@ for (const language of ["rust", "cpp", "react"])
       const changes = rebindProject(files, build, "second-app");
       assert.deepEqual(
         changes,
-        language === "react"
-          ? ["release/psibase.json"]
-          : ["psibase.json", "pside.json"],
+        ["app.toml"],
       );
       assert.equal(
         parse(sourceLayout(files), "release/psibase.json").account,
         "second-app",
       );
-      checkComponents(files, parse(files, "pside.json"), "second-app");
+      checkComponents(files, projectPlan(files).manifest, "second-app");
       for (const [path, data] of original) {
         if (!changes.includes(path)) assert.deepEqual(files.get(path), data);
         assert.deepEqual(build.files.get("source/" + path), data);
@@ -53,7 +52,7 @@ test("Tickets cannot be rebound from the deployment panel", async () => {
     files: withSource(
       files,
       new Map([
-        ["psibase.json", files.get("psibase.json")],
+        ["psibase.json", sourceLayout(files).get("release/psibase.json")],
         ["server/tickets.wasm", new Uint8Array()],
       ]),
     ),

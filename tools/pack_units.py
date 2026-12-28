@@ -12,12 +12,13 @@ import io
 import json
 from pathlib import Path
 import re
+import subprocess
 import tarfile
 
 
 REPO = Path(__file__).resolve().parents[1]
-CLEAN_SDK = "664b5ffbcac76db83d6b26aef9031c0e11522066bf9da0f8433410cff0262d38"
-CLEAN_INVENTORY = "6c09033cd9c2120d2508485eddce29aec0fb18d0c3cf1c3c50aaa31a8b82e859"
+CLEAN_SDK = "dfe36df57ad69db02f0f0069845299aac02445bc3670f8364d3f474919b1e40a"
+CLEAN_INVENTORY = "2607fa47cbf736c1ec7543d35b75c72e93fcc0f6ed714c77fccdad5952361597"
 INPUTS = "network/sdk/units-inputs.json"
 LOCK = "network/sdk/units.lock"
 GRAPH = "sdk/cargo/manifest.json"
@@ -25,8 +26,8 @@ COMPILER = "sdk/rust/rustc.wasm"
 BLOBS = "sdk/cargo/files/"
 # The profile hashes logical inputs, not the forwarders used to resolve
 # them. Pin the entire reviewed source closure as well as the lock itself.
-INPUTS_SHA = "6ba1e9d0ac31768f2b4ae500821de1b1a333b74b38829655b58f53b93efe658d"
-BASE_SHA = "fd0b8d337c75653a024543c3879517da7d3bd7dcdbc955962a9b37c4afd3883e"
+INPUTS_SHA = "9a12b6c4ca0287e8690018772ac1b7c52339b0342c8166a967779beebd3644e5"
+BASE_SHA = "58e01c5c9a963bcd7a534b409ce0932b1e2afc0d4a1fc24971f124f0aa2a87f9"
 
 # Of the logical inputs, network/project.mjs resolves only these from
 # network/. All others are read from the top level, even if a module
@@ -118,8 +119,8 @@ def validate(load):
     lock = json.loads(load(LOCK))
     profile = lock["sdk"]
     require(profile == CLEAN_SDK, "Unknown profile")
-    require(lock == dict(format=1, profile="pside-units",
-                         algorithm="sha256-file-list-v1", sdk=profile)
+    require(lock == dict(format=2, profile="pside-units", handle=lock["handle"], sdk=profile)
+            and re.fullmatch("b[a-z2-7]{58}", lock["handle"])
             and fingerprint(names, files) == profile, "Wrong units SDK")
     graph = json.loads(load(GRAPH))
     require(graph["compilerSha256"] == files[COMPILER], "Wrong Rust compiler")
@@ -220,6 +221,8 @@ def generate(source, output, base_ide=None):
             total += info.size
     meta["archive"] = dict(name=archive.name, bytes=archive.stat().st_size,
                            expanded=total, files=len(paths), sha256=digest(archive.read_bytes()))
+    meta["archive"]["handle"] = subprocess.check_output(
+        ["node", REPO / "tools/handles.mjs", archive], text=True).strip()
     (output / "units.json").write_bytes(pretty(meta, sort=True))
     print(json.dumps(meta["archive"], sort_keys=True))
 

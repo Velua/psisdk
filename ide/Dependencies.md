@@ -4,7 +4,7 @@ Open **Application → Dependencies → + Add dependency**. Choose an account an
 
 | Goal | Action | What changes |
 | --- | --- | --- |
-| Explain a relationship in an App Store listing | **Add dependency** | `psibase.json` records the account and purpose. |
+| Explain a relationship in an App Store listing | **Add dependency** | `[dependencies]` in `app.toml` records the account and purpose. |
 | Call a deployed service | **Add interface** | `dependencies.lock` records the methods and PSIO schema digest. The project keeps a copy in `deps/<account>/contract.json`. |
 | Share code inside a project | Add a crate or headers under `libraries/<name>/` | The compiler links local source. Each target compiles its own copy. |
 | Import another publisher’s code | **Add source library** | The editor copies source and pins its tree digest and the publisher name you enter. Verify the publisher independently. Review imported code because it runs with the app’s authority. |
@@ -49,16 +49,16 @@ From the prepared PsiDE directory, set `CLPSI_PSIDE_SDK` to its absolute path. U
 
 ```sh
 export CLPSI_PSIDE_SDK="$PWD"
-bin/clpsi pside deps list examples/tickets
-bin/clpsi pside deps check examples/tickets --report json
-bin/clpsi pside deps bindings examples/tickets --account tokens --out ../tokens-api
-bin/clpsi pside deps add examples/tickets --account profiles --out ../with-profiles
-bin/clpsi pside deps update examples/tickets --account tokens --network https://network.example --out ../updated
-bin/clpsi pside deps check examples/tickets --network https://network.example
-bin/clpsi pside deps vendor examples/tickets --source ../dates --publisher calendar --out ../with-dates
-bin/clpsi pside build examples/tickets --out ../release
-bin/clpsi pside verify ../release
-bin/clpsi pside deps export ../release --account tickets --out ../tickets-api
+psidk deps list examples/tickets
+psidk deps check examples/tickets --report json
+psidk deps bindings examples/tickets --account tokens --out ../tokens-api
+psidk deps add examples/tickets --account profiles --out ../with-profiles
+psidk deps update examples/tickets --account tokens --network https://network.example --out ../updated
+psidk deps check examples/tickets --network https://network.example
+psidk deps vendor examples/tickets --source ../dates --publisher calendar --out ../with-dates
+psidk build examples/tickets --out ../release
+psidk verify ../release
+psidk deps export ../release --account tickets --out ../tickets-api
 ```
 
 For restricted networks, provide a short-lived token from `psibase login` in `PSIBASE_TOKEN` and explicitly enable `--use-login` for that HTTPS network. Set `CLPSI_PSIDE_CA` to a trusted, absolute CA PEM path when appropriate. Omit the flag for anonymous reads. The CLI does not forward an ambient token to a network chosen by an agent.

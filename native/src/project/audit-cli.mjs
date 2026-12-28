@@ -60,8 +60,8 @@ export async function auditCLI(args, readTree) {
         if (paths.length > 1 || paths[0] === "")
             throw Error("Choose one project directory. Use psidk audit --help.");
         const files = await readTree(paths[0] ?? ".");
-        if (!files.has("pside.json"))
-            throw Error("Choose a project with pside.json in its root.");
+        if (!files.has("app.toml"))
+            throw Error("Choose a project with app.toml in its root.");
         const report = await auditProject(files, { migrate });
         return {
             code: report.skipped || !report.checked ? 2 : report.blocking ? 1 : 0,

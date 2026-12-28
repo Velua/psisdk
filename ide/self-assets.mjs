@@ -1,5 +1,6 @@
 // Bootstrap toolchains are authenticated SDK inputs. Projects cannot supply
 // SDK binaries or select a compiler, encoder or executable on the host.
+import { inventoryBytes, core } from "./sdk-identity.mjs";
 import { localInput } from "./project.mjs";
 import { safePath } from "./files.mjs";
 
@@ -38,7 +39,7 @@ export async function sdkAssets(out, add, log) {
   async function emit(path, bytes) {
     const dest = "site/" + path;
     const hash = await sha256(bytes);
-    hashes.set(path, { hash, size:bytes.length });
+    hashes.set(path, { hash, size:bytes.length, handle:core.handle(bytes) });
     if (bytes.length > 131072) {
       const packed = compress(bytes, { quality:3 });
       if (packed.length < bytes.length) return add(dest + ".br", packed);
@@ -69,16 +70,17 @@ export async function sdkAssets(out, add, log) {
     const names = lists.get("sdk/" + group + "-inputs.json");
     if (!Array.isArray(names) || names.length !== new Set(names).size)
       throw Error("Invalid SDK driver list " + group);
-    const rows = [];
+    const rows = [], entries = [];
     for (const path of names.toSorted()) {
       const item = hashes.get(path);
       const bytes = out.get("site/" + safePath(path));
       if (!item && !bytes) throw Error("Missing SDK driver " + path);
       rows.push([path, item?.hash ?? await sha256(bytes)]);
+      entries.push([path, {handle:item?.handle ?? core.handle(bytes),bytes:item?.size ?? bytes.length}]);
     }
     await emit("sdk/" + group + ".lock", json({
-      format:1, profile:"pside-" + group,
-      algorithm:"sha256-file-list-v1", sdk:await sha256(encode(JSON.stringify(rows))),
+      format:2, profile:"pside-" + group, sdk:await sha256(encode(JSON.stringify(rows))),
+      handle:core.handle(inventoryBytes("pside-" + group,entries)),
     }));
   }
   return hashes;

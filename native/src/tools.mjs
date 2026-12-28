@@ -1,3 +1,4 @@
+import { projectPlan } from './app-plan.mjs';
 // Adapters for the SDK's pinned validators, code generators and browser compilers.
 // The native driver chooses the stage and owns filesystem I/O and the build graph.
 import {prepareDeployment,serviceLayout,recipe,copyTree,metadata,opaqueInput,simpleAsset,withSource} from './verify.mjs';
@@ -39,7 +40,14 @@ const actions={
   },
   async audit(args){return (await import('./audit-cli.mjs')).auditCLI(args, async()=>input())},
   async deps(args){return (await import('./native-deps.mjs')).dependencies(args,input(),send)},
-  async profile(){return profile(input())},
+  async profile(){
+    const files=input();
+    return projectPlan(files).manifest.format==='units-v1' ? 'units' : profile(files);
+  },
+  async appInfo(){
+    const {manifest,deployment}=projectPlan(input());
+    return {name:manifest.name || deployment.account};
+  },
   async identity(){
     const {releaseIdentity}=await import('./release-git.mjs');
     return {...await releaseIdentity(original),files:await fingerprint(original)};
@@ -55,21 +63,25 @@ const actions={
   async unitFinish(recipe){await (await import('./native-units.mjs')).finish(input(),recipe,send)},
   async validate(){
     original=copyTree(input());
-    if(metadata(original,'pside.json').format==='units-v1')
+    if(projectPlan(original).manifest.format==='units-v1') {
+      if (!original.has('pside.lock')) throw Error('Run psidk lock PROJECT before building this Rust units project.');
+      if (metadata(original,'pside.lock').profile!=='pside-units') throw Error('pside.lock does not match app.toml');
       return (await import('./native-units.mjs')).validate(original);
+    }
     source=sourceLayout(original);
     manifest=recipe(source);
     app=metadata(source,'release/psibase.json');
-    const kind=profile(source);
+    const kind=profile(original);
     const lock=json(await localInput('sdk/'+kind+'.lock'));
     if(original.has('pside.lock')){
       const required=metadata(source,'pside.lock');
-      for(const k of ['format','algorithm','profile','sdk'])if(required[k]!==lock[k])throw Error('SDK differs from pside.lock');
+      for(const k of ['format','profile','sdk','handle'])if(required[k]!==lock[k])throw Error('SDK differs from pside.lock');
     }
     const copied=[], opaque=[], prebuilt=[];
     for(const [p,b] of source){
       if(p.startsWith('release/')){
         const path=p.slice(8);
+        if(['psibase.json','site/_csp','site/_spa'].includes(path)) continue;
         if(manifest.selfHost&&path==='appstore/developer.json')continue;
         copied.push(path);
         if(!simpleAsset(path,b))prebuilt.push(path);

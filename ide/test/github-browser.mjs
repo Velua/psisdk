@@ -33,7 +33,7 @@ function github() {
     return sha(bytes);
   };
   for (const [path, value] of [
-    ["pside.json", '{"name":"Daybloom","entry":"main.tsx"}'],
+    ["app.toml", 'account = "daybloom"\n[pages]\nentry = "main.tsx"'],
     ["main.tsx", "export default 1"],
     [".gitignore", "test"],
   ]) {

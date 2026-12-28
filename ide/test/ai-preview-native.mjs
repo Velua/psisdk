@@ -9,8 +9,7 @@ import { sourceLayout } from "../layout.mjs";
 
 const encode = (s) => new TextEncoder().encode(s);
 const give = new Map([
-  ["pside.json", encode('{"name":"Fixture","entry":"ui/main.tsx"}')],
-  ["psibase.json", encode('{"account":"give"}')],
+  ["app.toml", encode('account = "give"\n[pages]\nentry = "ui/main.tsx"')],
   [
     "ui/index.html",
     encode('<script type="module" src="/ui/main.tsx"></script>'),

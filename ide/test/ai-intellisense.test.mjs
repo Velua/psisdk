@@ -8,7 +8,7 @@ const encode = value => new TextEncoder().encode(value);
 const path = "ui/main.ts";
 const main = 'import { amount } from "./value";\r\nconst sum = amount + 1;\n';
 const source = new Map([
-  ["pside.json", encode(JSON.stringify({ name:"demo", entry:path }))],
+  ["app.toml", encode('account = "demo"\n[pages]\nentry = ' + JSON.stringify(path))],
   [path, encode(main)],
   ["ui/value.ts", encode("export const amount: number = 8;\n")],
 ]);

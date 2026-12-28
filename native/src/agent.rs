@@ -279,7 +279,7 @@ fn save(path: &Path, mut tree: Tree) -> Result<()> {
             tree.insert(key, bytes);
         }
     }
-    ensure!(tree.contains_key("pside.json"), "No project manifest");
+    ensure!(tree.contains_key("app.toml"), "No project manifest");
     files::write_dir(dir.path(), &tree)?;
     if !history.is_empty() {
         git::save(dir.path(), history)?;
@@ -291,15 +291,16 @@ fn save(path: &Path, mut tree: Tree) -> Result<()> {
 
 fn build_once(ide: &Path, tree: Tree, clean: bool) -> Result<(Value, Tree)> {
     files::validate(&tree, false)?;
-    let units = crate::profile::preflight(&tree)? == "units";
-    let mode = crate::profile::Profile::choose(
-        tree.get("build-profiles.json").map(Vec::as_slice),
-        None,
-        None,
-    )?;
+    let selected = crate::profile::preflight(&tree)?;
+    let units = selected == Some("units");
+    let mode = crate::profile::Profile::choose(None, None)?;
     let mut vm = Vm::for_project(ide, units)?;
     let (meta, _) = vm.call("validate", Value::Null, tree)?;
     let profile = meta["profile"].as_str().context("Missing SDK profile")?;
+    ensure!(
+        selected.is_none_or(|name| profile == name),
+        "pside.lock does not match app.toml"
+    );
     let pins: Value = serde_json::from_str(include_str!("../../inputs.json"))?;
     ensure!(
         meta["sdk"].is_string() && pins["profiles"][profile] == meta["sdk"],
@@ -449,7 +450,7 @@ pub(crate) fn run(ide: &Path, args: &[String]) -> Result<()> {
         .transpose()?
         .unwrap_or_default();
     ensure!(
-        source.is_none() || tree.contains_key("pside.json"),
+        source.is_none() || tree.contains_key("app.toml"),
         "Point --project at a PsiDE project"
     );
     let git = if let Some(root) =
@@ -597,11 +598,11 @@ mod tests {
             assert!(destination(&root.join("draft"), Some(&source), &sdk).is_err());
         }
         let target = destination(&output, Some(&source), &sdk)?;
-        let tree = Tree::from([("pside.json".to_string(), b"{}".to_vec())]);
+        let tree = Tree::from([("app.toml".to_string(), b"{}".to_vec())]);
         save(&target, tree.clone())?;
         assert!(save(&target, tree).is_err());
         assert!(destination(&target, Some(&source), &sdk).is_err());
-        assert_eq!(std::fs::read(target.join("pside.json"))?, b"{}");
+        assert_eq!(std::fs::read(target.join("app.toml"))?, b"{}");
         Ok(())
     }
 }

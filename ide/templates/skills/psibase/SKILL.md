@@ -8,9 +8,15 @@ Home shows the network, app icon, app name and signed-in Psibase account. Start 
 
 ## Match the target chain
 
-The project’s `pside.lock` selects an SDK profile and content digest. Check the lock before changing file layout. Use the same SDK in PsiDE and the terminal. A mismatch calls for installing the matching SDK or deliberately migrating and retesting the project. Never substitute an arbitrary digest, SDK path or version string. Use relative paths in the source snapshot and keep generated files outside it.
+Read `app.toml` and `pside.lock` before editing. The root `app.toml` is the single source description. Use a lowercase `account` and project-relative paths. Describe the UI with `[pages]` and `entry`, server and plugin roles with their own tables such as `[service]`, `[query]` and `[plugin]`, and links to other accounts with a short purpose string under `[dependencies]`. Leave the page policy and account identity to the owner. Never write a build command, guessed compiler flags or a second deployment manifest.
 
-The build produces a Psibase app folder. Its `psibase.json` identifies the target account, site policy and deployed services. Keep the source manifest and site policy consistent. A browser module belongs under `site/`. Only a deployed service belongs in the generated `code` map. For a service project, check the primary mapping `server/a.wasm` → `""`, the query mapping `server/a-query.wasm` → `"+1"` and any validator mapping `server/a-validate.wasm` → `"+255"`, where `a` is the app account. Each server Wasm needs an adjacent raw `.schema.json` with the same stem. Keep human-readable docs and client PQL schemas separate from the raw service schemas. Check all artifacts by rebuilding from the release snapshot.
+The SDK checks the lock before interpreting the layout. Its `handle` identifies exact content. Optional `locations` are retrieval hints. Use the same installed SDK profile in PsiDE and psidk. Resolve mismatches by installing the requested SDK or deliberately migrating and retesting. Never rewrite a digest, path or handle to bypass a mismatch.
+
+The build produces a Psibase app folder. Its `psibase.json` identifies the target account, site policy and deployed services. Set page policy in `[pages.policy]` when authorized. Let the SDK generate the deployment manifest and policy files. A browser module belongs under `site/`. Only a deployed service belongs in the generated `code` map. For a service project, check the primary mapping `server/a.wasm` → `""`, the query mapping `server/a-query.wasm` → `"+1"` and any validator mapping `server/a-validate.wasm` → `"+255"`, where `a` is the app account. Each server Wasm needs an adjacent raw `.schema.json` with the same stem. Keep human-readable docs and client PQL schemas separate from the raw service schemas. Check all artifacts by rebuilding from the release snapshot.
+
+## Find the source
+
+Read each Cargo crate’s `[lib]` path to locate the Rust source. For Tickets the default `[service]` selects the Rust crate. The C++ selection adds `source = "services/tickets.cpp"` to that table. Change only that setting when comparing the two implementations. Keep both source files in the project. For web starters that import `pside:wasm`, the helper is client code. A helper by itself needs no service table. Inspect `tests/suite.json` when present before choosing tests.
 
 ## Explore before editing
 

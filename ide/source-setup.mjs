@@ -192,8 +192,8 @@ async function checkProfiles(files, staged) {
     const lock = await read("sdk/" + profile + ".lock");
     const names = await read("sdk/" + profile + "-inputs.json");
     assert(
-      lock.format === 1 &&
-        lock.algorithm === "sha256-file-list-v1" &&
+      lock.format === 2 &&
+        /^b[a-z2-7]{58}$/.test(lock.handle) &&
         lock.profile === "pside-" + profile &&
         Array.isArray(names) &&
         new Set(names).size === names.length,

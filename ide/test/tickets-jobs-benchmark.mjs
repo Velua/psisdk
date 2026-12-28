@@ -1,3 +1,4 @@
+import { projectPlan } from "../app-plan.mjs";
 // node test/tickets-jobs-benchmark.mjs SDK_DIR BROWSER_RESULTS OUT_DIR
 //   [--jobs 1,2,4,8,12,18,auto] [--languages rust,cpp] [--modes build,verify]
 // BROWSER_RESULTS is the directory produced by tickets-lto-benchmark.mjs.
@@ -129,7 +130,7 @@ async function reference(language) {
     else outputs.set(name, data);
   }
   compareFiles(project, snapshot);
-  assert.equal(JSON.parse(project.get("pside.json")).implementation, language);
+  assert.equal(projectPlan(project).manifest.implementation, language);
   assert.equal(JSON.parse(project.get("pside.lock")).sdk, identity.sdk);
   return {
     zip, files, outputs,

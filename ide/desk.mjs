@@ -1,3 +1,4 @@
+import { projectPlan } from "./app-plan.mjs";
 import { renderReport } from "./efficiency.mjs";
 import { attachIntelliSense } from "./intellisense.mjs";
 import { buildThreads, setBuildThreads } from "./build-jobs.mjs";
@@ -259,7 +260,7 @@ function drawHistory() {
         !repo || !built || !built.sdk || built.tree !== repo?.tree;
     $("receipt").title = !repo || !built?.sdk ? "Commit and build with a locked SDK." :
         repo.tree !== built.tree ? "The complete Git tree must match the build inputs. Hidden files and executable modes can prevent a match." : "Download a detached build record.";
-    $("pin").hidden = files.has("pside.lock") || !files.has("pside.json");
+    $("pin").hidden = files.has("pside.lock") || !files.has("app.toml");
     $("commits").replaceChildren();
     for (const h of repo?.history || []) {
         const row = node("div", "", "commit-row");
@@ -438,7 +439,7 @@ $("receipt").onclick = async () => {
         if (!repo || !built?.sdk || built.tree !== repo.tree)
             throw Error("Commit changes and build the locked project first.");
         const obj = await record(new Map(files), built, repo.head, repo.tree, built.sdk);
-        downloadBlob(new Blob([recordText(obj)], { type: "application/json" }), built.account + ".pside.json");
+        downloadBlob(new Blob([recordText(obj)], { type: "application/json" }), built.account + ".build.json");
     }
     catch (err) {
         gitStatus(messageOf(err));
@@ -536,7 +537,7 @@ function invalidate() {
     status("Changed");
     for (const key of ["export", "rerun"])
         $(key).disabled = true;
-    $("deploy").disabled = !files.has("pside.json");
+    $("deploy").disabled = !files.has("app.toml");
     $("stats").textContent = "Build to preview the current source.";
     if ($("frame").querySelector("iframe") || !$("sandbox-tools").hidden)
         box("Preview paused", "Build your changes with ⌘ or Ctrl + Enter.");
@@ -601,7 +602,7 @@ edit.oninput = () => {
     if (active && !edit.readOnly) {
         files.set(active, encode(edit.value));
         invalidate();
-        if (/(?:^|\/)(?:pside\.json|psibase\.json|Cargo\.toml)$/.test(active))
+        if (/(?:^|\/)(?:(?:app|Cargo)\.toml)$/.test(active))
             tree();
         if (!vimEditor)
             paint();
@@ -1161,7 +1162,7 @@ function cancel() {
     runner = undefined;
     pending = false;
     ++job;
-    $("deploy").disabled = !files.has("pside.json");
+    $("deploy").disabled = !files.has("app.toml");
     $("build").disabled = false;
 }
 let pendingPreviewCheck, stopSelfPreview;
@@ -1332,7 +1333,7 @@ for (const id of ["try-sample", "use-reply"])
     };
 function present(result, test = false) {
     stopCheck();
-    const profile = files.has("pside.json") && JSON.parse(text(files.get("pside.json"))).cargo;
+    const profile = files.has("app.toml") && projectPlan(files).manifest.cargo;
     const native = profile === "service-v1" ||
         (profile === "funding-v1" && files.has("tests/home.json"));
     const home = native || result.account === "tickets";
@@ -1354,7 +1355,7 @@ function present(result, test = false) {
     const frame = node("iframe", "");
     frame.setAttribute("sandbox", "allow-scripts allow-forms");
     frame.title = "App preview";
-    const recipe = files.has("pside.json") && JSON.parse(text(files.get("pside.json"))).selfHost?.app;
+    const recipe = files.has("app.toml") && projectPlan(files).manifest.selfHost?.app;
     if (recipe) {
         const fail = (message) => { box("Preview unavailable", message); say("Preview  " + message); };
         $("ui-test").hidden = true;
@@ -1442,7 +1443,7 @@ function run(show = true, ready, checked, options = {}) {
             return say(data.line);
         }
         pending = false;
-        $("deploy").disabled = !files.has("pside.json");
+        $("deploy").disabled = !files.has("app.toml");
         $("build").disabled = false;
         if (at !== revision) {
             status("Changed");
@@ -1473,7 +1474,7 @@ function run(show = true, ready, checked, options = {}) {
                 size(byteCount(r.files));
         if (r.account === "tickets")
             say("Home  Testing three locally built services and the rebuilt Tickets client · " +
-                (JSON.parse(text(files.get("pside.json"))).implementation === "cpp" ? "C++" : "Rust") + " ledger.");
+                (projectInfo(files).service?.language === "cpp" ? "C++" : "Rust") + " ledger.");
         present(r);
         if (show)
             pane("preview");
@@ -1604,8 +1605,8 @@ $("directory").onchange = async (e) => {
                 throw Error("Choose just the source project (up to 32 MB).");
             copy.set(safePath(path), new Uint8Array(await f.arrayBuffer()));
         }
-        if (!copy.has("pside.json"))
-            throw Error("Pick a folder containing pside.json.");
+        if (!copy.has("app.toml"))
+            throw Error("Pick a folder containing app.toml. Migrate older source with tools/convert.py.");
         await addWorkspace(folder, copy);
     }
     catch (err) {

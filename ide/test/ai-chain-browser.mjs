@@ -1,3 +1,4 @@
+import { readToml } from "../app-plan.mjs";
 // Run from a prepared SDK with an optional funding-compatible service project.
 // Uses a real compiler worker, chain worker, Wallet and sandboxed application.
 import assert from "node:assert/strict";
@@ -14,9 +15,7 @@ const pw = createRequire(
 const tree = process.argv[2]
   ? await readTree(process.argv[2])
   : await createProject("give", "funding");
-const account = JSON.parse(
-  new TextDecoder().decode(tree.get("psibase.json")),
-).account;
+const account = readToml(tree.get("app.toml")).account;
 const endpoint = await serve({ port: 0 });
 const origin = "http://127.0.0.1:" + endpoint.address().port;
 const engine = process.env.PSIDE_TEST_ENGINE || "chromium";

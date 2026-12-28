@@ -136,18 +136,13 @@ impl Builder<'_> {
             let out = if mode.debug {
                 code.clone()
             } else {
-                self.optimize_with(
-                    name,
-                    code,
-                    "units/sdk/cargo/wasm-opt.wasm",
-                    mode.level.as_deref(),
-                )?
+                self.optimize_with(name, code, "units/sdk/cargo/wasm-opt.wasm", None)?
             };
             Ok((format!("service/{name}"), out))
         })?);
         let mut recipe = json!({"name":if mode.debug{"debug"}else{"release"}});
-        if let Some(level) = mode.level.as_deref().or(mode.debug.then_some("0")) {
-            recipe["optLevel"] = level.into();
+        if mode.debug {
+            recipe["optLevel"] = "0".into();
         }
         Ok(vm.call("unitFinish", recipe, products)?.1)
     }

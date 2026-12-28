@@ -1,3 +1,4 @@
+import { readTree, home } from "../host.mjs";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
@@ -7,9 +8,7 @@ import { localInput } from "../project.mjs";
 import { loadClang, mountInput, sha, withCargoInputs } from "../cargo-driver.mjs";
 
 test("Rust Cargo builds authenticate the SDK without loading either C++ binary", async () => {
-  const project = new Map();
-  for (const name of ["pside.json", "pside.lock"])
-    project.set(name, await localInput("examples/tickets/" + name));
+  const project = await readTree(home+"/examples/tickets");
   const seen = new Set();
   const read = path => {
     assert.doesNotMatch(path, /^sdk\/cpp\/.*\.wasm$/);

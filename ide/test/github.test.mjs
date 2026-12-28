@@ -177,10 +177,10 @@ test("an initialized README repository can receive a project while preserving un
   });
   const result=await fetchGitHub({repo,branch});
   assert.deepEqual([...result.files.keys()],["README.md"]);
-  const next=await pushGitHub(push({files:new Map([["pside.json",bytes("{}")]])}));
+  const next=await pushGitHub(push({files:new Map([["app.toml",bytes("{}")]])}));
   assert.equal(next.parent,result.head);
   const update=calls.find(c=>c.key==="POST /git/trees");
-  assert.deepEqual(update.body.tree.map(r=>r.path),["pside.json"]);
+  assert.deepEqual(update.body.tree.map(r=>r.path),["app.toml"]);
 });
 
 test("incorrect commit ancestry cannot reach a ref update",async t=>{

@@ -208,7 +208,7 @@ pub fn descriptors(path: &Path, bundle: bool) -> Result<Tree> {
     let dir = root_file(path)?;
     if bundle && dir.metadata()?.is_file() {
         let mut entries = unpack(&read_file(dir, MAX)?)?;
-        return Ok(["pside.lock", "pside.json"]
+        return Ok(["pside.lock", "app.toml"]
             .into_iter()
             .filter_map(|name| {
                 entries
@@ -226,7 +226,7 @@ pub fn descriptors(path: &Path, bundle: bool) -> Result<Tree> {
         dir
     };
     let mut tree = Tree::new();
-    for (name, max) in [("pside.lock", 4096), ("pside.json", 256 * 1024)] {
+    for (name, max) in [("pside.lock", 4096), ("app.toml", 256 * 1024)] {
         match openat(&dir, name, READ, Mode::empty()) {
             Ok(file) => {
                 tree.insert(name.to_owned(), read_file(file.into(), max).context(name)?);
@@ -503,7 +503,7 @@ mod tests {
 
     #[test]
     fn browser_reference() -> Result<()> {
-        // Computed independently using RC1 files.mjs and the desk.mjs JSZip settings.
+        // Computed independently using files.mjs and the desk.mjs JSZip settings.
         let tree = sample();
         let bytes = zip(&tree)?;
         assert_eq!(

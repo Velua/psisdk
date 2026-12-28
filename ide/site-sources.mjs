@@ -65,6 +65,8 @@ export const siteSources = [
   "efficiency.mjs",
   "engine.mjs",
   "layout.mjs",
+  "app-plan.mjs", "app-edit.mjs", "app-kit.mjs", "reader.mjs", "reader.wasm",
+  "files-handle.mjs", "files-handle.wasm", "sdk-identity.mjs", "handle-store.mjs",
   "app-view.mjs",
   "account-api.mjs",
   "api-docs.mjs",
@@ -108,4 +110,4 @@ export const siteSources = [
 // Standalone source archives carry the typed sources. The bootstrap site and
 // installed PWA expose emitted modules at their stable runtime addresses.
 export const editorSources = new Map(["efficiency","desk","worker","intellisense","intellisense-worker","git-app","ai-client","developer-view","github-open","git-panel","verify-panel"].map(stem=>[stem+".mjs",stem+".mts"]));
-export const editorContracts = ["git.d.mts","home-shell.d.mts","typecheck.d.mts","worker-runtime.d.ts","git-runtime.d.ts","git-exchange.d.mts","developer.d.mts","developer-reader.d.mts"];
+export const editorContracts = ["reader.d.mts","app-plan.d.mts","git.d.mts","home-shell.d.mts","typecheck.d.mts","worker-runtime.d.ts","git-runtime.d.ts","git-exchange.d.mts","developer.d.mts","developer-reader.d.mts"];

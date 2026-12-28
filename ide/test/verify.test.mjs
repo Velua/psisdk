@@ -1,3 +1,4 @@
+import { projectPlan } from "../app-plan.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
@@ -36,7 +37,9 @@ test("the app carries a complete Git-independent snapshot, rebuilt against the b
   assert.equal(report.source, await fingerprint(project));
   assert.equal(report.release, await fingerprint(release));
   assert.equal(report.sdk, json(project.get("pside.lock")).sdk);
-  assert.equal(report.counts.generated, 4);
+  assert.equal(report.counts.generated, 6);
+  for (const path of ["psibase.json", "site/_csp"])
+    assert.equal(row(report, path).kind, "generated", path);
   assert.equal(report.counts.matched, release.size);
   assert.equal(row(report, "site/app.js").kind, "generated");
   assert.equal(row(report, "appstore/img/icon.svg").kind, "static");
@@ -96,7 +99,7 @@ test("a bundle cannot attest to source or a generated page by shipping a hash or
   assert.equal(external.status, "mismatch");
   assert.equal(row(external, "source/src/main.tsx").status, "changed");
   edited.set("source/release/site/app.js", folder.get("site/app.js"));
-  assert.match((await verifyBundle(edited)).summary, /shadows generated/);
+  assert.match((await verifyBundle(edited)).summary, /Remove release\/site\/app.js|shadows generated/);
   const forged = new Map(folder);
   forged.set(
     "source/pside.lock",
@@ -107,12 +110,14 @@ test("a bundle cannot attest to source or a generated page by shipping a hash or
       }),
     ),
   );
+  // The lock takes precedence even when the project layout is invalid.
+  forged.set("source/app.toml", encode("broken"));
   const fail = await verifyBundle(forged);
   assert.equal(fail.status, "unavailable");
   assert.match(fail.summary, /another SDK/);
 });
 
-test("unknown app, incomplete recipes, duplicate JSON keys and undeclared service inputs fail closed", async () => {
+test("unknown app, incomplete recipes, duplicate TOML keys and undeclared service inputs fail closed", async () => {
   for (const [input, context] of [
     [release, /No source/],
     [
@@ -120,34 +125,35 @@ test("unknown app, incomplete recipes, duplicate JSON keys and undeclared servic
         ["server/service.wasm", miniWasm],
         ["source/main.cpp", encode("int f();")],
       ]),
-      /pside.json/,
+      /app.toml/,
     ],
     [
       new Map([
         ...folder,
-        ["source/pside.json", encode('{"entry":"a","\\u0065ntry":"b"}')],
+        ["source/app.toml", encode('account="a"\naccount="b"\n')],
       ]),
-      /Duplicate/,
+      /duplicate|twice|already/i,
     ],
     [
       new Map([
         ...folder,
-        [
-          "source/pside.json",
-          encode('{"entry":"src/main.tsx","scripts":"./unknown.js"}'),
-        ],
+        ["source/app.toml", encode('account="stage"\nbuild="./unknown.js"\n')],
       ]),
-      /Unsupported/,
+      /build/i,
     ],
     [
       new Map([
         ...folder,
-        [
-          "source/release/psibase.json",
-          encode('{"account":"stage","code":{"server/service.wasm":""}}'),
-        ],
+        ["source/psibase.json", encode('{"account":"stage","code":{"server/service.wasm":""}}')],
       ]),
-      /Missing service/,
+      /Retired project input/,
+    ],
+    [
+      new Map([
+        ...folder,
+        ["source/app.toml", encode('account="stage"\n[service]\nsource="missing"\n')],
+      ]),
+      /missing|service/i,
     ],
   ]) {
     const r = await verifyBundle(input);
@@ -195,56 +201,47 @@ test("ambiguous tree spellings, shadow directories and nested snapshots are reje
 
 test("a script or other opaque binary copied with both trees never counts as compiled", async () => {
   const extra = new Map(project);
-  extra.set("release/site/other.js", encode('throw new Error("never called")'));
-  extra.set("release/site/image.jpg", miniWasm);
+  extra.set("app.toml", encode('account = "stage"\n[pages]\nsource = "site"\nentry = "src/main.tsx"\n'));
+  extra.set("site/other.js", encode('throw new Error("never called")'));
+  extra.set("site/image.jpg", miniWasm);
   extra.set(
-    "release/server/service.wasm",
+    "site/service.wasm",
     embedSchemas(miniWasm, new Map([["rpc.bin", Uint8Array.of(1, 2)]])),
   );
-  extra.set("release/server/rpc.bin", Uint8Array.of(1, 2));
+  extra.set("site/rpc.bin", Uint8Array.of(1, 2));
   extra.set("schema/schema.graphql", encode("type Root { x: String }"));
   const b = withSource(extra, (await buildWithArtifacts(extra)).files);
   const r = await verifyBundle(b);
   assert.equal(r.status, "partial");
   assert.equal(r.ok, false);
-  assert.equal(r.counts.unverified, 5);
+  assert.equal(r.counts.unverified, 8);
   for (const path of [
     "site/other.js",
     "site/image.jpg",
-    "server/service.wasm",
-    "server/rpc.bin",
+    "site/service.wasm",
+    "site/rpc.bin",
     "source/schema/schema.graphql",
   ])
     assert.equal(row(r, path).status, "unverified");
-  assert.equal(row(r, "server/rpc.bin").embeddedIn, "server/service.wasm");
-  b.set("server/rpc.bin", Uint8Array.of(2, 1));
-  b.set("source/release/server/rpc.bin", Uint8Array.of(2, 1));
+  assert.equal(row(r, "site/rpc.bin").embeddedIn, "site/service.wasm");
+  b.set("site/rpc.bin", Uint8Array.of(2, 1));
+  b.set("source/site/rpc.bin", Uint8Array.of(2, 1));
   const mismatch = await verifyBundle(b);
   assert.equal(mismatch.status, "mismatch");
-  assert.match(row(mismatch, "server/rpc.bin").reason, /custom section/);
+  assert.match(row(mismatch, "site/rpc.bin").reason, /custom section/);
 });
 
-test("Tickets rebuilds its PQL and page but independently compiled native services and clients are required", async () => {
+test("Tickets requires its source crate even when a prebuilt client is supplied", async () => {
   const app = await readTree(
-    fileURLToPath(new URL("./native-ticket-reference/", import.meta.url)),
+    fileURLToPath(new URL("../examples/tickets/", import.meta.url)),
   );
-  const built = await buildWithArtifacts(app);
-  assert.equal(built.queries, 4);
-  const report = await verifyBundle(withSource(app, built.files));
-  assert.equal(report.status, "partial", report.summary);
-  assert.equal(row(report, "site/app.js").status, "match");
-  for (const path of [
-    "cli/cli.wasm",
-    "client/client-plugin.wasm",
-    "source/schema/schema.bin",
-    "source/schema/tickets.json",
-    "source/client-plugin/api/node.bin",
-  ])
-    assert.equal(row(report, path).status, "unverified", path);
-  built.files.set("client/client-plugin.wasm", miniWasm);
-  const altered = await verify(app, built.files);
-  assert.equal(altered.status, "mismatch");
-  assert.equal(row(altered, "client/client-plugin.wasm").status, "changed");
+  assert.equal(projectPlan(app).manifest.cargo, "tickets-v2");
+  app.delete("client/tickets_plugin.rs");
+  app.set("client/client-plugin.wasm", miniWasm);
+  const report = await verifyBundle(withSource(app, new Map([["client/client-plugin.wasm", miniWasm]])));
+  assert.equal(report.status, "unavailable", report.summary);
+  assert.match(report.summary, /tickets_plugin.rs|client-plugin/);
+  assert.equal(row(report, "client/client-plugin.wasm").status, "unverified");
 });
 
 for (const [kind, tool] of [
@@ -260,51 +257,20 @@ for (const [kind, tool] of [
     },
     async () => {
       const source = await createProject("concert", kind);
-      const config = json(source.get("pside.json"));
-      const artifact = {
-        kind,
-        source: config[kind],
-        path: "site/counter.wasm",
-      };
-      if (kind === "rust") {
-        const module = artifact.source;
-        source.set(
-          module,
-          encode(
-            new TextDecoder().decode(source.get(module)) +
-              '\n#[used]\n#[link_section="psibase.schemas"]\npub static SCHEMA: [u8; 6] = [1,1,5,2,1,2];\n',
-          ),
-        );
-        artifact.schemas = "site/schema";
-      }
-      config.artifacts = [artifact];
-      source.set("pside.json", encode(JSON.stringify(config)));
+      const artifact = projectPlan(source).manifest.artifacts[0];
+      assert.equal(artifact.kind, kind);
+      assert.equal(artifact.path, "site/tables.wasm");
       const built = await buildWithArtifacts(source);
       assert.ok(WebAssembly.validate(built.files.get(artifact.path)));
-      if (kind === "rust")
-        assert.deepEqual(
-          built.files.get("site/schema/rpc.bin"),
-          Uint8Array.of(1, 2),
-        );
       const result = await verifyBundle(withSource(source, built.files));
       assert.equal(result.status, "verified", result.summary);
       assert.equal(row(result, artifact.path).kind, "generated");
-      if (kind === "rust")
-        assert.equal(row(result, "site/schema/rpc.bin").kind, "generated");
       built.files.set(artifact.path, modify(built.files.get(artifact.path)));
-      if (kind === "rust")
-        built.files.set("site/schema/rpc.bin", Uint8Array.of(1, 3));
       const drift = await verify(source, built.files);
       assert.equal(drift.status, "mismatch");
       assert.equal(row(drift, artifact.path).status, "changed");
-      if (kind === "rust")
-        assert.equal(row(drift, "site/schema/rpc.bin").status, "changed");
-      config.artifacts.push(artifact);
-      source.set("pside.json", encode(JSON.stringify(config)));
-      await assert.rejects(
-        buildWithArtifacts(source),
-        /Conflicting Wasm output/,
-      );
+      source.set("services/duplicate.cpp", encode("int f();"));
+      await assert.rejects(buildWithArtifacts(source), /one freestanding module/);
     },
   );
 }

@@ -1,3 +1,4 @@
+import { projectPlan } from "../app-plan.mjs";
 // Two-pass build of pinned app packages. The first API rlib breaks
 // the include_bytes! cycle. Only regenerated schemas feed the shipped code.
 import { optimizeService } from "./cargo-opt.mjs";
@@ -129,7 +130,7 @@ async function compileCargo(project, log, attempt, cache) {
   const driver = await cargoDriver(project, log, attempt, cache);
   const { root } = driver;
   const { account, modules, interfaces, paths, generator, generate, externs } =
-    profile(JSON.parse(new TextDecoder().decode(project.get("pside.json"))));
+    profile(projectPlan(project).manifest);
   const files = new Map();
   driver.fs.writeFile(root + "/client-plugin/api/schema.bin", new Uint8Array());
   for (const [name, unit] of driver.units) {
@@ -161,7 +162,7 @@ async function compileCargo(project, log, attempt, cache) {
       let linked;
       if (
         name === "tickets" &&
-        JSON.parse(new TextDecoder().decode(project.get("pside.json")))
+        projectPlan(project).manifest
           .implementation === "cpp"
       ) {
         const { compileCppService } = await import("./cpp-service.mjs");

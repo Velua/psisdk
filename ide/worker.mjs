@@ -12,15 +12,17 @@ let lab;
 let debuggerSession;
 const previewCache = {};
 import { treeId } from "./git.mjs";
-import { checkPinned as checkSDK, toolchain } from "./pinned.mjs";
 import { fingerprint } from "./files.mjs";
 onmessage = async (e) => {
     if (e.data?.reply != null)
         return; // Dedicated listener handles embedded SDK reads.
     const { seq, files } = e.data;
     if (files || e.data.verify || e.data.buildThreads != null)
-        setBuildThreads(browserThreads(e.data.buildThreads));
+        setBuildThreads(browserThreads(e.data.buildThreads?.toString()));
     try {
+        // Embedded SDK reads reply on this worker. Install the handler before
+        // loading the Wasm manifest reader and Files verifier.
+        const [{ projectPlan }, { checkPinned: checkSDK, toolchain }] = await Promise.all([import("./app-plan.mjs"), import("./pinned.mjs")]);
         if (e.data.debug) {
             if (e.data.debug.action === "launch") {
                 const { debugSession } = await import("./debug-session.mjs");
@@ -55,7 +57,7 @@ onmessage = async (e) => {
             }
             else
                 bundle = input.files;
-            const { verifyBundle, extractSource } = await toolchain();
+            const { verifyBundle, extractSource } = await toolchain(bundle);
             const report = {
                 ...await verifyBundle(bundle, log),
                 bundle: await fingerprint(bundle),
@@ -111,7 +113,7 @@ onmessage = async (e) => {
         if (sdk)
             postMessage({ seq, line: "SDK  " + sdk.slice(0, 12) + " · verified" });
         const { build } = await import("./engine.mjs");
-        const { buildWithArtifacts, withSource } = await toolchain();
+        const { buildWithArtifacts, withSource } = await toolchain(files);
         const output = await buildWithArtifacts(files, (line) => postMessage({ seq, line }), previewCache, {
             sdk,
             clean: e.data.clean === true,
@@ -122,8 +124,7 @@ onmessage = async (e) => {
             seq,
             line: "Source snapshot · " + files.size + " files · included in release",
         });
-        const profile = files.has("pside.json") &&
-            JSON.parse(new TextDecoder().decode(files.get("pside.json"))).cargo;
+        const profile = projectPlan(files).manifest.cargo;
         if ((e.data.nativePreview || profile === "service-v1" || (profile === "funding-v1" && files.has("tests/home.json"))) &&
             profile &&
             output.account !== "tickets") {
@@ -158,9 +159,8 @@ onmessage = async (e) => {
             if (!adapter)
                 throw Error("Missing test adapter.");
             preview.set("ui/adapter.ts", adapter);
-            const settings = JSON.parse(new TextDecoder().decode(files.get("pside.json")));
-            preview.set("pside.json", new TextEncoder().encode(JSON.stringify({ name: settings.name, entry: settings.entry })));
-            output.preview = (await build(sourceLayout(preview))).files.get("site/app.js");
+            const { name, entry } = projectPlan(files).manifest;
+            output.preview = (await build(sourceLayout(preview), undefined, undefined, { name, entry })).files.get("site/app.js");
         }
         if (output.account === "tickets") {
             const { localView } = await import("./preview-build.mjs");

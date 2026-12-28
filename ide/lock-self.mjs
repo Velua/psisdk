@@ -4,7 +4,8 @@ import { home, readTree } from "./host.mjs";
 import { readFile, writeFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { bootstrapInput, sha256 } from "./self-assets.mjs";
-import { fingerprint, safePath } from "./files.mjs";
+import { profileIdentity } from "./sdk-identity.mjs";
+import { safePath } from "./files.mjs";
 import { siteSources } from "./site-sources.mjs";
 
 const read = key => readFile(join(home, safePath(key)));
@@ -42,6 +43,6 @@ async function inventory(dir) {
 await inventory("sdk");
 inputs.sort(([a],[b]) => a < b ? -1 : a > b ? 1 : 0);
 await put("sdk/self-assets.json", {format:1, inputs});
-const sdk = await fingerprint(new Map(await Promise.all([...drivers].map(async name=>[name, await read(name)]))));
-await put("sdk/self.lock", {format:1,profile:"pside-self",algorithm:"sha256-file-list-v1",sdk});
-console.log("self", sdk, inputs.length, "bootstrap inputs");
+const lock = await profileIdentity("self",new Map(await Promise.all([...drivers].map(async name=>[name, await read(name)]))));
+await put("sdk/self.lock", lock);
+console.log("self", lock.sdk, inputs.length, "bootstrap inputs");

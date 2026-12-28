@@ -1,6 +1,8 @@
 # Working on this PsiDE app
 
-Keep the app independently buildable. Read `README.md`, `pside.json`, `pside.lock` and `release/psibase.json` first. The app account is `oneseat`. Treat a change of account, network or publishing authority as a separate decision.
+Treat `app.toml` as the only application description. The SDK generates `psibase.json` and site policy in the release. Keep the SDK lock with the project. Build offline with prepared inputs and no project commands.
+
+Keep the app independently buildable. Read `README.md`, `app.toml` and `pside.lock` first. The app account is `oneseat`. Treat a change of account, network or publishing authority as a separate decision.
 
 ## Make and test changes
 

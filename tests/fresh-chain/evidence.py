@@ -1,6 +1,6 @@
 """Summarize verified checks without retaining test keys, raw sign-in data or local paths."""
 from pathlib import Path
-import re, json, sys, hashlib, os
+import re, json, sys, hashlib, os, tomllib
 base = Path(os.environ['run'])
 
 
@@ -44,7 +44,7 @@ def record(tag, folder):
         assert 'Holder signature and signed usher transaction accepted' in proof
         checks = [int(i) for i in re.findall('SCENARIO (\\d+)', proof)]
         assert sorted(checks + [14, 16, 17, 18, 19, 20]) == list(range(22))
-        data.update(implementation=json.loads((folder / 'source/pside.json').read_bytes())['implementation'], scenarios=22, primarySale=100, resale=173, transferReturnedToBuyer=True, checkerId=re.search('Validator code ID ([0-9a-f]{16})', proof).group(1), consumedTicket=detail['id'], event=int(detail['event']), admittedBlock=detail['block'], replayRejected=True)
+        data.update(implementation=('cpp' if tomllib.loads((folder / 'source/app.toml').read_text())['service'].get('source', '').endswith('.cpp') else 'rust'), scenarios=22, primarySale=100, resale=173, transferReturnedToBuyer=True, checkerId=re.search('Validator code ID ([0-9a-f]{16})', proof).group(1), consumedTicket=detail['id'], event=int(detail['event']), admittedBlock=detail['block'], replayRejected=True)
         if tag == 'tickets-2':
             assert 'Rust receipt still valid after C++ deployment' in proof
             data['rustReceiptPreserved'] = True

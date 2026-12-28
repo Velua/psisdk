@@ -1,3 +1,4 @@
+import { projectPlan } from './app-plan.mjs';
 import { checkDependencies, dependencyTool } from "./dependency-reads.mjs";
 import {
   resolveInterfaces,
@@ -27,15 +28,16 @@ export async function dependencies(values, tree, send) {
   const partition=prefix=>new Map([...tree].filter(([p])=>p.startsWith(prefix))
     .map(([p,b])=>[p.slice(prefix.length),b]));
   const input=partition('project/');
-  const files = input.has("source/pside.json")
+  const files = input.has("source/app.toml")
     ? new Map(
         [...input]
           .filter(([name]) => name.startsWith("source/"))
           .map(([name, b]) => [name.slice(7), b]),
       )
     : input;
-  if (!files.has("pside.json"))
+  if (!files.has("app.toml"))
     throw Error("Expected a project or source-bearing release.");
+  projectPlan(files);
   const source = values.source ? partition('source/') : null;
   const target = source
     ? {

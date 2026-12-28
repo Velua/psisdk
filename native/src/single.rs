@@ -69,10 +69,7 @@ fn compile(
         args.push("cdylib".into());
     }
     args.extend(["--color", "never", "-Cpanic=abort"].map(str::to_owned));
-    let level = mode
-        .level
-        .as_deref()
-        .unwrap_or(if mode.debug { "0" } else { "z" });
+    let level = if mode.debug { "0" } else { "z" };
     args.push(format!("-Copt-level={level}"));
     if mode.debug {
         args.extend(["-Cdebuginfo=2", "-Cdwarf-version=4", "-Cstrip=none"].map(str::to_owned));

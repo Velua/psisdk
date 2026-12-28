@@ -17,7 +17,14 @@ invoke "$exe" install --dest "$dest/units" --sdk units --offline "$archives"
 for app in devstore rust cpp; do
  bin="$dest/all/psidk"
  if [ "$app" = devstore ]; then bin="$dest/units/psidk"; fi
+ test -s "$source/$app/app.toml"
+ test ! -e "$source/$app/psibase.json"
+ test ! -e "$source/$app/pside.json"
+ grep -q '"handle": *"b' "$source/$app/pside.lock"
  invoke "$bin" build "$source/$app" --profile release --clean -j 4 --out "$dest/$app" --zip "$dest/$app.zip"
+ cmp "$source/$app/app.toml" "$dest/$app/source/app.toml"
+ cmp "$source/$app/pside.lock" "$dest/$app/source/pside.lock"
+ test -s "$dest/$app/psibase.json"
  invoke "$bin" verify "$dest/$app.zip" -j 4 --report json >"$dest/$app.json"
  grep -q '"status": "verified"' "$dest/$app.json"
  account=tickets
@@ -34,11 +41,14 @@ for app in devstore rust cpp; do
    if [ "$name" = branch.chain ];then n=9;fi
    grep -q "\"passed\": $n" "$dest/$app-$name.json"
   done
-  if [ -n "${CHROME:-}" ]; then
+ fi
+ if [ -n "${CHROME:-}" ]; then
    env -i PATH=/nonexistent HOME="$dest/home" TMPDIR="$dest/tmp/" CHROME="$CHROME" \
      "$bin" test "$source/$app" --all --json >"$dest/$app-test.json"
-   grep -q '"passed": 48' "$dest/$app-test.json"
-  fi
+   count=48
+   if [ "$app" = devstore ]; then count=11; fi
+   grep -q "\"passed\": $count" "$dest/$app-test.json"
+   grep -q '"errors": 0' "$dest/$app-test.json"
  fi
  echo "PASS $app"
 done

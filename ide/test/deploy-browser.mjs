@@ -180,7 +180,7 @@ async function exercise(browser, engine, mode) {
       );
       assert.ok(
         calls.some(
-          (c) => c.method === "stage" && c.path === "source/pside.json",
+          (c) => c.method === "stage" && c.path === "source/app.toml",
         ),
       );
     } else {

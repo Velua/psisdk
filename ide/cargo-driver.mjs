@@ -1,3 +1,4 @@
+import { projectPlan } from "./app-plan.mjs";
 // Locked, offline Cargo profile. The SDK's unit graph is resolved on the chain
 // maintainer's side. Only the checked-in local packages are compiled here.
 // rustc, its nested proc macros and the service linker all run as Wasm.
@@ -272,7 +273,7 @@ export async function resolveUnits(project, graph, tools) {
   // Targets bind the source layout to the external SDK dependency graph.
   // Resolve no user-supplied ../ paths in the compiler's virtual filesystem.
   const sdk = JSON.parse(text.decode(await read("targets.json")));
-  const manifest = JSON.parse(text.decode(project.get("pside.json")));
+  const manifest = projectPlan(project).manifest;
   const native = manifest.cargo === nativeProfile;
   const funding = native || manifest.cargo === fundingProfile;
   const account = native ? nativeName(manifest.components.find(c=>c.role==="service").account) : funding ? "give" : "tickets";
@@ -491,7 +492,7 @@ async function mount(fs, graph, projectRoot, attempt) {
 // Only these files enter the compiler filesystem. The preview cache uses
 // exactly the same predicate, including files read by Rust macros.
 export const isCargoSource = (path) =>
-  /^(?:Cargo\.toml$|pside\.(?:json|lock)$|dependencies\.lock$|[a-z][a-z0-9]*_package\.rs$|tests\/.+\.rs$|(?:services|shared|client|cli|core|verify|service|query-service|client-plugin|cli-view|libraries|deps)\/)/.test(
+  /^(?:Cargo\.toml$|app\.toml$|pside\.lock$|dependencies\.lock$|[a-z][a-z0-9]*_package\.rs$|tests\/.+\.rs$|(?:services|shared|client|cli|core|verify|service|query-service|client-plugin|cli-view|libraries|deps)\/)/.test(
     path,
   );
 export async function loadClang(load = bytes) {
@@ -509,7 +510,7 @@ export async function cargoDriver(project, log = () => {}, attempt = {}, cache, 
   const tools = await cargoTools();
   const graph = JSON.parse(text.decode(await read("manifest.json")));
   const units = await resolveUnits(project, graph, tools);
-  const settings=JSON.parse(text.decode(project.get("pside.json")));
+  const settings=projectPlan(project).manifest;
   const account=settings.cargo===nativeProfile ? nativeName(settings.components.find(c=>c.role==="service").account) : settings.cargo===fundingProfile?"give":"tickets";
   const funding=account!=="tickets";
   const projectRoot = funding ? "/work/"+account[0].toUpperCase()+account.slice(1) : root;

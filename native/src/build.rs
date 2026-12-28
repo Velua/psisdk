@@ -326,11 +326,8 @@ impl Workspace<'_> {
                 format!("-Clink-arg=stack-size={size}"),
             ]);
         }
-        let compiler = if let Some(recipe) = self.recipe {
-            let level = recipe
-                .level
-                .as_deref()
-                .unwrap_or(if debug { "0" } else { "s" });
+        let compiler = if self.recipe.is_some() {
+            let level = if debug { "0" } else { "s" };
             args.push(format!("-Copt-level={level}"));
             args.extend(["-Ccodegen-units=1", "-Cembed-bitcode=no"].map(str::to_owned));
             if debug {

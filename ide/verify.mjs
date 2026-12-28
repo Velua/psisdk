@@ -1,3 +1,4 @@
+import { projectPlan } from "./app-plan.mjs";
 // An app folder may carry its entire build input tree under source/. Files
 // includes that tree in the folder CID and doesn't serve it as a page.
 // Only the local bundled toolchain runs. No project scripts, client plugins,
@@ -179,7 +180,7 @@ function metadata(project, path) {
 }
 function recipe(project) {
   for (const path of project.keys()) sourcePath(path);
-  const m = metadata(project, "pside.json");
+  const m = projectPlan(project).manifest;
   for (const key of Object.keys(m))
     check(fields.has(key), "Unsupported build setting " + key);
   const input = (key) => {
@@ -241,7 +242,7 @@ function recipe(project) {
       check(
         pathOf(path).startsWith("server/") &&
           path.endsWith(".wasm") &&
-          (project.has("release/" + path) ||
+          (m.cargo || project.has("release/" + path) ||
             (Array.isArray(m.artifacts) &&
               m.artifacts.some((item) => item?.path === path))),
         "Missing service module " + path,
@@ -359,8 +360,9 @@ export async function prepareDeployment(files, app) {
       Object.entries(mapping).every(([name,sub])=>app.code[name]===sub),
       "The declared code map must match the compiled services.");
   }
-  if (Object.keys(mapping).length)
-    files.set("psibase.json", new TextEncoder().encode(JSON.stringify({...app, code:mapping},null,2)+"\n"));
+  // Keep the reader's canonical bytes after checking compiled output.
+  check(files.has("psibase.json") && !!app.code === !!Object.keys(mapping).length,
+    "The compiled services must match app.toml.");
 }
 
 async function emit(project, manifest, log, previewCache, cache) {
@@ -725,27 +727,28 @@ async function run(source, release, log, compareEmbedded) {
     }
     check(inputs.size, "No source snapshot in this app folder.");
     check(outputs.size, "No published files to compare.");
-    inputs = sourceLayout(inputs);
-    const manifest = recipe(inputs);
-    report.account = metadata(inputs, "release/psibase.json").account;
-    const key = "sdk/" + profile(inputs) + ".lock";
-    const sdkLock = await localInput(key);
-    const trusted = new Map([
-      ["pside.json", inputs.get("pside.json")],
-      ["pside.lock", sdkLock],
-    ]);
-    report.sdk = await checkSDK(trusted);
+    // Check the requested profile before interpreting the source tree.
+    // Only the installed SDK can choose a local file, never a lock URL.
     if (inputs.has("pside.lock")) {
       const required = metadata(inputs, "pside.lock");
-      const installed = metadata(trusted, "pside.lock");
+      const kind = /^pside-(web|cpp|rust|cargo|units|self)$/.exec(required.profile)?.[1];
+      check(kind, "Unsupported pside.lock profile.");
+      const installed = metadata(new Map([["pside.lock", await localInput("sdk/" + kind + ".lock")]]), "pside.lock");
       check(
-        ["format", "algorithm", "profile", "sdk"].every(
+        ["format", "profile", "sdk", "handle"].every(
           (k) => required[k] === installed[k],
         ),
         "The source requests another SDK. Install its exact version before verifying.",
       );
       report.locked = true;
     }
+    inputs = sourceLayout(inputs);
+    const manifest = recipe(inputs);
+    report.account = metadata(inputs, "release/psibase.json").account;
+    const trusted = new Map(inputs);
+    if (!report.locked)
+      trusted.set("pside.lock", await localInput("sdk/" + profile(inputs) + ".lock"));
+    report.sdk = await checkSDK(trusted);
     log(
       "SDK  " +
         report.sdk.slice(0, 12) +
@@ -759,6 +762,7 @@ async function run(source, release, log, compareEmbedded) {
       const expected = built.files.get(path),
         actual = outputs.get(path);
       const copied = inputs.has("release/" + path) &&
+        path !== "psibase.json" && path !== "site/_csp" && path !== "site/_spa" &&
         !(manifest.selfHost && path === "appstore/developer.json");
       const pinned = manifest.selfHost?.app === "pside" && path.startsWith("site/sdk/") &&
         !/^site\/sdk\/(?:test-chain\.wasm|debug-service\.wasm|(?:rust|web|cpp|cargo|self)\.lock)(?:\.br)?$/.test(path);

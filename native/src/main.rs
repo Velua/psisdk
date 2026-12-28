@@ -86,6 +86,8 @@ Live reads use the active clpsi network and offer sign-in in a terminal.
   -a, --api URL, --network URL   override the network API address
   --ca FILE, --proxy URL         connection settings for a new network
   --use-login                    use PSIBASE_TOKEN with an explicit API address
+The default SDK (all) includes Rust, C++ and multi-crate Rust units.
+Use app.toml for the project and psidk lock to pin its SDK in pside.lock.
 Local builds reuse the installed SDK offline. Missing packs download once.
 Use PSIDK_HOME to select a manual SDK installation.
 Use WASM_TOOLKIT_CACHE_DIR for a private absolute cache path. Verification
@@ -332,16 +334,11 @@ fn check_output(opts: &Options, ide: &Path) -> Result<()> {
 }
 fn lock(ide: &Path, dir: &Path) -> Result<()> {
     let src = files::read_source(dir)?;
-    let bytes = if src
-        .get("pside.json")
-        .map(|raw| serde_json::from_slice::<serde_json::Value>(raw))
-        .transpose()?
-        .is_some_and(|v| v["format"] == "units-v1")
-    {
+    let (profile, _) = vm::Vm::new(ide)?.call("profile", json!(null), src)?;
+    let bytes = if profile == "units" {
         install::ensure_units(ide)?;
         sdk_read(ide, "units/network/sdk/units.lock")?
     } else {
-        let (profile, _) = vm::Vm::new(ide)?.call("profile", json!(null), src)?;
         sdk_read(
             ide,
             &format!("sdk/{}.lock", profile.as_str().context("SDK profile")?),
@@ -416,16 +413,12 @@ fn run(
     };
     ensure!(!src.is_empty(), "No source snapshot");
     let selected = profile::preflight(&src)?;
-    let units = selected == "units";
+    let units = selected == Some("units");
     ensure!(
-        network.as_ref().is_none_or(|c| c.profile == Some(selected)),
+        network.as_ref().is_none_or(|c| c.profile == selected),
         "SDK profile changed while selecting the network"
     );
-    let mode = profile::Profile::choose(
-        src.get("build-profiles.json").map(Vec::as_slice),
-        opts.get("--profile"),
-        verify.then_some(&bundle),
-    )?;
+    let mode = profile::Profile::choose(opts.get("--profile"), verify.then_some(&bundle))?;
     if opts.get("--release").is_some() || opts.get("--quiet-verify").is_some() {
         ensure!(
             !mode.debug,
@@ -441,6 +434,10 @@ fn run(
         );
     }
     let profile = meta["profile"].as_str().context("Missing SDK profile")?;
+    ensure!(
+        selected.is_none_or(|name| profile == name),
+        "pside.lock does not match app.toml"
+    );
     let pins: serde_json::Value = serde_json::from_str(include_str!("../../inputs.json"))?;
     ensure!(
         meta["sdk"].is_string() && pins["profiles"][profile] == meta["sdk"],

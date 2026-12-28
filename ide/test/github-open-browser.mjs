@@ -14,8 +14,7 @@ const service = await serve({ port: 0 });
 const origin = "http://127.0.0.1:" + service.address().port;
 const utf8 = text => new TextEncoder().encode(text);
 const app = text => new Map([
-  ["pside.json", utf8('{"entry":"src/app.js"}')],
-  ["release/psibase.json", utf8('{"account":"orchard"}')],
+  ["app.toml", utf8('account = "orchard"\n[pages]\nentry = "src/app.js"')],
   ["src/app.js", utf8(text)],
 ]);
 const author = "Fixture <local@example.test>";

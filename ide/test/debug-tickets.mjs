@@ -1,3 +1,4 @@
+import { selectImplementation } from "../app-view.mjs";
 // From a prepared SDK, run: node test/debug-tickets.mjs [rust|cpp]
 // Build the same Tickets project twice. Both runs go through the real
 // debugger, Home supervisor, compiled client plugin and disposable chain.
@@ -13,15 +14,7 @@ const decode = (bytes) => new TextDecoder().decode(bytes);
 for (const language of languages) {
   assert(["rust", "cpp"].includes(language));
   const project = new Map(example);
-  const manifest = JSON.parse(decode(project.get("pside.json")));
-  manifest.implementation = language;
-  project.set(
-    "pside.json",
-    new TextEncoder().encode(JSON.stringify(manifest, null, 2) + "\n"),
-  );
-  const { source: path } = manifest.components.find(
-    (c) => c.role === "service" && c.language === language,
-  );
+  const path = selectImplementation(project, language);
   const line =
     decode(project.get(path))
       .split("\n")

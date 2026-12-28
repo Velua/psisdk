@@ -2,16 +2,18 @@
   "format": 1,
   "packs": {
     "common": {
-      "bytes": 17625564,
-      "expanded": 65055632,
-      "files": 852,
+      "bytes": 17734836,
+      "expanded": 65371281,
+      "files": 848,
+      "handle": "bafybeihvkb6yiqrlrvxpxf5az4u3t6y5aqeic5euffycbqcc7ccyat4m2q",
       "name": "psisdk-common.tar.xz",
-      "sha256": "bf8a5765af18563b811f2513082647fee1bff5a37676f82a3fdda1d21819a81f"
+      "sha256": "157bff6f68aec8e553bc182d1dc342229540edcde1b3f6d7a87bddef15fc9c43"
     },
     "cpp": {
       "bytes": 48223660,
       "expanded": 98579749,
       "files": 3,
+      "handle": "bafybeidq7j3ijd5j76m3cyexv4dfgjn5cwtsywme34gcfxp4mxyncxtb2m",
       "name": "psisdk-cpp.tar.xz",
       "sha256": "e237b5bf71db26729b60fd8f1a0000c253cdbdac239ecc9dc0775cdf2dd1d0e5"
     },
@@ -19,6 +21,7 @@
       "bytes": 127237104,
       "expanded": 564314950,
       "files": 319,
+      "handle": "bafybeigjfi6hmwdqnficmleahd54swuqczjhpd4jop5aegz7vwvzmikoe4",
       "name": "psisdk-rust.tar.xz",
       "sha256": "23154015becedfe3877cdb70bbb680e55b651470855c2ddfc057adc86ff98fc6"
     }

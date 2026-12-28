@@ -1,3 +1,4 @@
+import { projectPlan } from "../app-plan.mjs";
 // node test/tickets-lto-benchmark.mjs SDK_DIR NEW_RESULTS_DIR [rust|cpp]
 // SDK_DIR is a trusted prepared ide/ folder. Uses only loopback, Chromium,
 // clpsi and the SDK's own built-in Tickets example, without signing or publishing.
@@ -223,7 +224,7 @@ async function compare(lang) {
       a.get("source/" + key)?.equals(bytes),
       "Changed source snapshot: " + key,
     );
-  assert.equal(JSON.parse(source.get("pside.json")).implementation, lang);
+  assert.equal(projectPlan(source).manifest.implementation, lang);
   const release = await fingerprint(a);
   assert.equal(release, await fingerprint(b));
   assert.equal(release, cliData.hash);

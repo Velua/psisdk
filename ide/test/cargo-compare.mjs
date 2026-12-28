@@ -1,3 +1,4 @@
+import { readToml } from "../app-plan.mjs";
 // Run after the integration builds. Require a successful native CLI report,
 // a genuine rebuild for each output, and the same results from both engines.
 import assert from "node:assert/strict";
@@ -63,8 +64,7 @@ console.log("Full browser and clpsi parity", report.summary, hashes);
 // A service edit must be observable in Home and independently reflected in the
 // release. Inserting one line shifts subsequent documentation links.
 if (
-  JSON.parse(new TextDecoder().decode(expected.get("source/pside.json")))
-    .implementation === "rust"
+  !readToml(expected.get("source/app.toml")).service.source
 ) {
   const edited = await unpack(await load("chromium-edit.zip"));
   assert.deepEqual([...edited.keys()].sort(), [...expected.keys()].sort());

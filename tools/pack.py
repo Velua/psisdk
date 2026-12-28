@@ -28,10 +28,14 @@ def group(path):
     return "common"
 
 
-def package(source, dest, family, only):
-    check_cache(source / "ide")
+def check_inputs(source):
     subprocess.run(["node", "source-setup.mjs", "--check"],
                    cwd=source / "ide", check=True)
+
+
+def package(source, dest, family, only):
+    check_cache(source / "ide")
+    check_inputs(source)
     dest.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
@@ -66,6 +70,8 @@ def package(source, dest, family, only):
                 continue
             name = f"psisdk-{key}.tar.xz"
             rec = archive(root, files, dest / name)
+            rec["handle"] = subprocess.check_output(
+                ["node", repo / "tools/handles.mjs", dest / name], text=True).strip()
             write_json(dest / (key + ".json"), rec)
             print(key, json.dumps(rec), flush=True)
 

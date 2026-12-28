@@ -20,7 +20,7 @@ export async function prepareOffline(site) {
   await writeFile(join(site,"offline-panel.mjs"), await text("./offline-panel.mjs"));
   const files = [];
   for (const path of (await readdir(site,{recursive:true})).sort()) {
-    if (!/^(?:[a-z0-9-]+\.(?:mjs|css)|mark\.svg|(?:examples|templates|sdk)\/.+)$/.test(path)) continue;
+    if (!/^(?:[a-z0-9-]+\.(?:mjs|css|wasm)|mark\.svg|(?:examples|templates|sdk)\/.+)$/.test(path)) continue;
     // Directories are present in the recursive list too.
     const info = await lstat(join(site,path));
     if (info.isDirectory()) continue;

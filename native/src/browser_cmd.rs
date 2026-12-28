@@ -122,14 +122,32 @@ fn scenarios(ide: &Path, files: &Tree, args: &Value) -> Result<Value> {
     )
 }
 
-fn project_name(files: &Tree, fallback: &str) -> Result<String> {
-    let manifest: Value =
-        serde_json::from_slice(files.get("pside.json").context("Missing pside.json")?)?;
-    ensure!(manifest.is_object(), "Invalid pside.json");
-    Ok(manifest["name"]
+fn project_name(ide: &Path, files: &Tree, discovery: bool) -> Result<String> {
+    ensure!(
+        files.contains_key("app.toml"),
+        "Missing app.toml. Migrate this project using tools/convert.py."
+    );
+    if discovery {
+        // Script discovery also works without an installed compiler. The
+        // listing can label it without interpreting the build graph.
+        for key in [
+            "profile.json",
+            "appstore/profile.json",
+            "release/profile.json",
+        ] {
+            if let Some(bytes) = files.get(key) {
+                let profile: Value = serde_json::from_slice(bytes)?;
+                if let Some(name) = profile["name"].as_str() {
+                    return Ok(name.to_owned());
+                }
+            }
+        }
+        return Ok("Workspace".to_owned());
+    }
+    let (info, _) = Vm::new(ide)?.call("appInfo", Value::Null, files.clone())?;
+    Ok(info["name"]
         .as_str()
-        .filter(|s| !s.trim().is_empty())
-        .unwrap_or(fallback)
+        .context("Missing project name")?
         .to_owned())
 }
 
@@ -139,12 +157,12 @@ fn all_projects(ide: &Path, files: &Tree, args: &Value) -> Result<Value> {
     for prefix in std::iter::once("").chain(
         files
             .keys()
-            .filter(|&p| p.ends_with("/pside.json"))
-            .map(|p| p.strip_suffix("pside.json").unwrap()),
+            .filter(|&p| p.ends_with("/app.toml"))
+            .map(|p| p.strip_suffix("app.toml").unwrap()),
     ) {
         if !files.keys().any(|p| {
             p.strip_prefix(prefix)
-                .is_some_and(|path| path == "tests/pside.json" || is_chain(path))
+                .is_some_and(|path| path == "tests/suite.json" || is_chain(path))
         }) {
             continue;
         }
@@ -210,13 +228,13 @@ pub(crate) fn run_json(ide: &Path, command: &str, files: &Tree, args: &Value) ->
             chain(&mut Vm::new(ide)?, &text)
         }
         "test" => {
-            let project = project_name(files, "Workspace")?;
+            let project = project_name(ide, files, args["discover"] == true)?;
             // A named chain script has no UI dependency, even in a project
             // with a browser suite. Never skip UI tests on an unfiltered run.
             let selected_chain = args["suite"]
                 .as_str()
                 .is_some_and(|s| is_chain(s) && files.contains_key(s));
-            let mut report = if files.contains_key("tests/pside.json") && !selected_chain {
+            let mut report = if files.contains_key("tests/suite.json") && !selected_chain {
                 chrome::run(ide, command, files, args)?
             } else {
                 scenarios(ide, files, args)?
@@ -380,8 +398,8 @@ mod tests {
     #[test]
     fn explicit_chain_suite_in_mixed_project_uses_local_runtime() -> Result<()> {
         let files = Tree::from([
-            ("pside.json".into(), br#"{"name":"Mixed"}"#.to_vec()),
-            ("tests/pside.json".into(), Vec::new()),
+            ("app.toml".into(), br#"account="mixed""#.to_vec()),
+            ("tests/suite.json".into(), Vec::new()),
             ("tests/chain.json".into(), Vec::new()),
             ("tests/a.chain.json".into(), Vec::new()),
         ]);
@@ -400,10 +418,11 @@ mod tests {
     fn discovery_preserves_exact_names_without_booting_a_browser_or_chain() -> Result<()> {
         let ide = Path::new("unused");
         let files = Tree::from([
-            ("pside.json".into(), br#"{"name":"Root"}"#.to_vec()),
+            ("app.toml".into(), br#"account="root""#.to_vec()),
             ("tests/chain.json".into(), Vec::new()),
             ("tests/a.chain.json".into(), Vec::new()),
-            ("child/pside.json".into(), br#"{"name":"Child"}"#.to_vec()),
+            ("child/app.toml".into(), br#"account="child""#.to_vec()),
+            ("child/profile.json".into(), br#"{"name":"Child"}"#.to_vec()),
             ("child/tests/branch.chain.json".into(), Vec::new()),
         ]);
         let report = all_projects(ide, &files, &json!({"discover":true}))?;

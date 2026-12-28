@@ -18,7 +18,7 @@ test("selection is read only, relative to a single folder and safe for SDK paths
     "client/test.tsx",
     "ui/app.css",
     "docs/README.md",
-    "pside.json",
+    "app.toml",
     "Cargo.toml",
     "CMakeLists.txt",
     "ui/queries/items.graphql",

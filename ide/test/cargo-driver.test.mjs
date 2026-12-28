@@ -1,3 +1,4 @@
+import { projectPlan } from "../app-plan.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
@@ -22,8 +23,7 @@ const json = (b) => JSON.parse(new TextDecoder().decode(b));
 const files = await readTree(resolve(home, "examples/tickets"));
 const graph = json(await localInput("sdk/cargo/manifest.json"));
 const tools = await cargoTools();
-const desc = json(files.get("pside.json")),
-  app = json(files.get("release/psibase.json"));
+const {manifest:desc, deployment:app} = projectPlan(files);
 
 test("isolate LLVM jobs on WebKit and unknown hosts", () => {
   const browser = userAgent => canShareCompiler({ navigator: { userAgent } });
@@ -112,16 +112,15 @@ test("TOML, recipe conflicts and attempted build script injection fail before co
   removed.delete("services/verify_tkt.rs");
   await assert.rejects(resolveUnits(removed, graph, tools), /Missing Rust/);
   const unsupported = new Map(files).set(
-    "pside.json",
-    encode(JSON.stringify({ ...desc, cargo: "other" })),
+    "app.toml", encode('account = "tickets"\nbuild = "untrusted"\n'),
   );
-  await assert.rejects(buildWithArtifacts(unsupported), /Unsupported Cargo/);
+  await assert.rejects(buildWithArtifacts(unsupported), /build|unsupported/i);
 });
 test("the preview cache invalidates on every Rust package input", () => {
   for (const path of files.keys())
     if (
       /\.(rs|hpp|cpp)$/.test(path) ||
-      path === "pside.json" ||
+      path === "app.toml" ||
       path.endsWith(".toml") ||
       path === "pside.lock"
     )

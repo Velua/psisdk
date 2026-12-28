@@ -1,3 +1,5 @@
+import { readToml } from "./app-plan.mjs";
+import { retarget } from "./app-edit.mjs";
 import { releaseMethods, releaseTypes } from "./developer-reader.mjs";
 import { appAccount, displayFile, inspectRelease } from "./developer.mjs";
 import { byteCount, safePath } from "./files.mjs";
@@ -7,12 +9,6 @@ const encode = new TextEncoder();
 const utf8 = new TextDecoder("utf-8", { fatal: true });
 const sections = ["docs", "methods", "types", "paths", "schemas", "metadata"];
 const knownSection = (key) => sections.some(section => section === key);
-function read(files, path) {
-    const data = JSON.parse(utf8.decode(files.get(path)));
-    if (!data || typeof data !== "object" || Array.isArray(data))
-        throw Error("Invalid " + path);
-    return Object.fromEntries(Object.entries(data));
-}
 function message(error) {
     return error instanceof Error ? error.message : String(error);
 }
@@ -20,7 +16,8 @@ export function forkIssue(release) {
     const { source, project, account } = release;
     if (!source.size)
         return "No source snapshot was published for this release.";
-    if (!project || !source.has("pside.json"))
+    const config = source.get("app.toml");
+    if (!project || !config)
         return "You can inspect these files. A local fork requires a PsiDE project manifest.";
     try {
         if (source.size > 4096 || byteCount(source) > 64 * 1024 * 1024)
@@ -30,7 +27,7 @@ export function forkIssue(release) {
             if (/\.(key|pem|p12|pfx)$/i.test(path))
                 return "This snapshot contains a key file.";
         }
-        const app = read(source, source.has("psibase.json") ? "psibase.json" : "release/psibase.json");
+        const app = readToml(config);
         if (app.account !== account)
             return "The snapshot targets another app account.";
         if (project.components && !Array.isArray(project.components))
@@ -108,7 +105,7 @@ export async function forkRelease(release, next) {
     if (issue)
         throw Error(issue);
     const { account, cid, source, manifest } = release;
-    if (release.project?.selfHost?.app === "appstore")
+    if ((release.project?.selfHost?.app ?? account) === "appstore")
         throw Error("Network publishing is tied to @appstore. Open the source in PsiDE to edit and test locally.");
     if (!appAccount(next) || next === account)
         throw Error("Choose a different account starting with a lowercase letter. Use up to 24 letters, numbers or hyphens.");
@@ -116,22 +113,8 @@ export async function forkRelease(release, next) {
         ? await releaseRepository(source, manifest)
         : await commit(source, null, "Import @" + account + " from the App Store\n\nRelease " + cid, "PsiDE Import");
     const files = new Map(source);
-    const path = files.has("psibase.json") ? "psibase.json" : "release/psibase.json";
-    const write = (path, value) => files.set(path, encode.encode(JSON.stringify(value, null, 2) + "\n"));
-    const app = read(files, path);
-    app.account = next;
-    write(path, app);
-    const project = read(files, "pside.json");
-    let changed = false;
-    for (const part of Array.isArray(project.components) ? project.components : []) {
-        if (part?.account === account) {
-            part.account = next;
-            changed = true;
-        }
-    }
-    if (changed)
-        write("pside.json", project);
-    targetUI(files, release.project?.selfHost?.app, account, next);
+    retarget(files, next);
+    targetUI(files, release.project?.selfHost?.app ?? account, account, next);
     const gitRepo = await commit(files, initial, "Fork @" + account + " as @" + next + "\n\nRelease " + cid);
     return { files, gitRepo };
 }

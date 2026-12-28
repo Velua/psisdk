@@ -1,14 +1,16 @@
+import { projectPlan, readToml } from "./app-plan.mjs";
+import { inside } from "./app-kit.mjs";
+import { setServiceSource } from "./app-edit.mjs";
 // Keep presentation derived from the current snapshot. Every editable row
 // points back to one real file, even during an invalid manifest edit.
 import { linkedAccounts } from "./account-api.mjs";
 import { releasePath } from "./layout.mjs";
 import { extractSchemas } from "./schema.mjs";
-const decoder = new TextDecoder();
 
 export function projectInfo(files) {
-  let manifest;
+  let manifest, app;
   try {
-    manifest = JSON.parse(decoder.decode(files.get("pside.json")));
+    ({manifest, app} = projectPlan(files));
   } catch {}
   const parts = Array.isArray(manifest?.components)
     ? manifest.components.filter(
@@ -18,9 +20,23 @@ export function projectInfo(files) {
           typeof part.role === "string",
       )
     : [];
+  if (manifest && !Array.isArray(manifest.components)) {
+    function add(role, source, language) {
+      const suffix = role === "query" ? "+1" : role === "verify" ? "+255" : "";
+      if (files.has(source)) parts.push({role, source, language, account: app.account + suffix});
+    }
+    for (const unit of manifest.units ?? []) {
+      const crate = readToml(files.get(unit.root + "/Cargo.toml"));
+      const role = unit.role === "validate" ? "verify" : unit.role === "library" ? "types" : unit.role;
+      add(role, inside(unit.root, crate.lib?.path ?? "src/lib.rs"), "rust");
+    }
+    if (manifest.rust || manifest.cpp)
+      add("module", manifest.rust ?? manifest.cpp, manifest.rust ? "rust" : "cpp");
+    add("ui", manifest.entry, manifest.entry?.split(".").at(-1));
+  }
   const variants = parts.filter((part) => part.role === "service");
   const service = variants.find(
-    (part) => part.language === manifest.implementation,
+    (part) => part.language === app?.units.find(unit => unit.role === "service")?.language,
   );
   const switchable =
     variants.length === 2 &&
@@ -40,25 +56,21 @@ export function projectInfo(files) {
   };
 }
 
-// The selected service is part of the source snapshot. Leave the rest of
-// pside.json byte-identical, including its indentation and trailing newline.
+// The built ledger is selected by the ordinary service path. Switching
+// back to the default Rust crate removes the override in the editable copy.
 export function selectImplementation(files, language) {
-  const { parts, switchable } = projectInfo(files);
+  const { parts, switchable, service } = projectInfo(files);
   const part = parts.find(
     (p) => p.role === "service" && p.language === language,
   );
   if (!switchable || !part) throw Error("Missing service implementation.");
-  const raw = new TextDecoder("utf-8", { fatal: true }).decode(
-    files.get("pside.json"),
-  );
-  const pattern = /("implementation"\s*:\s*)"(?:rust|cpp)"/g;
-  const next = raw.replace(pattern, '$1"' + language + '"');
-  if (
-    raw.match(pattern)?.length !== 1 ||
-    JSON.parse(next).implementation !== language
-  )
-    throw Error("Set the service implementation in pside.json.");
-  files.set("pside.json", new TextEncoder().encode(next));
+  if (service.language !== language) {
+    const draft = new Map(files);
+    setServiceSource(draft, language === "rust" ? null : part.source);
+    if (projectInfo(draft).service?.source !== part.source)
+      throw Error("Set the service source in app.toml.");
+    files.set("app.toml", draft.get("app.toml"));
+  }
   return part.source;
 }
 
@@ -151,6 +163,7 @@ export function applicationGroups(
     const release =
       releasePath(path) ?? (path.startsWith("release/") ? path.slice(8) : null);
     if (release) copies.add(release);
+    if (/^(?:appstore\/|profile\.json$|terms-of-service\.md$)/.test(path)) copies.add(path);
     const part = parts.get(path);
     const [group, role] = roles.get(part?.role) ?? [category(path)];
     groups.get(group).push({

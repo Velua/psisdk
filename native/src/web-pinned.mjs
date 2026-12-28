@@ -1,10 +1,14 @@
+import { projectPlan } from './app-plan.mjs';
 // Browser adapter for the standalone kit. Only the installed SDK supplies
-// modules. The snapshot selects one of the two trusted project parsers.
+// modules. The snapshot selects a compiler profile through the shared reader.
 import {checkSDK as standard} from './provenance.mjs';
 
 function usesUnits(files) {
-  const raw = files?.get('pside.json') ?? files?.get('source/pside.json');
-  return raw && JSON.parse(new TextDecoder('utf8',{fatal:true}).decode(raw)).format === 'units-v1';
+  if(!files) return false;
+  const source=files.has('source/app.toml')
+    ? new Map([...files].filter(([name])=>name.startsWith('source/')).map(([name,data])=>[name.slice(7),data]))
+    : files;
+  return projectPlan(source).manifest.format === 'units-v1';
 }
 async function installed() {
   try {
@@ -22,8 +26,26 @@ export async function checkPinned(files) {
 export async function toolchain(files) {
   if (!usesUnits(files)) return import('./verify.mjs');
   const kit = await installed();
+  async function verifyBundle(bundle, log, expected) {
+    const report = await kit.verifyBundle(bundle, log, expected);
+    if (report.counts) {
+      // Only carried inputs are static. app.toml generates the deployment
+      // manifest and policy. The bundler rewrites the HTML entry.
+      const source = kit.extractSource(bundle);
+      const {app, manifest} = projectPlan(source);
+      for (const file of report.files) {
+        const key = app.pages?.source && file.path.startsWith('site/')
+          ? app.pages.source + file.path.slice(4) : file.path;
+        if (!source.has(key) || (manifest.web && file.path === 'site/index.html'))
+          file.kind = 'generated';
+      }
+      report.counts.generated = report.files.filter(f => f.kind === 'generated' && f.status === 'match').length;
+    }
+    return report;
+  }
   return {
     ...kit,
+    verifyBundle,
     async buildWithArtifacts(source, log, preview, context) {
       const {resolveBuildProfile,stampProfile}=await import('./units/build-profiles.mjs');
       const recipe=resolveBuildProfile(source);
@@ -31,23 +53,9 @@ export async function toolchain(files) {
       stampProfile(built.files,source,recipe);
       return built;
     },
-    async verifyBundle(bundle,log,expected) {
-      const report=await kit.verifyBundle(bundle,log,expected);
-      if(report.counts) {
-        // Only unchanged, supplied site assets are static. The locked web
-        // bundler emits scripts and styles and rewrites the HTML entry.
-        const source=kit.extractSource(bundle);
-        const web=JSON.parse(new TextDecoder().decode(source.get('pside.json'))).web!==undefined;
-        for (const file of report.files) {
-          if(!source.has(file.path) || (web && file.path==='site/index.html'))file.kind='generated';
-        }
-        report.counts.generated=report.files.filter(f=>f.kind==='generated' && f.status==='match').length;
-      }
-      return report;
-    },
     verify(source,release,log) {
       const output = new Map([...release].filter(([path])=>!path.startsWith('source/')));
-      return kit.verifyBundle(kit.withSource(source,output),log);
+      return verifyBundle(kit.withSource(source,output),log);
     },
   };
 }

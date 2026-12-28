@@ -1,6 +1,8 @@
 # Working on Common Good
 
-Read `pside.json`, `psibase.json` and `pside.lock` before editing. The Cargo profile binds the service to `give` and its query account to `give+1`. Keep package names and dependency manifests fixed. Check the SDK lock before changing layout. Review project dependencies against the target chain and update them through PsiDE or `psidk deps`.
+Treat `app.toml` as the only application description. The SDK generates `psibase.json` and site policy in the release. Keep the SDK lock with the project. Build offline with prepared inputs and no project commands.
+
+Read `app.toml` and `pside.lock` before editing. The Cargo profile binds the service to `give` and its query account to `give+1`. Keep package names and dependency manifests fixed. Check the SDK lock before changing layout. Review project dependencies against the target chain and update them through PsiDE or `psidk deps`.
 
 - Design for the Home iframe. Home shows the network, app icon, app name and signed-in Psibase account. Start with the task and its controls. Do not repeat these identities in a header, sidebar or badge. Keep recipients, linked external accounts and approval details visible where they matter.
 - Put authoritative rules in `services/give.rs`. Verify the sender, ownership, allowed transitions, token identity, integer quantities and payment effects on the service. Treat the browser, cached data and request parameters as untrusted.

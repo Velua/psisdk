@@ -1,3 +1,4 @@
+import { projectPlan } from './app-plan.mjs';
 // The SDK's own source checker and web compiler run inside the restricted
 // isolate. The Rust host schedules all compiler, helper and optimizer jobs.
 import {site, withSource} from './units/network/unit-project.mjs';
@@ -15,14 +16,19 @@ export async function validate(files){
   source=files;
   release=staticFiles;
   // The web compiler rewrites site/index.html in place.
-  const web = JSON.parse(decode(source.get('pside.json'))).web !== undefined;
-  const copied = [...staticFiles.keys()].filter(path => !(web && path === 'site/index.html'));
+  const {app, manifest} = projectPlan(source);
+  const copied = [...staticFiles].filter(([path, bytes]) => {
+    if (manifest.web && path === 'site/index.html') return false;
+    const key = app.pages?.source && path.startsWith('site/')
+      ? app.pages.source + path.slice(4) : path;
+    return source.get(key) === bytes;
+  }).map(([path]) => path);
   return {account,profile:'units',sdk,locked:true,copied,prebuilt:[],opaque:[]};
 }
 export async function plan(log,send){
   graph=await read('sdk/cargo/manifest.json');
   const units=unitPlan(source,graph);
-  const manifest=JSON.parse(decode(source.get('pside.json')));
+  const manifest=projectPlan(source).manifest;
   if(manifest.web!==undefined){
     const {buildUnitWeb}=await import('./units/network/unit-web.mjs');
     await buildUnitWeb(source,release,log);

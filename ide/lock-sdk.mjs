@@ -1,14 +1,16 @@
 // SDK-maintainer command. Fingerprint each executable input of the web build
 // independently of the editor UI and the example sources.
 import { readTree, home } from "./host.mjs";
-import { fingerprint } from "./files.mjs";
+import { profileIdentity } from "./sdk-identity.mjs";
 import { readFile, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 const read = async (name) => new Uint8Array(await readFile(join(home, name)));
 const content = new Map();
 for (const path of [
-  "engine.mjs",
+  "engine.mjs", "layout.mjs", "app-plan.mjs", "app-kit.mjs",
+  "reader.mjs", "reader.wasm", "files-handle.mjs", "files-handle.wasm",
+  "project.mjs", "files.mjs", "sdk-identity.mjs", "provenance.mjs",
   "typecheck.mjs", "typed-interfaces.mjs",
   "sdk/typecheck/compiler.mjs", "sdk/typecheck/declarations.json",
   "interface-project.mjs",
@@ -47,7 +49,6 @@ for (const data of [commonTypes, runtime])
     throw Error("CommonApi TAPOS mismatch. Run prepare-deps and prepare-typecheck before locking.");
 for (const profile of ["web", "rust", "cpp", "cargo"]) {
   const inputs = new Map(content);
-  if (profile !== "web") inputs.set("layout.mjs", await read("layout.mjs"));
   if (profile === "cargo") {
     // Cargo only loads Clang for a mixed-language build. Pin its digest in
     // the SDK alongside the Rust dependency manifest and verify it on use.
@@ -105,12 +106,7 @@ for (const profile of ["web", "rust", "cpp", "cargo"]) {
     for (const [name, data] of await readTree(join(home, "sdk", profile)))
       inputs.set("sdk/" + profile + "/" + name, data);
   }
-  const record = {
-    format: 1,
-    profile: "pside-" + profile,
-    algorithm: "sha256-file-list-v1",
-    sdk: await fingerprint(inputs),
-  };
+  const record = await profileIdentity(profile, inputs);
   await writeFile(
     join(home, "sdk", profile + "-inputs.json"),
     JSON.stringify([...inputs.keys()].sort(), null, 2) + "\n",

@@ -1,3 +1,4 @@
+import { selectImplementation } from "../app-view.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { join } from "node:path";
@@ -30,7 +31,10 @@ const catalog = await catalogSchemas();
 const target = (services) => ({
   contract: async (name) => pack(services[name]),
 });
-const draft = new Map([["pside.json", pack({ name: "Test" })]]);
+const draft = new Map([
+  ["app.toml", encode('account = "test"\n[pages]\nentry = "main.ts"')],
+  ["main.ts", encode("export {};")],
+]);
 const pin = async () =>
   (
     await dependencyTool(draft, {
@@ -42,7 +46,7 @@ const pin = async () =>
 
 test("a pin is independent of SDK upgrades and rejects undeclared calls and schema shadowing", async () => {
   const files = await pin();
-  assert.deepEqual([...draft.keys()], ["pside.json"]);
+  assert.deepEqual([...draft.keys()], ["app.toml", "main.ts"]);
   const { generated } = await resolveInterfaces(files);
   for (const path of [
     "rust/Cargo.toml",
@@ -72,11 +76,8 @@ test("compatible changes report drift while removed actions identify Tickets cal
   assert.equal(report.rows[0].status, "compatible");
   delete other.tokens.actions.transfer;
   for (const implementation of ["rust", "cpp"]) {
-    const manifest = json(tickets.get("pside.json"));
-    const app = new Map(tickets).set(
-      "pside.json",
-      pack({ ...manifest, implementation }),
-    );
+    const app = new Map(tickets);
+    selectImplementation(app, implementation);
     report = await checkDependencies(app, { target: target(other) });
     assert.equal(report.ok, false);
     const row = report.rows.find((r) => r.account === "tokens");
