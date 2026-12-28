@@ -1,6 +1,7 @@
 import { renderReport } from "./efficiency.mjs";
 import { attachIntelliSense } from "./intellisense.mjs";
-import { buildThreads, setBuildThreads, threadLimit } from "./build-jobs.mjs";
+import { buildThreads, setBuildThreads } from "./build-jobs.mjs";
+import { browserThreads } from "./browser-threads.mjs";
 import { attachDebugger } from "./debug-panel.mjs";
 import { attachCapture } from "./ai-capture.mjs";
 import { attachAssistant } from "./ai-panel.mjs";
@@ -629,11 +630,11 @@ async function readSetting(name, key) {
 let vimEnabled = (await readSetting("pside.vim", "settings/editor-keys")) === "on";
 const threads = $("build-threads");
 const savedThreads = await readSetting("pside.buildThreads", "settings/build-threads");
-threads.options[0].textContent = "Auto (" + threadLimit("auto") + ")";
+threads.options[0].textContent = "Auto (" + browserThreads() + ")";
 threads.value = savedThreads && /^[1-4]$/.test(savedThreads) ? savedThreads : "auto";
-setBuildThreads(threads.value);
+setBuildThreads(browserThreads(threads.value));
 threads.onchange = () => {
-    setBuildThreads(threads.value);
+    setBuildThreads(browserThreads(threads.value));
     saveSetting("pside.buildThreads", "settings/build-threads", threads.value);
 };
 async function openEditor(toggle = false) {

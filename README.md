@@ -44,7 +44,7 @@ Run these commands from the extracted directory.
 ./sdk/psidk web
 ```
 
-Open the loopback URL printed by the last command. Use the editor to open the project folder, build the app or run browser tests. Stop the local server with Ctrl+C. Signing and deployment are disabled on this loopback site.
+Open the loopback URL printed by the last command. Use the editor to open the project folder, build the app or run browser tests. Stop the local server with Ctrl+C. Signing and deployment are disabled on this loopback site. WebKit defaults to one compiler worker to keep repeated builds and clean verification within its memory budget. You can override the worker count in the editor.
 
 To compare the C++ implementation, create a second project using `--implementation cpp`. C++ Tickets includes Rust components, so keep both compiler packs. For a smaller installation, use `install --sdk cpp` for freestanding C++ apps or `install --sdk rust` for Rust apps. Use `install --offline DIR` with the [common and compiler archives from the same release](https://github.com/gofractally/psisdk/releases/tag/v0.2.0-rc.6) to install without a network.
 

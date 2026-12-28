@@ -1,4 +1,5 @@
 import test from "node:test";
+import { browserThreads } from "../browser-threads.mjs";
 import assert from "node:assert/strict";
 import { buildThreads, cliThreadLimit, schedule, threadLimit } from "../build-jobs.mjs";
 
@@ -76,4 +77,13 @@ test("only the regenerated API blocks the client targets", async () => {
     return name;
   });
   assert.deepEqual(output, targets);
+});
+
+test("WebKit defaults to one compiler for build and verification, with explicit overrides", () => {
+  const device = { hardwareConcurrency: 12, deviceMemory: 8, userAgent: "AppleWebKit/605.1.15 Version/27.2 Safari/605.1.15" };
+  assert.equal(browserThreads(undefined, device), 1);
+  assert.equal(browserThreads("auto", device), 1);
+  assert.equal(browserThreads("4", device), 4);
+  assert.equal(browserThreads(2, device), 2);
+  assert.equal(browserThreads("auto", {...device, userAgent:"AppleWebKit/537.36 Chrome/159.0 Safari/537.36"}), 3);
 });

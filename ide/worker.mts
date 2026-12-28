@@ -69,6 +69,7 @@ function requireSource(files?: SourceFiles): SourceFiles {
 }
 
 import { setBuildThreads } from "./build-jobs.mjs";
+import { browserThreads } from "./browser-threads.mjs";
 let lab: Lab | undefined;
 let debuggerSession: DebugSession | undefined;
 const previewCache = {};
@@ -78,7 +79,7 @@ import { fingerprint } from "./files.mjs";
 onmessage = async (e: MessageEvent<WorkerRequest>) => {
   if (e.data?.reply != null) return; // Dedicated listener handles embedded SDK reads.
   const { seq, files } = e.data;
-  if (files || e.data.verify || e.data.buildThreads != null) setBuildThreads(e.data.buildThreads ?? "auto");
+  if (files || e.data.verify || e.data.buildThreads != null) setBuildThreads(browserThreads(e.data.buildThreads));
   try {
     if (e.data.debug) {
       if (e.data.debug.action === "launch") {

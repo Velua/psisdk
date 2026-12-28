@@ -96,7 +96,7 @@ export const siteSources = [
   "cargo-schema.mjs",
   "cpp.mjs",
   "worker.mjs",
-  "build-jobs.mjs",
+  "build-jobs.mjs", "browser-threads.mjs",
   "rustc-job.mjs",
   "git.mjs",
   "project.mjs",
