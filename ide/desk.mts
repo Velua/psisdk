@@ -62,7 +62,7 @@ interface Imported {gitRepo:Repo; link?:Remote}
 interface Stored {files?:Tree; repo?:Repo; version?:string}
 interface Build {fixture?:{passes?:boolean};selfHost?:string;checkedService?:{efficiency?:Efficiency};account:string; name:string; preview?:Uint8Array; files:Tree; sdk?:string; tree:string; hash:string}
 interface Dependency {name:string; methods?:string[]; sources?:string[]; reason?:string}
-interface Example {name:string; folder:string; files:string[]; source?: { repository:string; commit:string; fingerprint:string }}
+interface Example {name:string; folder:string; files:string[]; source?: { repository?:string; commit?:string; fingerprint:string }}
 type FileItem = { path:string; name:string; role?:string; generated?:boolean; target?:boolean };
 type Controls = Record<"tests" | "mobile-tests" | "test-close" | "test-stop" | "test-run", HTMLButtonElement> &
   Record<"test-center", HTMLDialogElement> &
@@ -1833,10 +1833,10 @@ async function activate(key: string, sourceFiles?: Tree, reset = false, updatedR
   $("restore").hidden = !item;
   document.title = projectName() + " · PsiDE";
   $("saved").textContent = pristine ? (item ? "Example" : "Starter") : "Local copy";
-  $("saved").title = pristine && item?.source ? item.source.repository + "/commit/" + item.source.commit : "";
+  $("saved").title = pristine && item?.source?.repository && item.source.commit ? item.source.repository + "/commit/" + item.source.commit : "";
   $("log").textContent = "";
   say("Opened  " + projectName() + " · " + files.size + " files");
-  if (pristine && item?.source)
+  if (pristine && item?.source?.repository && item.source.commit)
     say("Source  " + item.source.repository + " · " + item.source.commit + " · verified offline");
   status("Ready");
   const { entry } = projectInfo(files);

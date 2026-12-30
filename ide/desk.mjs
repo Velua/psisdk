@@ -1776,10 +1776,10 @@ async function activate(key, sourceFiles, reset = false, updatedRepo, deferBuild
     $("restore").hidden = !item;
     document.title = projectName() + " · PsiDE";
     $("saved").textContent = pristine ? (item ? "Example" : "Starter") : "Local copy";
-    $("saved").title = pristine && item?.source ? item.source.repository + "/commit/" + item.source.commit : "";
+    $("saved").title = pristine && item?.source?.repository && item.source.commit ? item.source.repository + "/commit/" + item.source.commit : "";
     $("log").textContent = "";
     say("Opened  " + projectName() + " · " + files.size + " files");
-    if (pristine && item?.source)
+    if (pristine && item?.source?.repository && item.source.commit)
         say("Source  " + item.source.repository + " · " + item.source.commit + " · verified offline");
     status("Ready");
     const { entry } = projectInfo(files);
