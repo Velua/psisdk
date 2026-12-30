@@ -407,7 +407,7 @@ mod tests {
     fn deny_cross_origin_writes_and_aliases() {
         for target in [
             "//host/asset",
-            "/sdk/../bin/clpsi",
+            "/sdk/../bin/psicl",
             "/sdk/%2e%2e",
             "/a\\b",
             "/.",
@@ -479,7 +479,7 @@ mod tests {
             )?,
         };
         for key in [
-            "bin/clpsi",
+            "bin/psicl",
             "bin/vault.wasm",
             "deploy",
             "source-setup.json",

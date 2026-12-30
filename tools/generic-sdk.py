@@ -19,7 +19,7 @@ from pack_units import (REPO, BLOBS, COMPILER, EXTRA, GRAPH, INPUTS, LOCK, canon
                         digest, fingerprint, location, pretty, read, require)
 from split_headers import split
 
-PRIOR = 'fb32253178f147aba56d58278e5bc60442ff6ece'
+PRIOR = "14f6bc0ded6bf4e358152d55027f3ff4b67a6823"
 APP_CRATES = set('''client_picture nft_client_api tokens_client_api ai_client_api
  appstore_client_api git_client_api github_client_api ipfs ipfs_client_api ipfs_core
  profiles profiles_core r_ipfs tickets_core xfiles_client_api'''.split())

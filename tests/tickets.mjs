@@ -6,13 +6,13 @@ import {pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 const [source,dest,workers='2']=process.argv.slice(2);
-if(!source||!dest)throw Error('node tests/tickets.mjs FULL_SDK_WITH_CLPSI NEW_DIRECTORY [jobs]');
+if(!source||!dest)throw Error('node tests/tickets.mjs FULL_SDK NEW_DIRECTORY [jobs]');
 const kit=resolve(source),sdk=join(kit,'ide'),out=resolve(dest);
 const load=file=>import(pathToFileURL(join(sdk,file)).href);
 const {readTree,createTree}=await load('host.mjs');
 const {selectImplementation}=await load('app-view.mjs');
 const {fullTree,pack}=await load('test/tickets-benchmark-files.mjs');
-const env={...process.env,CLPSI_HOME:join(out,'profile'),PSIDE_CACHE_DIR:join(out,'cache')};
+const env={...process.env,PSICL_HOME:join(out,'profile'),PSIDE_CACHE_DIR:join(out,'cache')};
 const run=(...args)=>execFileSync(join(kit,'psidk'),args,{env,encoding:'utf8'});
 await mkdir(out);
 for(const lang of ['rust','cpp']){

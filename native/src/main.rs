@@ -87,7 +87,7 @@ Build / verify resource controls
 Use positive integers. Sizes accept bytes, KiB, MiB or GiB. Limits can
 be set individually. Metering bypasses the project cache.
 
-Live reads use the active clpsi network and offer sign-in in a terminal.
+Live reads use the active psicl network and offer sign-in in a terminal.
   -a, --api URL, --network URL   override the network API address
   --ca FILE, --proxy URL         connection settings for a new network
   --use-login                    use PSIBASE_TOKEN with an explicit API address

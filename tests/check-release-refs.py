@@ -17,8 +17,7 @@ def check(root):
     release = json.loads((root / "release.json").read_bytes())
     base = f"github.com/{release['repository']}/releases/"
     required = {f"psidk-{platform}.tar.gz" for platform in PLATFORMS} | {"SHA256SUMS"}
-    clients = {f"clpsi-{platform}.tar.gz" for platform in PLATFORMS}
-    assets = {current: required | clients}
+    assets = {current: required}
 
     if release["tag"] != current:
         yield f"release.json: expected {current}"
@@ -50,8 +49,8 @@ def check(root):
     for asset in sorted(required):
         if f"download/{current}/{asset}" not in seen:
             yield f"README.md: missing {current} download for {asset}"
-    if f"tag/{current}" not in seen and not all(f"download/{current}/{name}" in seen for name in clients):
-        yield f"README.md: link to clpsi on the {current} release page or both current archives"
+    if f"tag/{current}" not in seen:
+        yield f"README.md: link to the {current} release page"
 
 
 if __name__ == "__main__":

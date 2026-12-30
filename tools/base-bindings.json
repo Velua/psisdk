@@ -118,6 +118,22 @@
     "sha256": "ad16c04ae3980bd05d5602f4992aec7a9fabd2b01549f4a356f32d640163ecfc",
     "compilerRecord": "rustc.jsonl:555"
   },
+  "libflate2-2ae26b1d657aaa86.rlib": {
+    "package": "flate2",
+    "version": "1.1.4",
+    "features": [
+      "any_impl",
+      "any_zlib",
+      "default",
+      "libz-rs-sys",
+      "miniz_oxide",
+      "rust_backend",
+      "zlib-rs"
+    ],
+    "target": "wasm32-wasip1",
+    "sha256": "4929d6e726badc53d56738e8babd2a2a1435032226d28cb89727d1c1df628d81",
+    "compilerRecord": "rustc.jsonl:496"
+  },
   "libhkdf-07edcf3db97e3688.rlib": {
     "package": "hkdf",
     "version": "0.12.4",

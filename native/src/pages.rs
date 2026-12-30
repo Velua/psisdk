@@ -151,7 +151,7 @@ mod tests {
     fn refuse_unsafe_paths_oversized_sites_and_duplicates() -> Result<()> {
         let tmp = tempfile::tempdir()?;
         let mut stats = Stats::default();
-        for key in ["bin/clpsi", ".git/config", "/outside", "a/../key", "a\\b"] {
+        for key in ["bin/psicl", ".git/config", "/outside", "a/../key", "a\\b"] {
             assert!(stats.write(tmp.path(), key, b"x").is_err());
         }
         stats.write(tmp.path(), "desk.mjs", b"x")?;

@@ -397,6 +397,11 @@
       "3ff4f0f07eb644c330c72e30d0153fbf745587da57edec0356f7dea0c026ac00"
     ],
     [
+      "sdk/cargo/files/403acb1ae2031eb5915ef9a2172e228a92bd79f0d9e0a76e7f09d5372f7ea08d",
+      15691008,
+      "403acb1ae2031eb5915ef9a2172e228a92bd79f0d9e0a76e7f09d5372f7ea08d"
+    ],
+    [
       "sdk/cargo/files/409055d0ff17f7361898a4d0955d51b19abf496f1b38f7b82e998ffd98387a5e",
       1716498,
       "409055d0ff17f7361898a4d0955d51b19abf496f1b38f7b82e998ffd98387a5e"
@@ -510,11 +515,6 @@
       "sdk/cargo/files/52b62ca1ad380d83f018140652b9cc2227af0632228c3afa6f62e23d2de2ec58",
       53828,
       "52b62ca1ad380d83f018140652b9cc2227af0632228c3afa6f62e23d2de2ec58"
-    ],
-    [
-      "sdk/cargo/files/52d4cf6c85e8882ef256b5f5a607fb3aad05d3db10ea49a49e2edc4cad4dae47",
-      12842396,
-      "52d4cf6c85e8882ef256b5f5a607fb3aad05d3db10ea49a49e2edc4cad4dae47"
     ],
     [
       "sdk/cargo/files/532f4a61cbdabf7c886d3776d4404af1becfea4badbb5698b893a491f311d168",
@@ -1524,7 +1524,7 @@
     [
       "sdk/cargo/manifest.json",
       54227,
-      "7210b2f633d34a0533640ded1fd5f565dbd7c12ad2402fb925ebac497285f5f3"
+      "75eab3e6cc5039896dde47e386cac66ad93e3fb47ba426e59610f0df242b64ab"
     ],
     [
       "sdk/cargo/polyfill.wasm",
@@ -1534,7 +1534,7 @@
     [
       "sdk/cargo/prefetch.json",
       14143,
-      "3d87d18b02a794a01dbb3fa6444e2bba4cb309eb06b8e7809e7c3dac8d75818a"
+      "a0514d041a4ee347d04fc15bc43d206257747c733da1645ec61001c7cd954184"
     ],
     [
       "sdk/cargo/psidk.json",

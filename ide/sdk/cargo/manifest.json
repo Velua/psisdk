@@ -692,9 +692,9 @@
       "size": 83494
     },
     {
-      "path": "/deps/libpsibase_client_plugin-becd46fe1aae0ac8.rlib",
-      "sha256": "52d4cf6c85e8882ef256b5f5a607fb3aad05d3db10ea49a49e2edc4cad4dae47",
-      "size": 12842396
+      "path": "/deps/libpsibase_client_plugin-403acb1ae2031eb5.rlib",
+      "size": 15691008,
+      "sha256": "403acb1ae2031eb5915ef9a2172e228a92bd79f0d9e0a76e7f09d5372f7ea08d"
     },
     {
       "path": "/deps/libpsibase_code.rlib",

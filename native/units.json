@@ -104,6 +104,7 @@
     "sdk/cargo/files/3e60573d177c4c6a43fbb3a656e2f651cf1df47c70c6edc7a3895a1fbb921ba6": "sdk/cargo/files/3e60573d177c4c6a43fbb3a656e2f651cf1df47c70c6edc7a3895a1fbb921ba6",
     "sdk/cargo/files/3ead87319f04aabb1b287ccc905877ea1a9b932cc417b3ab272b615398c627e2": "sdk/cargo/files/3ead87319f04aabb1b287ccc905877ea1a9b932cc417b3ab272b615398c627e2",
     "sdk/cargo/files/3ff4f0f07eb644c330c72e30d0153fbf745587da57edec0356f7dea0c026ac00": "sdk/cargo/files/3ff4f0f07eb644c330c72e30d0153fbf745587da57edec0356f7dea0c026ac00",
+    "sdk/cargo/files/403acb1ae2031eb5915ef9a2172e228a92bd79f0d9e0a76e7f09d5372f7ea08d": "sdk/cargo/files/403acb1ae2031eb5915ef9a2172e228a92bd79f0d9e0a76e7f09d5372f7ea08d",
     "sdk/cargo/files/409055d0ff17f7361898a4d0955d51b19abf496f1b38f7b82e998ffd98387a5e": "sdk/cargo/files/409055d0ff17f7361898a4d0955d51b19abf496f1b38f7b82e998ffd98387a5e",
     "sdk/cargo/files/40faf305c449bdaf8f94f56a4b04a26b607dcee71eecb01c8090fd00ee943c9b": "sdk/cargo/files/40faf305c449bdaf8f94f56a4b04a26b607dcee71eecb01c8090fd00ee943c9b",
     "sdk/cargo/files/417ff25a6202c5f8fd212cdea4015c2279292832603ae06e559953907007914e": "sdk/cargo/files/417ff25a6202c5f8fd212cdea4015c2279292832603ae06e559953907007914e",
@@ -381,12 +382,12 @@
     "unit-cpp.mjs": "unit-cpp.mjs"
   },
   "archive": {
-    "bytes": 27567032,
-    "expanded": 126101645,
-    "files": 110,
-    "handle": "bafybeib43cokutv6om7egs6v53gkrebrnpt6gzr7t637bqq72fic2bsm5q",
+    "bytes": 24539028,
+    "expanded": 111181809,
+    "files": 109,
+    "handle": "bafybeigoo6576s2iaeispcljfisyftttpzfio5sg7ejkyo722inx4hazpa",
     "name": "psidk-units.tar.xz",
-    "sha256": "9932d2656bda74c50ff000cbf3832eaa6ecd3f494d6448409b6c24b3925eb0a8"
+    "sha256": "d122666fc3f3a675c6cebb5f50f341140801f78814f8cdf519d4ff92812d37ee"
   },
   "files": {
     "annotations.mjs": "095babea6facdb9600040c91e5abb4358af16110dd4bb900cbb02964f4f1598c",
@@ -437,9 +438,9 @@
     "network/sdk/rust/fs.mjs": "b70559dba78640b5969ab33108e6f7fef5472b806aee430af43a2e8c0815e3eb",
     "network/sdk/rust/libs.mjs": "1165d9cd44cb13335b1f99868120e832131a6fda2df76fc07c975ed809e7e64c",
     "network/sdk/rust/wasi.mjs": "097fdf24173418b7f832e64dfb0719bdf697d836b24031a3c2214bbd8029d802",
-    "network/sdk/unit-inventory.json": "d68225dfce1bd0e0466611e40cd147361b1a2009fd531e26db3eeba2e5dbd18c",
+    "network/sdk/unit-inventory.json": "2ebd320aabfe8c676843947d93e85c7be65b7d30a51ad2a7b78f08da4cd1868c",
     "network/sdk/units-inputs.json": "b33755f2d3dfad5c70b0ae1dc04adb7868ce4789689e529a2bc1c2eb6f501279",
-    "network/sdk/units.lock": "c656923cd93d661b2bbfa325af9e7449418dcd89b0c948734e5fbf5ae1138cd6",
+    "network/sdk/units.lock": "1dec32f1d8b7c525ec26d89c636cd13f5fc21dea090da04ebd249957e11c7144",
     "network/unit-assets.mjs": "c2b50cf09aa3ac03ae0dba6f76f7ed7eb321dbd9c475d47cbdcadf6fe5533855",
     "network/unit-driver.mjs": "7cd882062d98dfe0a79f039a888f5564d0602a9450fb69ef5f46e5effeefcf77",
     "network/unit-hosted.mjs": "4d502f4e9884ff381d52dc97e5365cb8df128782f1032cf4099c87af96a822df",
@@ -543,6 +544,7 @@
     "sdk/cargo/files/3e60573d177c4c6a43fbb3a656e2f651cf1df47c70c6edc7a3895a1fbb921ba6": "3e60573d177c4c6a43fbb3a656e2f651cf1df47c70c6edc7a3895a1fbb921ba6",
     "sdk/cargo/files/3ead87319f04aabb1b287ccc905877ea1a9b932cc417b3ab272b615398c627e2": "3ead87319f04aabb1b287ccc905877ea1a9b932cc417b3ab272b615398c627e2",
     "sdk/cargo/files/3ff4f0f07eb644c330c72e30d0153fbf745587da57edec0356f7dea0c026ac00": "3ff4f0f07eb644c330c72e30d0153fbf745587da57edec0356f7dea0c026ac00",
+    "sdk/cargo/files/403acb1ae2031eb5915ef9a2172e228a92bd79f0d9e0a76e7f09d5372f7ea08d": "403acb1ae2031eb5915ef9a2172e228a92bd79f0d9e0a76e7f09d5372f7ea08d",
     "sdk/cargo/files/409055d0ff17f7361898a4d0955d51b19abf496f1b38f7b82e998ffd98387a5e": "409055d0ff17f7361898a4d0955d51b19abf496f1b38f7b82e998ffd98387a5e",
     "sdk/cargo/files/40faf305c449bdaf8f94f56a4b04a26b607dcee71eecb01c8090fd00ee943c9b": "40faf305c449bdaf8f94f56a4b04a26b607dcee71eecb01c8090fd00ee943c9b",
     "sdk/cargo/files/417ff25a6202c5f8fd212cdea4015c2279292832603ae06e559953907007914e": "417ff25a6202c5f8fd212cdea4015c2279292832603ae06e559953907007914e",
@@ -771,7 +773,6 @@
     "sdk/cargo/files/e0eeb4ec1fd2fc6258c7fd912c7ee3a5d34ea992c6706a5c86cdbad387f59527": "e0eeb4ec1fd2fc6258c7fd912c7ee3a5d34ea992c6706a5c86cdbad387f59527",
     "sdk/cargo/files/e199825f127dba91fe465eb4011d054ac288d4c594928b391e14f13e0cda69ed": "e199825f127dba91fe465eb4011d054ac288d4c594928b391e14f13e0cda69ed",
     "sdk/cargo/files/e2920931e3328e3c9b31fa08904933349bb48951edd4d7cd042719186cb37b09": "e2920931e3328e3c9b31fa08904933349bb48951edd4d7cd042719186cb37b09",
-    "sdk/cargo/files/e3d38182b8c8e8456e51da86163cacd78447a9403dc227f6c43d10d6ab1d8d1f": "e3d38182b8c8e8456e51da86163cacd78447a9403dc227f6c43d10d6ab1d8d1f",
     "sdk/cargo/files/e3e236127659ea5b654bcca7cde463a8df0d0ca21c7463963e85ee61fa863509": "e3e236127659ea5b654bcca7cde463a8df0d0ca21c7463963e85ee61fa863509",
     "sdk/cargo/files/e45ec0f605f8e78fc4545c87a3513b77897143d2f39b87d1051a396d2490ec1a": "e45ec0f605f8e78fc4545c87a3513b77897143d2f39b87d1051a396d2490ec1a",
     "sdk/cargo/files/e526afebdb48e72594075cf1c3eb313290456dfc2445a757e1e287372904ad02": "e526afebdb48e72594075cf1c3eb313290456dfc2445a757e1e287372904ad02",
@@ -808,7 +809,7 @@
     "sdk/cargo/files/fee536598b843d51d5a0107a1ff26a2606f30a821e36d6976af4e497aa87a5d5": "fee536598b843d51d5a0107a1ff26a2606f30a821e36d6976af4e497aa87a5d5",
     "sdk/cargo/files/ff0ae366b522a2ec8f5f6f214380d5937556cb0952ab9a03220054521b8b833f": "ff0ae366b522a2ec8f5f6f214380d5937556cb0952ab9a03220054521b8b833f",
     "sdk/cargo/files/ffce5398a73a93aec6ff87d0e8cd3ea5c55053d45c8ff9c83ea4bc84be488aa9": "ffce5398a73a93aec6ff87d0e8cd3ea5c55053d45c8ff9c83ea4bc84be488aa9",
-    "sdk/cargo/manifest.json": "a00cae606abe7e7ef2b60967ab2f0d3d775582f97084ece68c26b93e8728a50b",
+    "sdk/cargo/manifest.json": "fe9c334decf2293474c99a2393ff4f8ed50c30c5e4cd136ff3e52c48bb841cf5",
     "sdk/cargo/polyfill.wasm": "d543da81463bcc9fe22551fc2146c9dfcb9cc147a1f1d369a64f973975566eae",
     "sdk/cargo/psidk.json": "b5ee1e942eca4ce8090536c29e6cbe749645d7c1095c8c77fa08a18df2d6d8a0",
     "sdk/cargo/service.rs": "e5fac5b7566e73036019efb4bb3ab85f64bf325054be0987538125275b62fdea",
@@ -881,5 +882,5 @@
   },
   "format": 1,
   "profile": "pside-units",
-  "sdk": "58e65ab1214bb4735f6a4bfd0296c22aeec436c01c197a0ed499dc2739c7ffdc"
+  "sdk": "e4777e52806136768baea567d289613b67218515fa735a8896e5abc24030978e"
 }

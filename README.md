@@ -6,17 +6,21 @@ Build the same Psibase app in [PsiDE](ide) and from a terminal. The native Rust 
 
 Use **psidk** for projects on your computer. The canonical executable lives in [native](native). It includes SDK management, release verification, testing, debugging, agent tools and deployment previews.
 
-Use **clpsi** to call a network account’s client plugin and terminal view. Use `clpsi checkers --help` to inspect the client’s checker commands. The [generic client](https://github.com/gofractally/psibase/tree/becb3265e6d1c9854b3ae8d80a005c6088356b3d/rust/clpsi) gives no account a built-in host program. Plugin preflight checks inspect inputs. To prove a release matches its sources, run `psidk verify` or use **Verify** in PsiDE.
+Use **clpsi** to call a network account’s client plugin and terminal view. Use `clpsi checkers --help` to inspect the client’s checker commands. The [generic client](https://github.com/gofractally/psibase/tree/7bcb9f233ad3e6ac648e6627c89936587731245c/rust/clpsi) gives no account a built-in host program. Plugin preflight checks inspect inputs. To prove a release matches its sources, run `psidk verify` or use **Verify** in PsiDE.
+
+## Local build for Psinet
+
+This integration uses the broker-selected transaction API from the 0.3 preview. It also requires the separate package named by the project's `platform.lock`. Psinet supplies its build recipe in `tools/platform` under the `claims` profile. Use this branch's binary and matching compiler packs for these projects. The public preview below is a separate release.
 
 ## Standalone SDK
 
-The [rolling preview](https://github.com/gofractally/psisdk/releases/tag/v0.2.0-preview) has a stable download address. Run `psidk --version` to identify the exact SDK by its digest. Each binary checks its own pinned archive hashes and uses a separate cache for different SDK inputs. Keep the executable and its installed SDK together for offline use. To update, download the current executable into a new directory. If an older executable needs a pack that has changed, use its matching offline archives or update the executable.
+The [rolling preview](https://github.com/gofractally/psisdk/releases/tag/v0.3.0-preview) has a stable download address. Run `psidk --version` to identify the exact SDK by its digest. Each binary checks its own pinned archive hashes and uses a separate cache for different SDK inputs. Keep the executable and its installed SDK together for offline use. To update, download the current executable into a new directory. If an older executable needs a pack that has changed, use its matching offline archives or update the executable.
 
-Download the [Apple Silicon](https://github.com/gofractally/psisdk/releases/download/v0.2.0-preview/psidk-macos-arm64.tar.gz) or [Linux x86-64](https://github.com/gofractally/psisdk/releases/download/v0.2.0-preview/psidk-linux-x86_64.tar.gz) archive and compare it with [SHA256SUMS](https://github.com/gofractally/psisdk/releases/download/v0.2.0-preview/SHA256SUMS). Extract the archive in an empty directory. Linux targets glibc and libgcc on x86-64. The macOS candidate is locally signed and has no Apple notarization.
+Download the [Apple Silicon](https://github.com/gofractally/psisdk/releases/download/v0.3.0-preview/psidk-macos-arm64.tar.gz) or [Linux x86-64](https://github.com/gofractally/psisdk/releases/download/v0.3.0-preview/psidk-linux-x86_64.tar.gz) archive and compare it with [SHA256SUMS](https://github.com/gofractally/psisdk/releases/download/v0.3.0-preview/SHA256SUMS). Extract the archive in an empty directory. Linux targets glibc and libgcc on x86-64. The macOS candidate is locally signed and has no Apple notarization.
 
 ## Verify a live App Store listing
 
-Put the [clpsi client](https://github.com/gofractally/psisdk/releases/tag/v0.2.0-preview) and psidk on your PATH, or keep the executables in the same directory. Keep `vault.wasm` and `supervisor.wasm` beside `clpsi`. If you already use clpsi, your active login is enough.
+Put the [clpsi client](https://github.com/gofractally/psisdk/releases/tag/v0.3.0-preview) and psidk on your PATH, or keep the executables in the same directory. Keep `vault.wasm` and `supervisor.wasm` beside `clpsi`. If you already use clpsi, your active login is enough.
 
 ```sh
 psidk verify @tickets
@@ -75,7 +79,7 @@ Before going offline, install the required compiler packs and import the pinned 
 
 The source ZIP, Git tree and App Store release keep the pins and project-owned files. To verify a downloaded release on another machine, unpack it and run `psidk deps fetch release/source --source CACHE` or choose another supported provider, then run `psidk verify release`. Keep an offline copy of the exports if the project must survive loss of the provider or eviction of local caches.
 
-To compare the two Tickets ledgers, make two working copies of the same source. In one, set `source = "services/tickets.cpp"` in the `[service]` table of `app.toml`. Both versions use Rust components. Verify each release against its own sources. For smaller projects use `install --sdk cpp` or `install --sdk rust`. Use `install --offline DIR` with all four [SDK archives from the same release](https://github.com/gofractally/psisdk/releases/tag/v0.2.0-preview) to install without a network.
+To compare the two Tickets ledgers, make two working copies of the same source. In one, set `source = "services/tickets.cpp"` in the `[service]` table of `app.toml`. Both versions use Rust components. Verify each release against its own sources. For smaller projects use `install --sdk cpp` or `install --sdk rust`. Use `install --offline DIR` with all four [SDK archives from the same release](https://github.com/gofractally/psisdk/releases/tag/v0.3.0-preview) to install without a network.
 
 The [pack manifest](release.json) and [units inventory](native/units.json) pin the exact archives, sizes, file hashes and common dependencies. A units installation reuses the Rust and common packs. For a project with both C++ and Rust targets, install all packs. Use `doctor` to check the installation. `PSIDK_HOME` can select a specific installation.
 
@@ -134,13 +138,13 @@ psidk web
 
 Open the local PsiDE link in a browser. The native Mac and Linux commands run independently of the browser.
 
-The first build fetches the base SDK and the [units profile](https://github.com/gofractally/psisdk/releases/download/v0.2.0-preview/psidk-units.tar.xz). It needs no network account. Subsequent local builds and clean verification can run offline. For a portable offline installation, run `psidk install --sdk units --dest ../sdk` or add `--offline DIR` with the common, Rust and units archives. The SDK stays outside the project. Start the local editor with `../sdk/psidk web`. Standard projects need only the base SDK.
+The first build fetches the base SDK and the [units profile](https://github.com/gofractally/psisdk/releases/download/v0.3.0-preview/psidk-units.tar.xz). It needs no network account. Subsequent local builds and clean verification can run offline. For a portable offline installation, run `psidk install --sdk units --dest ../sdk` or add `--offline DIR` with the common, Rust and units archives. The SDK stays outside the project. Start the local editor with `../sdk/psidk web`. Standard projects need only the base SDK.
 
 The shared reader discovers Rust roles in `app.toml` and orders the crates by their local Cargo dependencies. The pages can include a TypeScript entry and static assets. The units lock selects the compiler, libraries, web bundler and schema tooling. `--profile release` selects build settings within that SDK. The CLI rejects an unsupported lock before interpreting the project layout. A lock records an input fingerprint, independent of where the SDK and project are installed. It never rewrites a project lock during a build.
 
 ## Deployment format
 
-This kit targets the [Psibase revision selected by psinet](https://github.com/gofractally/psibase/tree/becb3265e6d1c9854b3ae8d80a005c6088356b3d). The same folders work on other networks with this Psibase protocol. The release’s `psibase.json` maps each module to the primary account or its subaccount. Files deploys the code and site together. A network may run without an App Store.
+This kit targets the [Psibase revision selected by psinet](https://github.com/gofractally/psibase/tree/7bcb9f233ad3e6ac648e6627c89936587731245c). The same folders work on other networks with this Psibase protocol. The release’s `psibase.json` maps each module to the primary account or its subaccount. Files deploys the code and site together. A network may run without an App Store.
 
 | Module | Account suffix | Sidecar |
 | --- | --- | --- |
