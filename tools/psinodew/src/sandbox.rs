@@ -195,19 +195,19 @@ pub(super) fn advance(
             &[],
             StatedGas::Held,
         );
-        bc.proofs_checked(checked.map_err(msg)?);
+        let checked = checked.map_err(msg)?;
         result["id"] = json!(hex(&psibase::sha256(tx.transaction.bytes())));
         // The signed transaction alone omits its producer's subjective
         // observations (including billed time). Native replay consumes
         // exactly those recorded observations and rechecks all proofs.
         let (trace, ran) = if restoring {
             bc.is_producing.set(false);
-            let run = bc.replay_transaction(tx);
+            let run = bc.replay_transaction(tx, Some(checked));
             bc.is_producing.set(true);
             run
         } else {
             let mut journal = tx.clone();
-            let run = bc.push_transaction(tx, true, true);
+            let run = bc.push_transaction_checked(tx, checked, true, true);
             if run.1.is_ok() {
                 journal.subjectiveData = Some(
                     bc.current
