@@ -14,7 +14,7 @@ SOCKET="$INSTANCE/run/prod/sock"    # For one producer use "$INSTANCE/run/sock"
 python3 -B live/bridge.py serve --socket "$SOCKET" --site "$OUT/live" --port 8774
 ```
 
-Open [the local PWA](http://127.0.0.1:8774/). Wait for **Ready offline** and the first verified block. Install using the browser’s installation control. The service worker stores the five hashed app resources. On startup the app checks IndexedDB before contacting the node. If offline, the saved head remains available. Reconnecting, returning to the page or reopening it triggers a new check. A closed or suspended PWA has no continuous execution guarantee. Stay on the same origin and browser profile and allow browser storage. Eviction or clearing site data removes the local checkpoint.
+Open [the local PWA](http://127.0.0.1:8774/). Wait for **Ready offline** and the first verified block. Install using the browser’s installation control. The service worker stores the five hashed app resources. On startup the app opens its saved database before contacting the node. If offline, the saved head remains available. Reconnecting, returning to the page or reopening it triggers a new check. A closed or suspended PWA has no continuous execution guarantee. Stay on the same origin and browser profile and allow browser storage. Eviction or clearing site data removes the local checkpoint.
 
 The live PWA uses one same-origin endpoint. The Python bridge accesses a private Unix socket. Do not expose access to the socket, a generic admin proxy or the instance directory. A production host needs the same allowlisted GET routes, an authenticated install and a trusted update path for the shell. To embed the worker on your own trusted origin use the packaged client and worker and call the following after creating a replayer.
 
@@ -24,6 +24,7 @@ const follower = run.follow({chainId, policy}, {
     backend: "auto",
     pageBytes: 64 * 1024,
     cacheBytes: 32 * 1024 * 1024,
+    prefetch: false,
     progress: show,
 });
 window.addEventListener("online", follower.wake);
@@ -32,20 +33,28 @@ window.addEventListener("online", follower.wake);
 
 ### Working storage
 
-Choose **Working storage** and **Apply and restart sync** to change the backend. The app remembers durable settings for this chain and genesis policy when browser preferences are available. Changing the backend, page size or cache limit preserves the verified history for the selected validation mode.
+Choose **Working storage** and **Apply and restart sync** to change the backend. The app remembers durable settings for this chain and genesis policy when browser preferences are available. Each backend has its own saved history. Changing the cache limit or prefetch setting preserves the selected history. The page size applies to new databases.
 
 | Backend | Working state | Recovery |
 | --- | --- | --- |
-| `auto` (default) | Origin private file system (OPFS) where available. If the API is unavailable or access is denied, the panel reports the fallback. | IndexedDB |
-| `opfs` | Require a synchronous OPFS handle in the dedicated worker. Stop if it cannot be opened. | IndexedDB |
+| `auto` (default) | Origin private file system (OPFS) where available. If the API is unavailable or access is denied, the panel reports the fallback. | OPFS where available, otherwise IndexedDB |
+| `opfs` | Require a synchronous OPFS handle in the dedicated worker. Stop if it cannot be opened. | OPFS |
 | `indexeddb` | Keep the working database in memory. | IndexedDB |
 | `memory` | Start a fresh test and keep any retry checkpoint in this worker. | No device history is read or changed. Pausing discards the test. Reloading returns to the previous durable settings. |
 
-OPFS page sizes are 16, 32, **64** or 128 KiB. Cache limits are 8, **32**, 64 or 128 MiB. The bold values are defaults. The limit covers cached pages. The rest of Wasm memory, network buffers and browser overhead are additional. **Page cache activity** reports reads, writes, hits, misses, evictions and peak cached bytes. Progress events expose the active `backend`, `fallback`, `memoryBytes` and, for OPFS, `pager` counters and `scratchBytes`.
+OPFS page sizes are 16, 32, **64** or 128 KiB. Cache limits are 8, **32**, 64 or 128 MiB. The bold values are defaults. This budget covers cached pages. Directory entries, decoding buffers and other Wasm memory are additional. **Page cache activity** shows the capacity in use and I/O counters. Progress events include `backend`, `fallback`, `memoryBytes` and, with OPFS, `durable`, `generation`, `databaseBytes`, `manifestBytes` and `pager`. Database size counts both manifests and allocated page slots, including reusable ones.
 
-The [worker host](../opfs.mjs) takes an exclusive handle to one of eight reusable scratch files. It truncates the file before binding a fresh Wasm instance and again on orderly close. An abrupt exit may leave scratch bytes until the next use. Recovery always checks the IndexedDB checkpoint and replays its journal. When the working set fits in the page cache, the scratch file stays empty through saves and offline restores. **State saved** counts the checkpoint and journal independently of scratch space.
+#### Commit and recovery
 
-The worker writes a modified page to OPFS only when it must evict that page to free cache space. It reads the page back on demand. Before a durable commit, it flushes the scratch file only if there have been new writes since the last flush. Saving to IndexedDB leaves resident pages in memory. An OPFS failure stops sync. After freeing space, resume or select **IndexedDB only** to reopen the last committed head. The two durable backends share the same revision check, so a stale window cannot replace a newer head.
+1. The [worker](worker.js) opens a database keyed by chain, genesis policy and validation mode. The [OPFS host](../opfs.mjs) acquires exclusive synchronous handles. A bounded retry allows time for termination of a previous worker. A second writer cannot take over. A network failure during a batch discards the speculative validator.
+2. Evictions and commits write modified pages into free physical slots. Both published generations keep their slots until replaced. Operation 39 requires a finished replay, drains dirty frames without evicting them and flushes the page file. Operation 42 supplies the list of live logical pages.
+3. Only after the verified batch has completed can a new manifest replace the older of two alternating heads. It includes the generation number, logical page map, integrity tags, radix graph, native revision pointers expressed as logical IDs, block IDs and the matching finality record. Each manifest has a SHA-256 checksum. A flush completes publication. No close callback is required.
+4. On reopen the highest intact manifest wins. A torn new manifest leaves the prior one usable. The worker checks the schema version and the logical graph and reconstructs ownership and free spans. It checks chain identity, head, consensus, deployment head, replay policy and finality linkage. A loaded page must match its digest. A bad page stops the validator. A media error, eviction of the whole origin or malicious changes to the trusted local application are outside the crash guarantee.
+5. Operation 40 reads pages as needed. Operation 41 additionally prefetches previously hot pages, up to a quarter of the frames or 1 MiB, whichever is smaller. Reopening does not scan every row. A complete diagnostic root check uses operation 38 separately.
+
+The first use of an empty OPFS database can import an existing verified IndexedDB checkpoint and journal. The old record is cleared only after publication and a revision check. Later IndexedDB sessions have their own progress. Sync stops on a storage failure. After freeing space, resume with the same backend.
+
+This first version rewrites the control directory each commit. Its size and reopen work scale with live objects. The manifest limits combined application metadata to 64 MiB, the radix directory limits address slots to 4,194,304 and the root graph allows 262,144 root records. Data and metadata also depend on available browser quota. A full Wasm image is used only by the [isolated benchmark](../README.md#persistent-reopen-benchmark).
 
 ### What the browser trusts
 
@@ -101,13 +110,13 @@ The worker reuses a leaf buffer. The [incremental native reader](../portable/str
 
 The delta record format uses the node’s own Reader. PSSZ is used for the signed envelopes, header linkage, proofs and snapshot metadata. The verifier hashes the original packed header slice using the native block-ID rules. It also decodes owned consensus objects through `exact_pssz`, which enforces the pinned node’s canonical encoding. There are copies at the JS/Wasm boundary, for split records, and for committed database values.
 
-The cursor exports complete records in pages targeting 1 MiB, with a possible overshoot for the last row and metadata. Operations 29–31 open, drain and finish a hashed checkpoint. Operations 32–34 check the expected hash, consume pages and validate the recovered state. A single strict IndexedDB transaction replaces the previous pages and head. One page write is outstanding at a time. A failure rolls back the replacement. A local snapshot is limited to 1 GiB. The validator, resident pages and other Wasm allocations share a 1 GiB linear memory limit. With paging disabled, the full working database must fit as well.
+For IndexedDB checkpoints and explicit exports, the cursor exports complete records in pages targeting 1 MiB, with a possible overshoot for the last row and metadata. Operations 29–31 open, drain and finish a hashed checkpoint. Operations 32–34 check the expected hash, consume pages and validate the recovered state. A single strict IndexedDB transaction replaces the previous pages and head. One page write is outstanding at a time. A failure rolls back the replacement. A local snapshot is limited to 1 GiB. The validator, resident pages and other Wasm allocations share a 1 GiB linear memory limit. With paging disabled, the full working database must fit as well.
 
 #### Staying current
 
 A saved delta session always extends its own finalized anchor. The bridge overlaps two native reads within each batch and returns complete frames in order. When the live tail is briefly unavailable, an anchored delta session with 32 or fewer blocks outstanding waits for the provider. For a longer gap, a 410 at the start of a batch permits replay of up to 32 signed blocks at a time. The worker checks execution against the authenticated successor’s delta commitment, retries the delta feed and checkpoints the result. Missing headers, required joint certificates or missing blocks for a gap require another source.
 
-The live store key includes the chain, policy and mode. File imports cannot seed these keys. Each strict IndexedDB transaction publishes the verified head, successor, finality record and new checkpoint or journal together. The first successful batch writes a checkpoint. Subsequent journals hold fewer than 32 blocks and less than 8 MiB, including authenticated successors for deltas or signed blocks for execution. A restart checks the checkpoint and replays this tail. A failed fetch discards any partially applied working state. Transport failures retry with bounded backoff. A validation failure stops sync, preserving the last durable state. Inspect the provider before selecting **Resume sync**. A stale writer cannot overwrite a newer transaction.
+The live store key includes the chain, policy and mode. File imports cannot seed these keys. In IndexedDB mode each strict transaction publishes the verified head, successor, finality record and new checkpoint or journal together. The first successful batch writes a checkpoint. Subsequent journals hold fewer than 32 blocks and less than 8 MiB, including authenticated successors for deltas or signed blocks for execution. A restart checks the checkpoint and replays this tail. A failed fetch discards any partially applied working state. Transport failures retry with bounded backoff. A validation failure stops sync, preserving the last durable state. Inspect the provider before selecting **Resume sync**. A stale writer cannot overwrite a newer transaction.
 
 ## Reproduce the checks
 
@@ -125,7 +134,7 @@ python3 -B live/node/test-checkpoint.py
 PSINODEW_SOCKET="$SOCKET" node pwa/verify.mjs "$OUT/live" installed.json --live http://127.0.0.1:8774/
 ```
 
-The OPFS browser checks package the signed local corpus in a disposable profile and require real synchronous OPFS access. The corpus fits in the smallest cache. The tests require zero OPFS page reads, writes, flushes and evictions through checkpoint saves, one-delta continuation and offline journal recovery. They also check backend changes, memory isolation and cleanup. With the API unavailable, requiring OPFS must fail and automatic mode must restore the same saved head from IndexedDB.
+The browser tests migrate a verified IndexedDB checkpoint into OPFS, change cache size, reopen offline and check continuation in all three modes. The [interruption test](opfs-interrupt.mjs) kills dedicated workers after a page write and during a partial manifest write. The [resume test](opfs-resume.mjs) closes and reopens the browser and optionally injects a failed flush. The installed Chrome check independently reads every committed page and verifies its hash while disconnected.
 
 For an installed BFT producer-change test use the [offline gate](node/MESH.md) on the fresh five-node chain. Set `PSINODEW_GATE="$INSTANCE/gate-1"` alongside `PSINODEW_SOCKET` on the installed-app command. The gate signals after the app reopens offline. The controller changes the real producer set and waits for all five nodes before allowing the browser to reconnect. The marker is a test assertion and never enters the validator. Once the native recording finishes, check the signed stream and rejection cases offline.
 
@@ -142,7 +151,7 @@ node live/browser-test.mjs http://127.0.0.1:8774/ before.json after.json webkit.
 
 The comparison harness limits only the discovery height for positive cases, allowing all three modes to compare with the same native state. Its negative cases alter one response or advertise an older head. The installed-app test uses the continuously advancing feed and cuts off the browser’s entire connection while leaving the producer running.
 
-Set `PSINODEW_EXPECT_BFT=1` for the quorum assertions. Also set `PSINODEW_EXPECT_ROTATION=1` for samples before and after replacement, or `PSINODEW_EXPECT_JOINT=1` if the first sample and its successor are both inside the joint interval. Use heights with direct proofs at the sampled block and its successor. The harness restores each mode independently from IndexedDB, then reopens it again after the handoff.
+Set `PSINODEW_EXPECT_BFT=1` for the quorum assertions. Also set `PSINODEW_EXPECT_ROTATION=1` for samples before and after replacement, or `PSINODEW_EXPECT_JOINT=1` if the first sample and its successor are both inside the joint interval. Use heights with direct proofs at the sampled block and its successor. The harness restores each mode independently from its saved database, then reopens it again after the handoff.
 
 ### Check merged imports
 

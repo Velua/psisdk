@@ -170,3 +170,11 @@ patch(delta,'    pub fn bytes(&self, block_id: &Checksum256) -> Result<Option<Ve
     pub fn bytes(&self, block_id: &Checksum256) -> Result<Option<Vec<u8>>> {''')
 
 subprocess.run([sys.executable, HERE/"portable/stream.py", native], check=True)
+with (native/'db.rs').open('a') as f:
+    f.write('''
+impl SharedDatabase {
+    pub fn durable_roots(&self) -> std::result::Result<Vec<u8>, String> {
+        self.imp.trie.encode_roots()
+    }
+}
+''')

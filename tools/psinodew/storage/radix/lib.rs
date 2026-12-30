@@ -24,6 +24,7 @@ mod radix_nodes;
 mod radix_nodes_mut;
 mod radix_type_ids;
 mod session;
+pub use session::image;
 mod smart_address;
 mod versioned;
 

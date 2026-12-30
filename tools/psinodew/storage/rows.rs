@@ -174,6 +174,22 @@ impl DeltaStore {
         p.size -= count;
         Ok(true)
     }
+    pub(super) fn root_pair(&self) -> Result<[Tree; 2], String> {
+        match self {
+            Self::Paged(p, _) => Ok([p.rows.clone(), p.removed.clone()]),
+            _ => Err("Only paged trees have durable addresses".into()),
+        }
+    }
+    pub(super) fn from_roots(rows: Tree, removed: Tree, size: u32) -> Self {
+        Self::Paged(
+            Paged {
+                rows,
+                removed,
+                size,
+            },
+            0,
+        )
+    }
     pub fn freeze(&self) -> View {
         match self {
             Self::Memory(s) => View::Memory(s.freeze()),

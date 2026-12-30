@@ -110,6 +110,57 @@ async function capture(page,state,minimum,producers) {
                         throw Error("Incorrect "+key+" quorum shown");
                 }
             }
+            if (ui.durable) {
+                // Independent reader for the OPFS format. Check the exact
+                // generation displayed, even if another batch just started.
+                const root=await navigator.storage.getDirectory();
+                const key=["v1",ui.chain,ui.policy,ui.mode].join("-");
+                const dir=await (await root.getDirectoryHandle("psinodew-durable")).getDirectoryHandle(key);
+                const file=async name=>(await dir.getFileHandle(name)).getFile();
+                const manifest=await file("head"+(ui.generation%2));
+                const data=new Uint8Array(await manifest.arrayBuffer());
+                const hex=bytes=>Array.from(bytes,x=>x.toString(16).padStart(2,"0")).join("");
+                const hash=async bytes=>hex(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)));
+                const view=new DataView(data.buffer);
+                const int=i=>view.getUint32(i,true);
+                const digest=hex(data.subarray(-32));
+                const readbackHash=await hash(data.subarray(0,-32));
+                const decode=bytes=>new TextDecoder("utf-8",{fatal:true}).decode(bytes);
+                const width=int(4), nameEnd=28+int(16), count=int(24), meta=nameEnd+8*count;
+                if (readbackHash!==digest || int(0)!==0x31574750 || Number(view.getBigUint64(8,true))!==ui.generation ||
+                    decode(data.subarray(28,nameEnd))!==key || meta+int(20)+32!==data.length)
+                    throw Error("Invalid OPFS manifest readback");
+                const directory=meta+4+int(meta);
+                const {row,task,successor}=JSON.parse(decode(data.subarray(meta+4,directory)));
+                if (decode(data.subarray(directory,directory+6))!=="PSNWDB" || data[directory+6]!==1 ||
+                    hex(data.subarray(directory+8,directory+40))!==ui.chain ||
+                    hex(data.subarray(directory+76,directory+108))!==row.id ||
+                    int(directory+108)!==row.number || task.proof.policy!==ui.policy ||
+                    int(directory+117)!==width || int(directory+121)!==count)
+                    throw Error("OPFS tree header mismatch");
+                // Offline only, so none of the physical slots can be reused
+                // during the full check of the durable database.
+                if (state==="offline") {
+                    const chunks=await file("pages");
+                    for (let i=0;i<count;i++) {
+                        const entry=nameEnd+8*i, tag=directory+129+36*i, at=width*int(entry+4);
+                        const page=await chunks.slice(at,at+width).arrayBuffer();
+                        if (int(entry)!==int(tag) || page.byteLength!==width ||
+                            await hash(page)!==hex(data.subarray(tag+4,tag+36)))
+                            throw Error("Invalid persistent page "+i);
+                    }
+                }
+                const {proof}=task;
+                const stored={height:row.number,id:row.id,finalId:successor,finalized:proof.height,
+                    proofId:proof.id,witness:proof.witnessHeight,witnessId:proof.witnessId,consensus:proof.consensus,
+                    producers:proof.producers,signers:proof.signers,required:proof.required,
+                    nextProducers:proof.nextProducers,nextSigners:proof.nextSigners,nextRequired:proof.nextRequired,
+                    nextConsensus:proof.nextConsensus,handoff:task.handoff,base:row.number,
+                    generation:ui.generation,checkpointBytes:manifest.size+count*width,checkpointHash:digest,
+                    readbackHash,pagesChecked:state==="offline"?count:0,journalBytes:0,
+                    nativeRoot:row.nativeRoot,serviceRoot:row.serviceRoot};
+                return {ui,dom,stored};
+            }
             const open=indexedDB.open("psinodew-7bcb9f23");
             const db=await new Promise((resolve,reject)=>{
                 open.onupgradeneeded=()=>open.transaction.abort();

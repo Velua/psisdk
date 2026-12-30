@@ -100,10 +100,14 @@ try {
         assert.equal(r.pager.pageBytes,65536);
         assert.equal(r.pager.cacheBytes,cacheBytes);
         assert(r.pager.peakResidentBytes<=cacheBytes);
-        if (cacheBytes===8<<20) assert(r.pager.evictions>0);
-        if (r.pager.peakResidentBytes<cacheBytes || !r.pager.evictions) {
-            for(const key of ["reads","writes","flushes","evictions","fileBytes"]) assert.equal(r.pager[key],0,key);
-            assert.equal(r.scratchBytes,0);
+        assert(r.durable && r.databaseBytes>0 && r.manifestBytes>0);
+        if (offline) {
+            assert.equal(r.pager.writes,0);
+            assert.equal(r.pager.evictions,0);
+            assert(r.pager.readBytes<r.pager.liveBytes);
+        } else {
+            assert(r.pager.writes>0 && r.pager.flushes>0);
+            if (cacheBytes===8<<20 && !restored) assert(r.pager.evictions>0);
         }
         assert(r.signers.length>=r.required && r.merged.through===through);
         if (restored) assert.equal(r.restored,restored);
@@ -114,13 +118,13 @@ try {
     const version=context.browser().version();
     const start=requests.length;
     if (values.quota) {
-        // Use the same committed checkpoint but a disposable worker. In this
-        // deliberately small cache the restore has to spill before reconnect.
+        // Use the same committed checkpoint but a disposable worker. Fail the
+        // next persistence barrier after replaying the signed continuation.
         await first.locator("#live-toggle").click();
         await first.waitForFunction(()=>document.querySelector("#live-toggle").textContent.includes("Resume"));
         hint=samples[1].height+1;
         quotaFailure=await first.evaluate(()=>new Promise((resolve,reject)=>{
-            const timer=setTimeout(()=>reject(Error("Failed to reach the spill barrier")),60000);
+            const timer=setTimeout(()=>reject(Error("Failed to reach the OPFS barrier")),60000);
             const failure='FileSystemSyncAccessHandle.prototype.flush=function(){throw new DOMException("Simulated disk full","QuotaExceededError");};\n';
             const probe=createReplayer(validator,failure+bundle.worker);
             const run=probe.follow(network,{backend:"opfs",pageBytes:65536,cacheBytes:8<<20,progress:async e=>{

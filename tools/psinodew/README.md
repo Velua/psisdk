@@ -1,6 +1,6 @@
 # psinodew · Live delta sync and offline block replay
 
-Use the [live Psinet PWA](live/README.md) to follow a signed CFT or BFT chain. The finality panel shows the current committee, verified signers, quorum and most recent producer change. The browser verifies finality and advances a local IndexedDB checkpoint. It can reopen while disconnected and resume when the node returns. A trusted install supplies the chain and genesis policy pins. No signing keys or document access are required.
+Use the [live Psinet PWA](live/README.md) to follow a signed CFT or BFT chain. The finality panel shows the current committee, verified signers, quorum and most recent producer change. The browser verifies finality and commits each verified batch to a local PsiTri database. It can reopen while disconnected and resume when the node returns. A trusted install supplies the chain and genesis policy pins. No signing keys or document access are required.
 
 ## Local file replay
 
@@ -38,13 +38,13 @@ Suppose the trusted head was 32. Delta sync persisted block 31 and the ID of hea
 
 Under **Working storage**, **Auto** selects the origin private file system (OPFS) when the dedicated worker can open a synchronous file handle. The [storage settings](live/README.md) also offer required OPFS, an in-memory database with IndexedDB recovery, and a memory-only test mode. The local file replay panel keeps its existing in-memory engine.
 
-The [storage adapter](storage/rows.rs) uses the pinned [PsiTri radix engine](storage/radix/stage.py) for both pending changes and committed rows in paged mode. Independent snapshots share immutable objects. A single worker owns the [object heap](storage/heap.rs) and an exclusive scratch file. Each read returns an owned key or value. Native traversal code can borrow its operation's copies. A later read can evict any page without invalidating previous results.
+The [storage adapter](storage/rows.rs) uses the pinned [PsiTri radix engine](storage/radix/stage.py) for both pending changes and committed rows in paged mode. Independent snapshots share immutable objects. A single worker owns the [object heap](storage/heap.rs) and exclusive access to its OPFS database. Each read returns an owned key or value. Native traversal code can borrow its operation's copies. A later read can evict any page without invalidating previous results.
 
-The default cache can hold 32 MiB of 64 KiB pages. The budget is a ceiling. Frames are allocated as needed. The worker opens a private scratch handle during setup, but reads and writes no OPFS pages as long as the working set fits. An IndexedDB commit never forces resident data into OPFS.
+The default cache can hold 32 MiB of 64 KiB pages. Frames are allocated as needed. A sparse directory maps addresses within 32 MiB segments. A miss reads the requested page and verifies its SHA-256 digest. Aging frequency counters protect up to three quarters of the cache. Recent accesses get a second chance. Under pressure scans recycle about five percent of the frames.
 
-A sparse directory resolves logical addresses in 32 MiB segments. A miss loads only the requested page. The cache protects frequently reused pages with aging counters, up to three quarters of capacity. A clock gives recent accesses a second chance. The cache uses every vacant frame before evicting a page. Under pressure, scans recycle a window of about five percent of frames to protect hot pages. Only eviction writes dirty pages. A commit flushes any previous spills. When the last reference to an object is released, whole pages that become vacant lose their cached data and integrity tags. Each reload checks the page against an in-memory digest.
+The [commit path](src/durable.rs) flushes dirty pages without evicting them. It saves the [radix control blocks](storage/radix/image.rs), [root graph](storage/radix/database.rs) and finality record in the same generation. A new worker can resume immediately after the last complete generation, even after a forced termination. It reconstructs the address map and reference counts without reinserting the rows. It reads the head and authorization state on demand. **On reopen** can also warm up to 1 MiB of frequently reused pages.
 
-A new session clears the scratch file and reconstructs the tree from verified IndexedDB records. OPFS limits page residency while IndexedDB supplies atomic recovery. Other memory use includes object references, the page directory, integrity tags, the current operation's decoded objects, and the Wasm runtime. A chain can exceed the cache size. The 1 GiB linear memory limit and local checkpoint size limit still apply.
+See the [recovery protocol](live/README.md#working-storage) for the fault model, size limits, migration and fallback behavior. The validator, page cache and control blocks share the 1 GiB linear memory budget. The chain can exceed the cache size.
 
 ## Replay paths
 
@@ -154,4 +154,18 @@ node live/opfs-resume.mjs "$OUT/resume" "$CAPTURE" chromium --quota > resume.jso
 node live/opfs-resume.mjs "$OUT/resume" "$CAPTURE" chromium --cache-mib=64 > fits-resume.json
 ```
 
-The benchmark rotates page order and defaults to an 8 MiB cache to exercise eviction. Use `--cache-mib=8|32|64|128` to test larger budgets. Each phase with spare capacity must show zero reads, writes, flushes, evictions and scratch bytes. It includes checkpoint proof and transfer, import, two signed tails with root checks, and any required flush of evicted pages. Compilation, setup, additional digest scans and snapshot export are outside the sync timer. Each trial compares the native and service roots and the block ID at both heights. The separate resume test exercises the packaged PWA, including actual IndexedDB commits, closing the entire browser, offline reopen, delta-only catch-up and a second offline reopen. The optional `--quota` probe forces a flush error in a separate 8 MiB worker and checks that the last committed state survives.
+The isolated scratch pager benchmark rotates page order and defaults to an 8 MiB cache to exercise eviction. Use `--cache-mib=8|32|64|128` to test larger budgets. Each phase with spare capacity must show zero reads, writes, flushes, evictions and scratch bytes. It includes checkpoint proof and transfer, import, two signed tails with root checks, and any required flush of evicted pages. Compilation, setup, additional digest scans and snapshot export are outside the sync timer. Each trial compares the native and service roots and the block ID at both heights. The separate resume test exercises the packaged PWA, including actual OPFS commits, closing the entire browser, offline reopen, delta-only catch-up and a second offline reopen. The optional `--quota` probe forces a flush error in a separate 8 MiB worker and checks that the last committed state survives.
+
+### Persistent reopen benchmark
+
+Use the same signed captures as above. For the multi-producer capture supply `--bft`. The interruption test uses that chain. The image benchmark accepts either chain. Each capture has its own independent native state samples.
+
+```sh
+node live/opfs-interrupt.mjs "$OUT/resume" "$CAPTURE" chromium
+node live/opfs-image-bench.mjs "$OUT/psinodew.wasm" "$CAPTURE" chromium 5 --bft --cache-mib=8
+node live/opfs-image-bench.mjs "$OUT/psinodew.wasm" "$CAPTURE" chromium 5 --bft --cache-mib=32
+```
+
+The harness rotates on-demand reads, bounded prefetch and a quiescent full Wasm memory image. Reopens use separate workers and instances with the same compiled module. Timings start inside the worker and include opening the files, instantiation and validating the recovered head. File system caches may be warm. The test measures both an immediate five-delta continuation and a separate run with an initial full root scan. It compares both roots, block IDs and the final export. HTTP transfer is outside the continuation timer.
+
+The experimental memory image is private to the disposable test origin. It requires the exact module and OPFS generation, a quiescent stack and unchanged table, and a trusted parent retaining the image digest. It still needs the database for pages outside memory. The production PWA never saves or restores executable runtime images.

@@ -21,7 +21,7 @@
 <option value="memory">Memory only · test</option>
 </select></label>
 <div id="live-paging">
-<label class="label">Page size
+<label class="label">Page size for new databases
 <select id="live-page">
 <option value="16">16 KiB</option>
 <option value="32">32 KiB</option>
@@ -35,13 +35,18 @@
 <option value="64">64 MiB</option>
 <option value="128">128 MiB</option>
 </select></label>
+<label class="label">On reopen
+<select id="live-warm">
+<option value="cold">Read pages as needed</option>
+<option value="hot">Prefetch hot pages · up to 1 MiB</option>
+</select></label>
 </div>
 <small id="live-storage-rule"></small>
 <button id="live-apply" class="run">Apply and restart sync</button>
 </details>
 <details><summary>About this connection</summary>
 <p>For a fresh delta sync this device checks the signed checkpoint proof and the contents of every merged file. It checks every header link after that checkpoint. During catch-up, one verified commit covers earlier blocks in the same chain. Producer changes are checked separately. BFT requires a quorum from each active group. CFT uses the producer’s signed commit height. A provider can delay or withhold newer blocks.</p>
-<p>Each validation mode has its own verified checkpoints and journal in IndexedDB. OPFS holds temporary working pages. Closing the window pauses work. Browser storage can be evicted.</p>
+<p>OPFS saves the database after each verified batch. On restart it opens the latest complete generation. Each chain, validation mode and storage backend has separate progress. Closing the window pauses sync. The browser can evict local data.</p>
 </details>
 </aside>
 <section class="panel">

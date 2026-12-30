@@ -82,6 +82,7 @@ publish = false
     for module in ('memory.rs', 'accounting.rs', 'walked.rs', 'layout.rs'):
         shutil.copyfile(native / 'src' / module, src / module)
     shutil.copyfile(HERE / 'storage.rs', src / 'lib.rs')
+    shutil.copyfile(HERE / 'radix/database.rs', src / 'roots.rs')
     shutil.copyfile(HERE / 'tests.rs', src / 'tests.rs')
     code = (native / 'src/psitri_storage.rs').read_text()
 

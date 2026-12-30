@@ -5,12 +5,19 @@
 use crate::heap::Blob;
 use crate::radix_engine_mut::children;
 use crate::{config, AllocHeader, Error, HeaderType, PtrAddress, Result, CACHELINE_SIZE};
-use std::cell::OnceCell;
+use std::cell::{Cell, OnceCell};
+
+#[path = "image.rs"]
+pub mod image;
 use std::collections::BTreeMap;
 
 pub(crate) const FRESH_ALLOCATION_CAPACITY: u32 = config::MAX_OBJECT_SIZE as u32;
 
 struct Entry {
+    ty: HeaderType,
+    keys: u16,
+    // A cold object is checked against the directory at first access.
+    cold: Cell<bool>,
     refs: u32,
     blob: Blob,
     children: Box<[PtrAddress]>,
@@ -114,12 +121,18 @@ impl<'a> Reader<'a> {
         let mut bucket = &self.arena[addr.0 as usize % self.arena.len()];
         loop {
             if bucket.0.get().is_none() {
-                let bytes = self
-                    .store
-                    .entry(addr)?
-                    .blob
-                    .read()
-                    .map_err(Error::corrupt)?;
+                let entry = self.store.entry(addr)?;
+                let bytes = entry.blob.read().map_err(Error::corrupt)?;
+                if entry.cold.get() {
+                    let obj = Object::checked(addr, &bytes)?;
+                    if obj.header_type() != entry.ty
+                        || image::keys(obj)? != entry.keys
+                        || children(obj)?.as_slice() != entry.children.as_ref()
+                    {
+                        return Err(Error::corrupt("radix directory disagrees with object"));
+                    }
+                    entry.cold.set(false);
+                }
                 bucket
                     .0
                     .set(Box::new(Cached {
@@ -280,11 +293,15 @@ impl<'s> AllocatorSession<'s> {
     pub(crate) fn publish(&mut self) -> Result<()> {
         let mut ready = Vec::with_capacity(self.drafts.len());
         for (&addr, node) in &self.drafts {
-            let children = children(Object::checked(addr, &node.bytes)?)?.into_boxed_slice();
+            let obj = Object::checked(addr, &node.bytes)?;
+            let children = children(obj)?.into_boxed_slice();
             let blob = Blob::new(&node.bytes).map_err(Error::corrupt)?;
             ready.push((
                 addr,
                 Entry {
+                    ty: obj.header_type(),
+                    keys: image::keys(obj)?,
+                    cold: Cell::new(false),
                     refs: node.refs,
                     children,
                     blob,

@@ -76,17 +76,19 @@ try {
         assert.equal(result.height,height);
         assert.equal(result.restored,restored);
         if (backend==="opfs") {
-            // The complete working set fits even at 8 MiB. Saving a checkpoint
-            // and replaying its journal must leave resident pages in memory.
             const {pager}=result;
+            assert(result.durable && result.generation>0 && result.databaseBytes>0 && result.manifestBytes>0);
             assert(result.stored>0 && pager.peakResidentBytes>0 && pager.peakResidentBytes<=pager.cacheBytes);
-            for (const key of ["reads","writes","flushes","evictions","readBytes","writeBytes","fileBytes"])
-                assert.equal(pager[key],0,mode+" "+result.state+" block "+height+" OPFS "+key);
-            assert.equal(result.scratchBytes,0,"Unexpected scratch file data");
+            assert.equal(pager.evictions,0);
+            if (height===restored && !result.migrated) {
+                assert.equal(pager.writes,0);
+                assert.equal(pager.flushes,0);
+                assert(pager.reads>0);
+            } else assert(pager.writes>0 && pager.flushes>0);
         }
         for (const key of ["id","serviceRoot","nativeRoot"]) assert.equal(result[key],blocks[height-2][key]);
         records.push({backend,height,restored,mode,state:result.state,id:result.id,pager:result.pager,
-            scratchBytes:result.scratchBytes,memoryBytes:result.memoryBytes});
+            generation:result.generation,migrated:result.migrated,databaseBytes:result.databaseBytes,memoryBytes:result.memoryBytes});
         assert((await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)),"Layout overflows");
         return result;
     }
@@ -122,26 +124,17 @@ try {
         }),backend);
     }
 
+    await page.addInitScript(key=>{
+        if (!localStorage.getItem(key)) localStorage.setItem(key,JSON.stringify({backend:"indexeddb"}));
+    },"psinodew.mode."+chainId+"."+policy+".storage");
     await page.goto(origin);
-    const fresh=await verify("opfs",7,null);
-    assert.equal(fresh.pager.pageBytes,64<<10);
-    assert.equal(fresh.pager.cacheBytes,32<<20);
-    assert.match(await page.locator("#live-storage").innerText(),/OPFS working file.*IndexedDB checkpoints/);
-
-    // Pause must release and truncate scratch. Switch durable backends with
-    // no connection. Neither needs a second download to restore the same head.
+    // Simulate a verified IndexedDB checkpoint from a previous version.
+    await verify("indexeddb",7,null);
     await page.locator("#live-toggle").click();
-    await page.waitForFunction(async()=>{
-        try {
-            const dir=await (await navigator.storage.getDirectory()).getDirectoryHandle("psinodew-scratch");
-            return (await (await dir.getFileHandle("live-0")).getFile()).size===0;
-        } catch { return false; }
-    });
-    hint=10;
     const required=await withoutOPFS("opfs");
     assert.equal(required.state,"error");
     assert.match(required.message,/Cannot open OPFS/);
-    offline=true;
+    hint=10; offline=true;
     const fallback=await withoutOPFS("auto");
     assert.equal(fallback.state,"offline",fallback.message);
     assert(fallback.fallback && fallback.backend==="indexeddb" && fallback.restored===7);
@@ -149,11 +142,20 @@ try {
     await verify("indexeddb",7,7);
     await apply("opfs",16,8);
     const small=await verify("opfs",7,7);
+    assert(small.migrated);
+    assert.match(await page.locator("#live-storage").innerText(),/OPFS database.*Imported IndexedDB/);
     assert.equal(small.pager.pageBytes,16<<10);
     assert.equal(small.pager.cacheBytes,8<<20);
 
+    // New cache budget applies immediately. The saved geometry wins.
+    await apply("opfs",64,32);
+    const same=await verify("opfs",7,7);
+    assert.equal(same.pager.pageBytes,16<<10);
+    assert.equal(same.pager.cacheBytes,32<<20);
+    assert.equal(same.generation,small.generation);
+
     // A temporary worker cannot overwrite the saved head. On reload the
-    // durable session must extend via one delta and reopen the journal.
+    // durable session must extend via one delta and reopen the new head.
     offline=false;
     await apply("memory");
     await verify("memory",8,null);
@@ -162,7 +164,7 @@ try {
     const extended=await verify("opfs",8,7);
     assert.equal(extended.pager.pageBytes,16<<10);
     assert.deepEqual(requests.slice(prior).filter(p=>p.includes("/delta/")),["/sync/delta/8/1"]);
-    offline=true;
+    hint=10; offline=true;
     await page.reload();
     await verify("opfs",8,8);
 

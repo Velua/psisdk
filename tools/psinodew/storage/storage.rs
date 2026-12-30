@@ -1,18 +1,20 @@
 pub mod accounting;
+mod delta_store;
 #[allow(dead_code)]
 mod memory_delta;
-mod delta_store;
 pub use webtri::heap as pager;
 pub mod layout;
 pub mod memory;
 #[allow(dead_code)]
 mod merged_cursor;
+mod roots;
 mod walked;
 use adb::{KvCursor, MergeableCursor};
 use delta_store as psitri;
 use delta_store::{DeltaStore, PooledDeltaStore};
 use memory::Seek;
 use merged_cursor::{EmptyCursor, MergedCursor};
+pub use roots::{clear_staged_open, stage_open};
 use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -478,7 +480,11 @@ impl Database {
                 publish: true,
             }),
         };
-        db.start_write_session().set_top_root(SharedRoot::null())?;
+        if let Some(image) = roots::take_staged() {
+            db.restore_roots(&image).map_err(Error::runtime)?;
+        } else {
+            db.start_write_session().set_top_root(SharedRoot::null())?;
+        }
         Ok(db)
     }
     pub fn clone_view(&self) -> Result<Self> {

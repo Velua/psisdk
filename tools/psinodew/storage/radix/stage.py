@@ -89,7 +89,7 @@ publish = false
 """)
     for name, code in modules.items():
         (src / name).write_text(code)
-    for name in ('lib.rs', 'session.rs', 'tests.rs'):
+    for name in ('lib.rs', 'session.rs', 'image.rs', 'tests.rs'):
         shutil.copyfile(HERE / name, src / name)
 
 

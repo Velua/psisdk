@@ -74,10 +74,10 @@ async function start(offline) {
         addEventListener("live-progress",event=>{
             const {state,id,height,finalized,finalId,serviceRoot,nativeRoot,chain,mode,restored,
                 policy,producer,witness,witnessId,consensus,producers,signers,required,
-                nextProducers,nextSigners,nextRequired,nextConsensus,handoff}=event.detail;
+                nextProducers,nextSigners,nextRequired,nextConsensus,handoff,backend,durable,generation,databaseBytes,pager,prefetched}=event.detail;
             window.__observed.push({state,id,height,finalized,finalId,serviceRoot,nativeRoot,chain,
                 mode,restored,policy,producer,witness,witnessId,consensus,producers,signers,required,
-                nextProducers,nextSigners,nextRequired,nextConsensus,handoff});
+                nextProducers,nextSigners,nextRequired,nextConsensus,handoff,backend,durable,generation,databaseBytes,pager,prefetched});
             if (window.__observed.length>80) window.__observed.shift();
         });
     });

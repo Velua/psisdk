@@ -257,7 +257,7 @@ async function advance(config,store,validator,hint,report) {
     if (deltaOnly) {
         for (let n=after+(initial?1:2);n<=proof.height;n++) invoke(1,headers.get(n));
     }
-    let compact=!previous || end-previous.base.height>=32;
+    let compact=store.durable || !previous || end-previous.base.height>=32;
     let journalBytes=previous?.journalBytes ?? 0;
     const journal=[], rows=[];
     let rebuilt=0;
@@ -285,9 +285,9 @@ async function advance(config,store,validator,hint,report) {
     if (head.anchor!==tip || head.id!==row.id || head.height!==end || row.number!==end)
         throw Error("Unconfirmed state transition");
     if (stopping) return false;
-    // Check all scratch writes before attempting the durable transaction.
+    // Detect failed evictions before publishing the next generation.
     validator.inspect(true);
-    const snapshot=compact?savePages(invoke):null;
+    const snapshot=compact && !store.durable?savePages(invoke):null;
     task.verifiedAt=Date.now();
     await store.commit(task,row,deltaOnly?tip:null,snapshot,null,null,true,0,journal);
     validator.inspect();
@@ -308,7 +308,7 @@ async function workingFile() {
     throw Error("All OPFS workers are busy. Close another window or select IndexedDB only.");
 }
 
-async function liveValidator({wasm,backend="auto",pageBytes=64<<10,cacheBytes=32<<20}) {
+async function liveValidator({wasm,durableName,backend="auto",pageBytes=64<<10,cacheBytes=32<<20}) {
     if (!["auto","opfs","indexeddb","memory"].includes(backend) ||
         ![16384,32768,65536,131072].includes(pageBytes) || ![8<<20,32<<20,64<<20,128<<20].includes(cacheBytes))
         throw Error("Invalid working storage settings");
@@ -316,7 +316,11 @@ async function liveValidator({wasm,backend="auto",pageBytes=64<<10,cacheBytes=32
     const info={backend,fallback:false};
     if (backend==="auto" || backend==="opfs") {
         try {
-            file=await workingFile();
+            file=durableName ? await openDurablePager(durableName,pageBytes) : await workingFile();
+            if (durableName) {
+                info.durable=true;
+                pageBytes=file.pageBytes;
+            }
             info.backend="opfs";
         } catch (error) {
             if (backend!=="auto" || !["NotSupportedError","SecurityError","NotAllowedError"].includes(error.name))
@@ -326,16 +330,20 @@ async function liveValidator({wasm,backend="auto",pageBytes=64<<10,cacheBytes=32
         }
     }
     try {
-        const {instance}=await WebAssembly.instantiate(wasm,{
+        const compiled=await WebAssembly.instantiate(wasm,{
             pager:file?.imports??noPager,
             clock:{monotonic_ms:()=>performance.now(),unix_ms:()=>Date.now()}
         });
-        const api=instance.exports;
+        const api=(compiled.instance??compiled).exports;
         const invoke=validatorAPI(api);
         function inspect(flush=false) {
             if (file) {
                 info.pager=invoke(flush?37:36);
-                info.scratchBytes=file.size();
+                if (durableName) {
+                    info.databaseBytes=file.totalBytes;
+                    info.manifestBytes=file.manifestBytes;
+                    info.generation=file.generation;
+                } else info.scratchBytes=file.size();
             }
             info.memoryBytes=api.memory.buffer.byteLength;
         }
@@ -347,7 +355,7 @@ async function liveValidator({wasm,backend="auto",pageBytes=64<<10,cacheBytes=32
             invoke(35,new Uint8Array(settings.buffer));
         }
         inspect();
-        return {info,invoke,inspect,file,close:()=>file?.close()};
+        return {info,invoke,inspect,file,api,close:()=>file?.close()};
     } catch (error) {
         file?.close();
         throw error;
@@ -387,6 +395,54 @@ class MemoryStore {
     }
 }
 
+// The sealed OPFS manifest contains this finality record and the corresponding
+// tree directory. A single publication advances both or neither. No delta log
+// or linear-memory snapshot is required to reopen it.
+class DurableStore {
+    durable=true;
+    state={};
+    constructor(validator) {
+        this.validator=validator;
+        const meta=validator.file.metadata;
+        if (!meta) return;
+        if (meta.length<5) throw Error("Short OPFS checkpoint");
+        const n=new DataView(meta.buffer,meta.byteOffset).getUint32(0,true);
+        if (n>1<<20 || n>=meta.length-4) throw Error("Invalid OPFS finality record");
+        this.record(JSON.parse(decode.decode(meta.subarray(4,4+n))));
+        this.directory=meta.subarray(4+n);
+    }
+    close() {}
+    record({task,row,successor}) {
+        const {file}=this.validator;
+        const base={height:row.number,id:row.id,successor,bytes:file.totalBytes};
+        this.state={rev:file.generation,head:{task,row,successor,base,journalBytes:0}};
+    }
+    restore(prefetch) {
+        const {task,row}=this.state.head;
+        const {invoke,info}=this.validator;
+        const r=invoke(prefetch?41:40,this.directory);
+        this.directory=null;
+        if (r.anchor!==task.tip || r.chain!==task.chain || r.through!==task.through ||
+            r.transition!==task.transition || r.height!==row.number || r.id!==row.id)
+            throw Error("OPFS tree and saved finality disagree");
+        info.prefetched=r.prefetched;
+    }
+    async commit(task,row,successor) {
+        const {file,invoke}=this.validator;
+        const record={task,row,successor};
+        const bytes=new TextEncoder().encode(JSON.stringify(record));
+        if (bytes.length>1<<20) throw Error("Excessive finality metadata");
+        const directory=invoke(39);
+        const meta=new Uint8Array(4+bytes.length+directory.length);
+        new DataView(meta.buffer).setUint32(0,bytes.length,true);
+        meta.set(bytes,4);
+        meta.set(directory,4+bytes.length);
+        const pages=invoke(42);
+        await file.commit(meta,new Uint32Array(pages.buffer,pages.byteOffset,pages.length/4));
+        this.record(record);
+    }
+}
+
 async function follow(config) {
     const {chain,mode,policy,base}=config;
     if (!["full","transition","delta"].includes(mode) || !/^[0-9a-f]{64}$/.test(policy) ||
@@ -420,9 +476,18 @@ async function follow(config) {
                 if (!validator) {
                     validated=false;
                     store?.close();
-                    store=memory??await NodeStore.open(chain,mode!=="delta","live/"+policy+"/"+mode);
-                    validator=await liveValidator(config);
-                    const {invoke}=validator;
+                    const durableName="v1-"+chain+"-"+policy+"-"+mode;
+                    validator=await liveValidator({...config,durableName});
+                    const {invoke,info,file}=validator;
+                    const legacy=()=>NodeStore.open(chain,mode!=="delta","live/"+policy+"/"+mode);
+                    store=info.durable ? new DurableStore(validator) : memory??await legacy();
+                    let migrating=false;
+                    if (info.durable && !file.generation && self.indexedDB &&
+                        (!indexedDB.databases || (await indexedDB.databases()).some(d=>d.name===NODE_DB))) {
+                        const old=await legacy();
+                        if (old.state.head) { store=old; migrating=true; }
+                        else old.close();
+                    }
                     const head=store.state.head;
                     if (head) {
                         const {task,row,successor}=head, proof=task.proof;
@@ -430,9 +495,22 @@ async function follow(config) {
                             task.chain!==chain || task.transition!==(mode==="transition") ||
                             task.deltaOnly!==(mode==="delta") || proof.height!==row.number+(task.deltaOnly?1:0) ||
                             proof.id!==(task.deltaOnly?successor:row.id)) throw Error("Inconsistent saved finality");
-                        invoke(task.transition?14:0,pins(chain,task.tip,task.through));
-                        await recover(store,invoke,task);
-                        invoke(task.deltaOnly?5:4);
+                        if (store.durable) store.restore(config.prefetch===true);
+                        else {
+                            invoke(task.transition?14:0,pins(chain,task.tip,task.through));
+                            await recover(store,invoke,task);
+                            invoke(task.deltaOnly?5:4);
+                            if (migrating) {
+                                const next=new DurableStore(validator);
+                                await next.commit(task,row,successor);
+                                // Delete only after the verified OPFS commit and
+                                // only if the old IndexedDB revision still matches.
+                                try { await store.clear(); } catch { info.legacyRetained=true; }
+                                store.close();
+                                store=next;
+                                info.migrated=true;
+                            }
+                        }
                         validator.inspect();
                         validated=true;
                         restored??=row.number;

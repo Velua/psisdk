@@ -16,12 +16,14 @@ if (network) {
         if (Object.hasOwn(rules,last)) selector.value=last;
     } catch {}
     const backend=element("live-backend"), page=element("live-page"), cache=element("live-cache");
+    const warm=element("live-warm");
     const storageKey=preference+".storage";
     function settings() {
-        return {backend:backend.value,pageBytes:Number(page.value)*1024,cacheBytes:Number(cache.value)*1048576};
+        return {backend:backend.value,prefetch:warm.value==="hot",pageBytes:Number(page.value)*1024,cacheBytes:Number(cache.value)*1048576};
     }
     try {
         const selected=JSON.parse(localStorage.getItem(storageKey));
+        if (selected?.prefetch!==undefined) warm.value=selected.prefetch?"hot":"cold";
         for (const [control,value] of [[backend,selected?.backend],[page,selected?.pageBytes/1024],
                                       [cache,selected?.cacheBytes/1048576]]) {
             if (value!=="memory" && Array.from(control.options).some(o=>o.value===String(value)))
@@ -35,7 +37,7 @@ if (network) {
         label("live-storage-rule",test ?
             "This test starts fresh and leaves saved history untouched. Pausing discards it. Reload to return to saved history." :
             ram ? "Keep working state in memory. Restore and save verified checkpoints in IndexedDB." :
-            "Use temporary OPFS pages and save verified checkpoints in IndexedDB. The cache limit applies only to pages.");
+            "Reopen the saved OPFS database directly. Existing databases keep their page size. The cache limit applies only to pages.");
     }
     explainStorage();
     backend.onchange=explainStorage;
@@ -54,13 +56,14 @@ if (network) {
         follower=null;
         label("live-toggle","Resume sync");
     }
-    function showStorage({backend,fallback,pager,memoryBytes,scratchBytes}) {
+    function showStorage({backend,fallback,pager,memoryBytes,databaseBytes,generation,prefetched,migrated}) {
         element("live-pager").hidden=!pager;
         const test=backend==="memory";
         label("live-stored-label",test?"Test state":"State saved");
         if (pager) {
-            label("live-storage","OPFS working file · "+formatBytes(scratchBytes)+" · "+
-                (pager.pageBytes/1024)+" KiB pages · "+(pager.cacheBytes/1048576)+" MiB cache · IndexedDB checkpoints");
+            label("live-storage","OPFS database · generation "+generation+" · "+formatBytes(databaseBytes)+" · "+
+                (pager.pageBytes/1024)+" KiB pages · "+(pager.cacheBytes/1048576)+" MiB cache"+
+                (prefetched?" · "+prefetched+" pages prefetched":"")+(migrated?" · Imported IndexedDB checkpoint":""));
             label("live-io",pager.reads.toLocaleString()+" reads ("+formatBytes(pager.readBytes)+") · "+
                 pager.writes.toLocaleString()+" writes ("+formatBytes(pager.writeBytes)+")");
             label("live-resident",pager.hits.toLocaleString()+" hits · "+pager.misses.toLocaleString()+
@@ -122,7 +125,7 @@ if (network) {
             checking:data.phase==="proof"?"Verifying the checkpoint and producer history…":
                 data.phase==="set"?"Loading merged changes through block "+data.at.toLocaleString()+(data.received?" · "+formatBytes(data.received):"")+"…":
                 data.at ? (data.phase==="headers"?"Checking header links · block ":data.phase==="rebuild"?"Rebuilding pruned delta from signed block ":"Applying block ")+data.at+" of "+data.hint+"…":"Checking for finalized blocks…",
-            restored:"Local checkpoint restored. Checking for new blocks…",
+            restored:data.durable?"Database reopened. Checking for new blocks…":"Local checkpoint restored. Checking for new blocks…",
             offline:(data.id?"Showing saved progress. ":"")+"Sync will resume when the node is reachable.",
             paused:storage.backend==="memory"?"Test state discarded. Saved history is unchanged.":
                 "Saved progress will be available on this device.",

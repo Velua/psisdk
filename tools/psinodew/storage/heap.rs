@@ -1,6 +1,6 @@
 //! Single-owner PsiTri page heap. Logical addresses never name a cache slot.
 //! Object reads are owned. Nothing lent to an engine operation aliases an
-//! evictable frame. The durable chain head is published separately by NodeStore.
+//! evictable frame. The OPFS host publishes pages and the chain head together.
 use sha2::{Digest, Sha256};
 use std::{
     cell::RefCell,
@@ -334,7 +334,6 @@ impl Heap {
         s.dirty = false;
         Ok(())
     }
-    // OPFS is a spill file. Only IndexedDB owns the durable checkpoint.
     // Report failures of preceding evictions without writing resident pages.
     fn flush(&mut self) -> Result<()> {
         if self.pending_writes {
@@ -489,6 +488,109 @@ impl Heap {
     }
 }
 
+fn with_heap<T>(f: impl FnOnce(&mut Heap) -> Result<T>) -> Result<T> {
+    check()?;
+    let heap = ACTIVE.with_borrow(|a| a.clone()).ok_or("No page cache")?;
+    let mut h = heap.lock().map_err(|_| "Page cache unavailable")?;
+    f(&mut h)
+}
+
+// Freeze the logical page directory. Dirty frames stay resident. The host
+// publishes the physical copy-on-write map and database roots together.
+pub fn save_metadata() -> Result<Vec<u8>> {
+    with_heap(|h| {
+        for n in 0..h.data.len() {
+            h.writeback(n)?;
+        }
+        h.flush()?;
+        let mut hot: Vec<_> = h
+            .frames
+            .iter()
+            .filter_map(|s| {
+                s.page
+                    .filter(|_| s.heat != 0)
+                    .map(|p| (s.heat, s.recent, p))
+            })
+            .collect();
+        hot.sort_unstable_by(|a, b| b.cmp(a));
+        hot.truncate((h.frames.len() / 4).min((1 << 20) / h.stats.page_bytes));
+        let mut out = Vec::new();
+        for n in [h.stats.page_bytes, h.tags.len(), hot.len()] {
+            out.extend((n as u32).to_le_bytes());
+        }
+        for (p, digest) in &h.tags {
+            out.extend(p.to_le_bytes());
+            out.extend(digest);
+        }
+        for (_, _, p) in hot {
+            out.extend(p.to_le_bytes());
+        }
+        Ok(out)
+    })
+}
+
+pub fn live_pages() -> Result<Vec<u8>> {
+    with_heap(|h| Ok(h.tags.keys().flat_map(|p| p.to_le_bytes()).collect()))
+}
+
+pub fn load_metadata(data: &[u8]) -> Result<Vec<u32>> {
+    with_heap(|h| {
+        let word = |b: &[u8]| u32::from_le_bytes(b[..4].try_into().unwrap());
+        if h.end != 0
+            || !h.tags.is_empty()
+            || data.len() < 12
+            || word(data) as usize != h.stats.page_bytes
+        {
+            return Err("Persistent page geometry mismatch".into());
+        }
+        let count = word(&data[4..]) as usize;
+        let hot = word(&data[8..]) as usize;
+        if hot > (1 << 20) / h.stats.page_bytes
+            || count > (data.len() - 12) / 36
+            || 12 + count * 36 + hot * 4 != data.len()
+        {
+            return Err("Invalid page directory length".into());
+        }
+        let (pages, hints) = data[12..].split_at(count * 36);
+        for row in pages.chunks_exact(36) {
+            let p = word(row);
+            let end = (p as u64 + 1) * h.stats.page_bytes as u64;
+            if end > LIMIT || h.tags.insert(p, row[4..].try_into().unwrap()).is_some() {
+                return Err("Invalid page directory entry".into());
+            }
+            h.stats.file_bytes = h.stats.file_bytes.max(end);
+        }
+        Ok(hints.chunks_exact(4).map(word).collect())
+    })
+}
+
+pub fn finish_reopen(hints: &[u32]) -> Result<usize> {
+    with_heap(|h| {
+        // Some saved frames may have belonged exclusively to short-lived
+        // revisions. Keep only pages still occupied by restored objects.
+        let ps = h.stats.page_bytes as u64;
+        let free = &h.free;
+        let end = h.end;
+        h.tags.retain(|&p, _| {
+            let at = p as u64 * ps;
+            at < end
+                && !free
+                    .range(..=at)
+                    .next_back()
+                    .is_some_and(|(s, n)| s + n >= at + ps)
+        });
+        let mut count = 0;
+        for &p in hints.iter().take(h.frames.len() / 4) {
+            if h.lookup(p).is_none() && h.tags.contains_key(&p) {
+                let n = h.frame(p, false)?;
+                h.touch(n, false);
+                count += 1;
+            }
+        }
+        Ok(count)
+    })
+}
+
 struct Extent {
     heap: Shared,
     at: u64,
@@ -516,6 +618,53 @@ impl std::fmt::Debug for Blob {
     }
 }
 impl Blob {
+    pub fn location(&self) -> (u64, usize) {
+        (self.0.at, self.0.len)
+    }
+
+    // Restore a unique control block, reserving its fixed logical address
+    // without reading its payload. A second claim on any grain is invalid.
+    pub fn reopen(at: u64, len: usize) -> Result<Self> {
+        check()?;
+        let heap = ACTIVE.with_borrow(|a| a.clone()).ok_or("No page cache")?;
+        {
+            let mut h = heap.lock().map_err(|_| "Page cache unavailable")?;
+            if at % GRAIN != 0 || len as u64 > LIMIT {
+                return Err("Invalid persistent extent".into());
+            }
+            let size = rounded(len);
+            let stop = at
+                .checked_add(size)
+                .filter(|n| *n <= LIMIT)
+                .ok_or("Extent outside heap")?;
+            let ps = h.stats.page_bytes as u64;
+            if len != 0
+                && (at / ps..stop.div_ceil(ps)).any(|page| !h.tags.contains_key(&(page as u32)))
+            {
+                return Err("Missing persistent page".into());
+            }
+            if at >= h.end {
+                let old = h.end;
+                h.insert_extent(old, at - old);
+                h.end = stop;
+            } else {
+                let (&start, &space) = h
+                    .free
+                    .range(..=at)
+                    .next_back()
+                    .filter(|(p, n)| **p + **n >= stop)
+                    .ok_or("Overlapping persistent extents")?;
+                h.remove_extent(start, space);
+                h.insert_extent(start, at - start);
+                h.insert_extent(stop, start + space - stop);
+            }
+            h.stats.objects += 1;
+            h.stats.peak_objects = h.stats.peak_objects.max(h.stats.objects);
+            h.stats.live_bytes += size;
+            h.stats.peak_live_bytes = h.stats.peak_live_bytes.max(h.stats.live_bytes);
+        }
+        Ok(Self(Arc::new(Extent { heap, at, len })))
+    }
     pub fn new(bytes: &[u8]) -> Result<Self> {
         check()?;
         let heap = ACTIVE.with_borrow(|a| a.clone()).ok_or("No page cache")?;

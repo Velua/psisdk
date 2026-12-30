@@ -1,4 +1,5 @@
 //! Browser CFT and BFT header verification, sequential replay and authenticated delta joins.
+mod durable;
 mod finality;
 mod merged;
 mod proof;
@@ -442,6 +443,19 @@ impl Session {
             .into_owned())
     }
     fn call(&mut self, op: u32) -> Result<Value> {
+        if op == 40 || op == 41 {
+            if self.replay.is_some()
+                || self.verifier.is_some()
+                || self.bootstrap.is_some()
+                || self.restore.is_some()
+                || self.export.is_some()
+            {
+                return Err("Open a persistent database in a fresh validator".into());
+            }
+            let (r, info) = durable::open(&std::mem::take(&mut self.input), op == 41)?;
+            self.replay = Some(r);
+            return Ok(info);
+        }
         if op == 35 {
             if self.input.len() != 8
                 || self.replay.is_some()
@@ -634,7 +648,7 @@ pub extern "C" fn step(op: u32) -> usize {
         if op == 9 {
             return s.output.len();
         }
-        if op == 6 || op == 11 || op == 30 {
+        if matches!(op, 6 | 11 | 30 | 39 | 42) {
             let _scan = (op == 30 || op == 6).then(Scan::begin);
             let result = if op == 30 {
                 match (&mut s.export, &s.replay) {
@@ -643,6 +657,14 @@ pub extern "C" fn step(op: u32) -> usize {
                 }
             } else if s.export.is_some() || s.restore.is_some() {
                 Err("Checkpoint operation in progress".into())
+            } else if op == 39 || op == 42 {
+                if s.verifier.is_some() || s.bootstrap.is_some() || s.replay.is_none() {
+                    Err("Unconfirmed persistent head".into())
+                } else if op == 39 {
+                    durable::seal(s.replay.as_ref().unwrap())
+                } else {
+                    pager::live_pages()
+                }
             } else if op == 11 {
                 s.signed_header()
             } else if s.bootstrap.is_some() {

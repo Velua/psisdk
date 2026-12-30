@@ -97,7 +97,7 @@ function createReplayer(validator, workerSource, {timeoutMs=300000, maxFrameByte
             {...options,storage:"durable"});
     };
     // The caller pins both identifiers independently of the streaming endpoint.
-    replay.follow = ({chainId,policy}, {mode="delta",progress,backend="auto",pageBytes,cacheBytes}={}) => {
+    replay.follow = ({chainId,policy}, {mode="delta",progress,backend="auto",pageBytes,cacheBytes,prefetch=false}={}) => {
         const url = URL.createObjectURL(new Blob([workerSource],{type:"text/javascript"}));
         let worker;
         try { worker=new Worker(url); } finally { URL.revokeObjectURL(url); }
@@ -120,7 +120,7 @@ function createReplayer(validator, workerSource, {timeoutMs=300000, maxFrameByte
             terminate();
         };
         const base=new URL("./sync/",location.href).href;
-        worker.postMessage({live:true,chain:chainId,policy,mode,base,wasm:validator,backend,pageBytes,cacheBytes});
+        worker.postMessage({live:true,chain:chainId,policy,mode,base,wasm:validator,backend,pageBytes,cacheBytes,prefetch});
         return {
             wake:()=>{ if (!stopping) worker.postMessage("wake"); },
             stop(){
