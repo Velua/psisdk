@@ -31,7 +31,7 @@ REMOVE = {'pack-browser.mjs','assemble.mjs','examples.mjs','profile-cargo.mjs','
 EMPTY = {'sdk/interfaces.json':{}, 'sdk/live-interfaces.json':{}, 'examples/index.json':[],
          'sdk/accounts.json':{'version':1,'accounts':{},'aliases':{}},
          'sdk/client-api.json':{'format':1,'accounts':{}}}
-PROVIDERS = {'provider-cid.mjs','provider-packages.mjs'}
+PROVIDERS = {'provider-cid.mjs','provider-packages.mjs','provider-cache.mjs'}
 PLATFORM = {'platform.mjs','platform-abi.mjs','platform-browser.mjs'}
 GUEST_CRATES = {'psibase', 'psibase_service'}
 INVENTORY = 'network/sdk/unit-inventory.json'

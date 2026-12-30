@@ -27,6 +27,7 @@
   "project-libraries.mjs",
   "project.mjs",
   "provenance.mjs",
+  "provider-cache.mjs",
   "provider-cid.mjs",
   "provider-packages.mjs",
   "reader.mjs",

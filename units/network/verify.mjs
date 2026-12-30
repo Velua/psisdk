@@ -1,3 +1,4 @@
+import { thinProject } from "../provider-packages.mjs";
 import { ReleaseBudget } from "../files.mjs";
 import { safePath } from "./files.mjs";
 const prefix = "source/";
@@ -81,7 +82,7 @@ export function withSource(source, release) {
   const out = copyTree(release, false);
   for (const path of out.keys())
     check(!reserved(path), "The release already contains a source/ snapshot.");
-  for (const [path, bytes] of copyTree(source)) {
+  for (const [path, bytes] of copyTree(thinProject(source))) {
     sourcePath(path);
     out.set(prefix + path, bytes);
   }

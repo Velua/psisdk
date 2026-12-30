@@ -1,4 +1,6 @@
 //! Read-only review and immutable dependency snapshots.
+mod cache;
+pub(crate) use cache::{hydrate, resolve, root as cache_root};
 mod github;
 use crate::{
     Options,
@@ -15,24 +17,15 @@ use std::{
 
 // Only read content-named entries requested by this project. The shared
 // driver verifies each folder and its mount before returning any new tree.
-fn read_packages(ide: &Path, base: &Path, input: &mut Tree) -> Result<()> {
+fn read_packages(pins: &cache::Plan, base: &Path, input: &mut Tree) -> Result<()> {
     let prefix = if input.contains_key("project/source/app.toml") {
         "project/source/"
     } else {
         "project/"
     };
-    // A single planner decides which project and embedded starter locks
-    // can request reads. Never follow a lock inside a fetched package.
-    let locks = input
-        .iter()
-        .filter(|(path, _)| path.ends_with("/dependencies.lock") || path.ends_with("/app.toml"))
-        .map(|(path, data)| (path.clone(), data.clone()))
-        .collect();
-    let (plan, _) = Vm::new(ide)?.call("deps", json!({"action":"cachePlan"}), locks)?;
-    let pins: Vec<(String, String)> = serde_json::from_value(plan)?;
     let mut seen = std::collections::BTreeSet::new();
     let mut total = 0usize;
-    for (mount, id) in &pins {
+    for (mount, id) in pins {
         ensure!(
             id.len() == 59
                 && id.starts_with("bafybei")
@@ -74,9 +67,11 @@ pub fn run(ide: &Path, command: &str, words: &[String]) -> Result<()> {
             "psidk deps list|fetch|check|bindings|add|update|remove|export|vendor PROJECT
     [--account NAME] [--methods A,B] [--publisher NAME] [--source DIR | --network URL [--use-login] | --github]
     [--out NEW_DIR] [--report json]
-    deps fetch reads only the locked folders from --source CACHE/<CID> (pass CACHE)
-    or Files on --network. Use --github for anonymous access to locked public
-    repository exports. All sources require matching Files CIDs."
+    deps fetch verifies and stores all locked folders once per user.
+    Use --source DIR to import DIR/<CID> folders, --network URL for Files,
+    or --github for public repository exports. Omit these to check offline.
+    The optional --out NEW_DIR writes a thin source tree without provider copies.
+    Build and verify use pinned files from PSIDK_DEPENDENCY_CACHE offline."
         );
         return Ok(());
     }
@@ -134,32 +129,54 @@ pub fn run(ide: &Path, command: &str, words: &[String]) -> Result<()> {
     for (prefix, path) in [("project", Some(project.as_path())), ("source", source)] {
         let Some(path) = path else { continue };
         if action == "fetch" && prefix == "source" {
+            continue;
+        }
+        let mut tree =
+            if path.is_file() || path.join("source/app.toml").is_file() || action == "export" {
+                files::read_bundle(path)?
+            } else {
+                files::read_source(path)?
+            };
+        if prefix == "project" && !matches!(action.as_str(), "fetch" | "export") {
+            if tree.contains_key("source/app.toml") {
+                let snapshot = tree
+                    .into_iter()
+                    .filter_map(|(k, v)| Some((k.strip_prefix("source/")?.to_owned(), v)))
+                    .collect();
+                tree = resolve(ide, snapshot, true)?;
+            } else {
+                tree = hydrate(ide, tree)?;
+            }
+        }
+        input.extend(tree.into_iter().map(|(p, b)| (format!("{prefix}/{p}"), b)));
+    }
+    if action == "fetch" {
+        options["out"] = json!(true);
+        let mut cached = Tree::new();
+        let pins = cache::plan(&mut Vm::new(ide)?, &input, source.is_none(), &mut cached)?;
+        input.append(&mut cached);
+        if let Some(base) = source {
             if let Some(lock) = input
                 .get("project/platform.lock")
                 .or_else(|| input.get("project/source/platform.lock"))
             {
-                crate::platform::install(ide, lock.clone(), Some(path))?;
+                crate::platform::install(ide, lock.clone(), Some(base))?;
             }
-            read_packages(ide, path, &mut input)?;
-            continue;
+            read_packages(&pins, base, &mut input)?;
         }
-        let tree = if path.is_file() || path.join("source/app.toml").is_file() || action == "export"
-        {
-            files::read_bundle(path)?
-        } else {
-            files::read_source(path)?
-        };
-        input.extend(tree.into_iter().map(|(p, b)| (format!("{prefix}/{p}"), b)));
     }
-    let (value, output) = if github {
+    let (value, mut output) = if github {
         github::fetch(ide, options, input)?
     } else if network.is_some() {
         network::dependencies(ide, &opts, options, input)?
     } else {
         Vm::new(ide)?.call("deps", options, input)?
     };
-    if let Some(path) = opts.get("--out") {
-        let dest = output_path(Path::new(path))?;
+    let dest = opts
+        .get("--out")
+        .map(|path| output_path(Path::new(path)))
+        .transpose()?;
+    if let Some(dest) = &dest {
         ensure!(
             !output.is_empty() && !dest.try_exists()?,
             "Choose a new output directory"
@@ -173,7 +190,17 @@ pub fn run(ide: &Path, command: &str, words: &[String]) -> Result<()> {
                 "Write outside the SDK and inputs"
             );
         }
-        files::write_dir(&dest, &output)?;
+    }
+    if let Some(mounts) = value.get("mounts") {
+        let pins: cache::Plan = serde_json::from_value(mounts.clone())?;
+        files::validate(&output, false)?;
+        cache::install(&pins, &output, ide, project.as_path())?;
+        if dest.is_some() {
+            output = Vm::new(ide)?.call("thin", Value::Null, output)?.1;
+        }
+    }
+    if let Some(path) = dest {
+        files::write_dir(&path, &output)?;
     }
     let message = value["message"].as_str().context("No dependency report")?;
     if opts.get("--report") == Some("json") {
@@ -206,7 +233,10 @@ fn audit(ide: &Path, words: &[String]) -> Result<()> {
     }
     let result = (|| -> Result<Value> {
         let source = if read && paths.len() <= 1 {
-            files::read_source(Path::new(paths.first().copied().unwrap_or(".")))?
+            hydrate(
+                ide,
+                files::read_source(Path::new(paths.first().copied().unwrap_or(".")))?,
+            )?
         } else {
             Tree::new()
         };

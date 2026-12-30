@@ -46,7 +46,7 @@ Run these commands from the extracted directory.
 ./sdk/psidk web
 ```
 
-Open the loopback URL printed by the last command. Use the editor to open the project folder, build the app or run browser tests. Stop the local server with Ctrl+C. Signing and deployment are disabled on this loopback site. WebKit defaults to one compiler worker to keep repeated builds and clean verification within its memory budget. You can override the worker count in the editor.
+Open the loopback URL printed by the last command. The default is `http://127.0.0.1:4184/`. If that port is busy, choose a free one with `psidk web --port 4185` and reuse it on future launches. Each browser profile and origin has its own project and dependency storage. Use `--port 0` for a temporary port. Use the editor to open the project folder, build the app or run browser tests. Stop the local server with Ctrl+C. Signing and deployment are disabled on this loopback site. WebKit defaults to one compiler worker to keep repeated builds and clean verification within its memory budget. You can override the worker count in the editor.
 
 New projects start from the included React, Rust or C++ scaffolds. For a complete app, open a checkout such as [Tickets](https://github.com/gofractally/tickets). Use a revision that targets the installed SDK. Each project pins its own provider contracts, libraries and runtime assets in `dependencies.lock`. See [provider packages](tools/prepared-dependencies.md).
 
@@ -55,19 +55,21 @@ New projects start from the included React, Rust or C++ scaffolds. For a complet
 Check the SDK version in `pside.lock` and inspect `dependencies.lock`. The latter pins the exact Files folder CID of each provider export. Public projects can also name immutable GitHub locations. For a checkout with those locations, run the following from its parent directory.
 
 ```sh
-psidk deps fetch source --github --out ready
-psidk deps check ready
-psidk build ready --out release
+psidk deps fetch source --github
+psidk deps check source
+psidk build source --out release
 psidk verify release
 ```
 
 Use `--source CACHE` to read `CACHE/<CID>/` offline or `--network URL` for Files. In PsiDE, open **Dependencies** to restore missing packages. Standalone `psidk web` defaults to local resources. Start it with `--github` for public GitHub reads or `--network URL` for a specific Files origin. These options enable fetches only when you request them.
 
-The resolver checks the root lock, provider directory and embedded starters together. It rejects changed, partial or unpinned packages before saving a new project. It never follows a lock supplied by a downloaded dependency. A CID verifies bytes. Review the publisher and the chosen pin before trusting a new dependency. Use `psidk deps check ready --network URL` to compare with the actual deployment.
+The resolver checks the root lock, provider directory and embedded starters together. It rejects changed, partial or unpinned packages before accepting a new dependency set. It never follows a lock supplied by a downloaded dependency. A CID verifies bytes. Review the publisher and the chosen pin before trusting a new dependency. Use `psidk deps check source --network URL` to compare with the actual deployment.
 
-For offline work, install the compiler packs needed by your project and save the resolved folder. Build and Verify use local inputs. Normal builds can reuse compiler output. Verify always rebuilds from source.
+Before going offline, install the required compiler packs and import the pinned dependencies once per host. The CLI shares its disk cache across projects. PsiDE shares IndexedDB across projects at the same origin. The browser has no implicit access to the CLI cache. Both accept the same directory of CID exports. Normal builds can reuse compiler output. Verify ignores compiled output and rechecks the pinned inputs.
 
-To compare the two Tickets ledgers, make two working copies of the same resolved source. In one, set `source = "services/tickets.cpp"` in the `[service]` table of `app.toml`. Both versions use Rust components. Verify each release against its own sources. For smaller projects use `install --sdk cpp` or `install --sdk rust`. Use `install --offline DIR` with all four [SDK archives from the same release](https://github.com/gofractally/psisdk/releases/tag/v0.2.0-preview) to install without a network.
+The source ZIP, Git tree and App Store release keep the pins and project-owned files. To verify a downloaded release on another machine, unpack it and run `psidk deps fetch release/source --source CACHE` or choose another supported provider, then run `psidk verify release`. Keep an offline copy of the exports if the project must survive loss of the provider or eviction of local caches.
+
+To compare the two Tickets ledgers, make two working copies of the same source. In one, set `source = "services/tickets.cpp"` in the `[service]` table of `app.toml`. Both versions use Rust components. Verify each release against its own sources. For smaller projects use `install --sdk cpp` or `install --sdk rust`. Use `install --offline DIR` with all four [SDK archives from the same release](https://github.com/gofractally/psisdk/releases/tag/v0.2.0-preview) to install without a network.
 
 The [pack manifest](release.json) and [units inventory](native/units.json) pin the exact archives, sizes, file hashes and common dependencies. A units installation reuses the Rust and common packs. For a project with both C++ and Rust targets, install all packs. Use `doctor` to check the installation. `PSIDK_HOME` can select a specific installation.
 

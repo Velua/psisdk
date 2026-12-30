@@ -294,6 +294,7 @@ fn build_once(ide: &Path, tree: Tree, clean: bool) -> Result<(Value, Tree)> {
     let selected = crate::profile::preflight(&tree)?;
     let units = selected == Some("units");
     let mode = crate::profile::Profile::choose(None, None)?;
+    let tree = crate::project::hydrate(ide, tree)?;
     let mut vm = Vm::for_project(ide, units)?;
     let platform_lock = tree.get("platform.lock").cloned();
     let (meta, _) = vm.call("validate", Value::Null, tree)?;
@@ -380,7 +381,7 @@ impl Session<'_> {
                 crate::browser_cmd::run_json(self.ide, "test", &files, &json!({}))?
             }
             "dependencies" => {
-                let tree = files
+                let tree = crate::project::hydrate(self.ide, files)?
                     .into_iter()
                     .map(|(key, val)| (format!("project/{key}"), val))
                     .collect();
@@ -428,6 +429,7 @@ impl Session<'_> {
                 };
                 let script =
                     json!({"script":data["script"],"module":kind=="debug" && self.model.is_some()});
+                let files = crate::project::hydrate(self.ide, files)?;
                 self.tests.run(self.ide, command, &files, &script)?
             }
             _ => bail!("Unavailable native agent capability: {kind}"),

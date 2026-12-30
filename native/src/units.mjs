@@ -70,7 +70,6 @@ export async function finish(products,recipe,send){
     tools,units:new Map(),root:'/work/application',fs:{writeFile(){}},
     debug:recipe.name==='debug',
     compile:name=>products.get('module/'+name),
-    kitModule:name=>products.get('kit/'+name),
     helper:name=>products.get('schema/'+name),
     service:name=>recipe.name==='debug'
       ? products.get('linked/'+name)

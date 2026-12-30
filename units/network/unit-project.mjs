@@ -1,3 +1,4 @@
+import { checkSnapshot, workingProject } from "../provider-packages.mjs";
 import { validateUnitInterfaces, emitUnitInterfaces } from "./unit-interfaces.mjs";
 import { resolveSiteAssets } from "./unit-assets.mjs";
 import { hostedUI, finishHostedUI } from "./unit-hosted.mjs";
@@ -54,7 +55,7 @@ async function compile(project, log, context) {
   const outputs = await compileUnits(project, driver, graph, log);
   for (const [p, b] of outputs) {
     safePath(p);
-    check(!out.files.has(p) && (/^(client|cli|server|schema)\//.test(p) || /^site\/(?:[A-Za-z0-9_-]{1,80}|sdk\/(?:test-chain|debug-service))\.wasm$/.test(p)), "Invalid generated path " + p);
+    check(!out.files.has(p) && (/^(client|cli|server|schema)\//.test(p) || /^site\/[A-Za-z0-9_-]{1,80}\.wasm$/.test(p)), "Invalid generated path " + p);
     out.files.set(p, b);
   }
   await finishHostedUI(project,app,out.files,log);
@@ -62,6 +63,7 @@ async function compile(project, log, context) {
   return out;
 }
 export async function buildWithArtifacts(source, log = () => {}, previewCache, context = {}) {
+  source = await workingProject(source);
   const sdk = await checkSDK(source);
   let cache;
   if (context.clearCache || (!context.clean && context.sdk)) {
@@ -85,9 +87,10 @@ export async function verifyBundle(bundle, log = () => {}, expectedProfile) {
     status: "unavailable",
   };
   try {
-    const source = extractSource(bundle);
+    const snapshot = checkSnapshot(extractSource(bundle));
+    const source = await workingProject(snapshot);
     const actual = new Map([...bundle].filter(([p]) => !p.startsWith("source/")));
-    report.source = await fingerprint(source);
+    report.source = await fingerprint(snapshot);
     report.release = await fingerprint(actual);
     report.sdk = await checkSDK(source);
     report.locked = true;

@@ -5,7 +5,6 @@ use anyhow::{Context, Result, ensure};
 use rustix::fs::{CWD, Dir, Mode, OFlags, RenameFlags, openat, renameat_with};
 use serde_json::Value;
 use std::{
-    env,
     fs::{self, File},
     io::Read,
     os::unix::fs::{DirBuilderExt, MetadataExt},
@@ -23,28 +22,7 @@ const FLAGS: OFlags = OFlags::RDONLY
     .union(OFlags::NONBLOCK);
 
 fn root() -> Result<PathBuf> {
-    let base = if let Some(p) = env::var_os("PSIDK_DEPENDENCY_CACHE") {
-        PathBuf::from(p)
-    } else if !cfg!(target_os = "macos")
-        && let Some(dir) = env::var_os("XDG_CACHE_HOME")
-            .map(PathBuf::from)
-            .filter(|p| p.is_absolute())
-    {
-        dir.join("psidk/providers-v1")
-    } else {
-        PathBuf::from(env::var_os("HOME").context("Set HOME or PSIDK_DEPENDENCY_CACHE")?).join(
-            if cfg!(target_os = "macos") {
-                "Library/Caches/psidk/providers-v1"
-            } else {
-                ".cache/psidk/providers-v1"
-            },
-        )
-    };
-    ensure!(
-        base.is_absolute(),
-        "Use an absolute PSIDK_DEPENDENCY_CACHE path"
-    );
-    Ok(base.join("platforms-v1"))
+    Ok(crate::project::cache_root()?.join("platforms-v1"))
 }
 
 fn folder(base: &Path, handle: &str) -> Result<File> {

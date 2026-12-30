@@ -52,9 +52,11 @@ const actions={
     const {manifest,deployment}=projectPlan(input());
     return {name:manifest.name || deployment.account};
   },
+  async thin(){send((await import("./provider-packages.mjs")).thinProject(input()))},
   async identity(){
     const {releaseIdentity}=await import('./release-git.mjs');
-    return {...await releaseIdentity(original),files:await fingerprint(original)};
+    const snapshot=(await import("./provider-packages.mjs")).thinProject(original);
+    return {...await releaseIdentity(snapshot),files:await fingerprint(snapshot)};
   },
   async create({account,template}){send(await createProject(account,template))},
   async unitPlan(){return (await import('./native-units.mjs')).plan(log,send,platform)},

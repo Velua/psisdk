@@ -1,5 +1,6 @@
 // These frontends ship separate ES modules or custom approval routes. The
 // SDK owns each recipe. No script or tool from the project runs at build time.
+import { thinProject } from "../provider-packages.mjs";
 const decoder = new TextDecoder("utf8", {fatal:true});
 const encode = data => new TextEncoder().encode(JSON.stringify(data,null,2)+"\n");
 
@@ -78,7 +79,8 @@ export async function finishHostedUI(source,app,files,log=()=>{}) {
   const doc=JSON.parse(text("appstore/developer.json"));
   if (doc.format!==1 || doc.snapshot || doc.documentation!=="README.md" || !source.has("README.md"))
     throw Error("Invalid developer record. The SDK supplies the source snapshot.");
-  const snapshot=await releaseIdentity(source);
+  const portable=thinProject(source);
+  const snapshot=await releaseIdentity(portable);
   files.set("appstore/developer.json",encode({...doc,snapshot}));
   const plugin=required(files,"client/client-plugin.wasm");
   const client=await pluginSchema(plugin);
@@ -86,7 +88,7 @@ export async function finishHostedUI(source,app,files,log=()=>{}) {
   add("schema/client.json",encode(client));
   add("schema/client-api.json",encode(pssz(client,comments(sources.map(text)))));
   if (recipe.layout==="bundle") return compiledBundle(source,files,add,log,app,recipe);
-  await emitHostedModules(source,recipe,add);
+  await emitHostedModules(portable,recipe,add);
   const queries=[...source.keys()].filter(p=>/^client-plugin\/queries\/[a-z-]+\.graphql$/.test(p));
   if (queries.length!==1) throw Error("Expected one client plugin live query document.");
   const { liveArtifacts } = await import("../../app-live.mjs");

@@ -4,12 +4,13 @@ import {test} from "node:test";
 import {pathToFileURL} from "node:url";
 import {resolve} from "node:path";
 import {registerHooks} from "node:module";
-import {refreshStarterLocks} from "../units/network/unit-hosted.mjs";
 import {ideOffline,sha256} from "../ide/self-assets.mjs";
 
 // pack_units places the common app-plan source immediately above network/.
 const base = new URL("../units/network/units.mjs",import.meta.url);
 const hook = registerHooks({resolve(id,context,next) {
+  if (context.parentURL===new URL("../units/network/unit-hosted.mjs",import.meta.url).href && id==="../provider-packages.mjs")
+    return {shortCircuit:true,url:new URL("../ide/provider-packages.mjs",import.meta.url).href};
   // Markdown ships with the SDK asset pack. Tree grouping must work without
   // invoking it in the source checkout.
   if (!process.env.PSI_EDITOR && id==="./sdk/deps/markdown.js" && context.parentURL?.endsWith("/doc-markdown.mjs"))
@@ -20,6 +21,7 @@ const hook = registerHooks({resolve(id,context,next) {
     ? {shortCircuit:true,url:new URL("../ide/app-plan.mjs",import.meta.url).href}
     : next(id,context);
 }});
+const {refreshStarterLocks} = await import("../units/network/unit-hosted.mjs");
 const {unitPlan} = await import(base);
 const {bytes}=await import("../units/sdk/input.mjs");
 const {projectInfo,applicationGroups}=await import(process.env.PSI_EDITOR ? pathToFileURL(resolve(process.env.PSI_EDITOR,"app-view.mjs")).href : "../ide/app-view.mjs");

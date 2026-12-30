@@ -9,7 +9,7 @@ import { pinInterface } from "../interface-project.mjs";
 import { createProject } from "../project.mjs";
 import { sourceLayout } from "../layout.mjs";
 import { validateCargo } from "../cargo.mjs";
-import { buildWithArtifacts, verifyBundle, withSource } from "../verify.mjs";
+import { buildWithArtifacts, verify, verifyBundle, withSource } from "../verify.mjs";
 
 const encode = (s) => new TextEncoder().encode(s);
 const read = (files, path = "psibase.json") =>
@@ -106,6 +106,12 @@ test("a starter with a new dependency builds and verifies with the same SDK", as
   picker(files).apply("tokens", "add", "Show balances");
   const built = await buildWithArtifacts(files);
   assert.equal(read(built.files).dependencies.tokens.reason, "Show balances");
-  const report = await verifyBundle(withSource(files, built.files));
+  // The app snapshot must not include its provider. A bare Node test has
+  // no IndexedDB or native cache, so supply the independently verified view.
+  const bundle = withSource(files, built.files);
+  const missing = await verifyBundle(bundle);
+  assert.equal(missing.ok, false);
+  assert.match(missing.summary, /Missing package deps\/tokens/);
+  const report = await verify(files,bundle);
   assert(report.ok, report.summary);
 });

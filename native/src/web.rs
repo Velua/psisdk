@@ -224,14 +224,37 @@ fn request<'a>(raw: &'a str, host: &str) -> Option<(&'a str, bool)> {
     found_host.then_some((key, head))
 }
 
+pub const HELP: &str = "psidk web [--port PORT] [--network URL] [--github]
+The editor listens only on IPv4 loopback at http://127.0.0.1:4184/ by default.
+Use the same address to reopen projects and cached dependencies in your browser.
+If the port is busy, close the other server or select a port with --port.
+Use --port 0 to choose a temporary port. Browser storage is scoped to the origin.
+--network URL permits Files reads. --github permits public GitHub reads.";
+
+// IndexedDB is scoped to the origin, including the port. Do not silently
+// switch ports on a conflict. Automated runs still bind port 0 separately.
+pub fn editor_port(value: Option<&str>) -> Result<u16> {
+    value
+        .unwrap_or("4184")
+        .parse()
+        .context("Choose a port from 0 to 65535")
+}
+
+fn editor_listener(port: u16) -> Result<TcpListener> {
+    TcpListener::bind((Ipv4Addr::LOCALHOST, port)).with_context(|| {
+        format!(
+            "Cannot start PsiDE at 127.0.0.1:{port}. Free this port or choose another with --port."
+        )
+    })
+}
+
 pub fn serve(ide: &Path, port: u16, network: Option<&str>, github: bool) -> Result<()> {
     let providers = ProviderPolicy::new(network, github)?;
     let sources = site_sources(std::str::from_utf8(&crate::sdk_read(
         ide,
         "site-sources.mjs",
     )?)?)?;
-    let listener =
-        TcpListener::bind((Ipv4Addr::LOCALHOST, port)).context("binding PsiDE to IPv4 loopback")?;
+    let listener = editor_listener(port)?;
     let site = Site {
         ide: ide.to_owned(),
         host: listener.local_addr()?.to_string(),
@@ -319,6 +342,19 @@ mod tests {
     use super::*;
 
     const HOST: &str = "127.0.0.1:4184";
+
+    #[test]
+    fn stable_editor_origin_and_explicit_ephemeral_port() -> Result<()> {
+        assert_eq!(editor_port(None)?, 4184);
+        assert_eq!(editor_port(Some("4132"))?, 4132);
+        assert!(editor_port(Some("65536")).is_err());
+        let listener = editor_listener(editor_port(Some("0"))?)?;
+        let bound = listener.local_addr()?;
+        assert!(bound.ip().is_loopback());
+        assert_ne!(bound.port(), 0);
+        assert!(editor_listener(bound.port()).is_err());
+        Ok(())
+    }
 
     #[test]
     fn provider_connections_are_opt_in() -> Result<()> {

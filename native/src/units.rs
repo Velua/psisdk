@@ -100,20 +100,6 @@ impl Builder<'_> {
             }
             pending = rest;
         }
-        if let Some(kit) = test_kit {
-            let name = kit["name"].as_str().context("Test kit crate")?;
-            let mut unit = ws.spec.units.get(name).context("Test kit unit")?.clone();
-            unit.cfg = vec![r#"feature="live""#.into()];
-            for name in ["test-chain", "debug-service"] {
-                if name == "debug-service" {
-                    unit.cfg.push(r#"feature="debug-hooks""#.into());
-                }
-                products.insert(
-                    format!("kit/{name}"),
-                    ws.compile(&unit, "cdylib", None, &libs)?,
-                );
-            }
-        }
         let reflection = plan["reflectionSource"]
             .as_str()
             .context("Schema helper")?
