@@ -64,15 +64,11 @@
     },
     "sdk/cargo.lock": {
       "bytes": 198,
-      "sha256": "1198cb1a19b0b843b2e8082f4bf2193a55bfbd43a5dca0634789a7d71743fb16"
+      "sha256": "297b4079f41e3003d1fd2d26af671c3392b7092796c9dfe9c29e74b40353e245"
     },
     "sdk/cargo/clang.sha256": {
       "bytes": 65,
       "sha256": "d640888559fc1505be3d1bd579bc6cfff682260ba8b7b2f99356e5762cb13278"
-    },
-    "sdk/cargo/files/014d7f2efddbbd5dfc6eda4ab6e93abc8fd8d21c5c96a341c7a581d309c1afb9": {
-      "bytes": 118294,
-      "sha256": "014d7f2efddbbd5dfc6eda4ab6e93abc8fd8d21c5c96a341c7a581d309c1afb9"
     },
     "sdk/cargo/files/01b40acabb9cebc9597e54fb494c01f429cd759b4c3e7d12c79aecc9c63691cb": {
       "bytes": 1131942,
@@ -346,9 +342,17 @@
       "bytes": 2528256,
       "sha256": "3ead87319f04aabb1b287ccc905877ea1a9b932cc417b3ab272b615398c627e2"
     },
+    "sdk/cargo/files/3fe0a028d61ed6f1ef4baebf67cdc30779acc394bc5e6b4c604d642b594869c6": {
+      "bytes": 151984,
+      "sha256": "3fe0a028d61ed6f1ef4baebf67cdc30779acc394bc5e6b4c604d642b594869c6"
+    },
     "sdk/cargo/files/3ff4f0f07eb644c330c72e30d0153fbf745587da57edec0356f7dea0c026ac00": {
       "bytes": 1696994,
       "sha256": "3ff4f0f07eb644c330c72e30d0153fbf745587da57edec0356f7dea0c026ac00"
+    },
+    "sdk/cargo/files/403acb1ae2031eb5915ef9a2172e228a92bd79f0d9e0a76e7f09d5372f7ea08d": {
+      "bytes": 15691008,
+      "sha256": "403acb1ae2031eb5915ef9a2172e228a92bd79f0d9e0a76e7f09d5372f7ea08d"
     },
     "sdk/cargo/files/409055d0ff17f7361898a4d0955d51b19abf496f1b38f7b82e998ffd98387a5e": {
       "bytes": 1716498,
@@ -441,10 +445,6 @@
     "sdk/cargo/files/52b62ca1ad380d83f018140652b9cc2227af0632228c3afa6f62e23d2de2ec58": {
       "bytes": 53828,
       "sha256": "52b62ca1ad380d83f018140652b9cc2227af0632228c3afa6f62e23d2de2ec58"
-    },
-    "sdk/cargo/files/52d4cf6c85e8882ef256b5f5a607fb3aad05d3db10ea49a49e2edc4cad4dae47": {
-      "bytes": 12842396,
-      "sha256": "52d4cf6c85e8882ef256b5f5a607fb3aad05d3db10ea49a49e2edc4cad4dae47"
     },
     "sdk/cargo/files/532f4a61cbdabf7c886d3776d4404af1becfea4badbb5698b893a491f311d168": {
       "bytes": 35752,
@@ -678,6 +678,10 @@
       "bytes": 476498,
       "sha256": "7f1d134dcdd036a9d17a659efa6dc23722b0963a1f4ae41b5631335253031a4c"
     },
+    "sdk/cargo/files/7f1fc1dfb41bd0772c0f4cfb8b48c9b765b827a5e905f1775bc4dab95a870982": {
+      "bytes": 805198,
+      "sha256": "7f1fc1dfb41bd0772c0f4cfb8b48c9b765b827a5e905f1775bc4dab95a870982"
+    },
     "sdk/cargo/files/7f618b5981b581b4dfe8b0b696ea6460a6cb493062e566d8323661dcf613e65d": {
       "bytes": 4644696,
       "sha256": "7f618b5981b581b4dfe8b0b696ea6460a6cb493062e566d8323661dcf613e65d"
@@ -705,10 +709,6 @@
     "sdk/cargo/files/836cfefc0cd049c1c5471a6ceb7a538e3a54a5b58087ca3cb8f8634d7899dbc0": {
       "bytes": 133952,
       "sha256": "836cfefc0cd049c1c5471a6ceb7a538e3a54a5b58087ca3cb8f8634d7899dbc0"
-    },
-    "sdk/cargo/files/87951080d95fc1b0beff2a127c290287d21401b056390d1bc208b5486049f38d": {
-      "bytes": 25312252,
-      "sha256": "87951080d95fc1b0beff2a127c290287d21401b056390d1bc208b5486049f38d"
     },
     "sdk/cargo/files/87f5630c3fa2344531a9fb1308d32ce8f2932f54c2535c5abcff9b6c2bf7df77": {
       "bytes": 1908802,
@@ -1002,10 +1002,6 @@
       "bytes": 1681,
       "sha256": "c0ce69c600d2bf8cd170da94e95e1755236541d596b3471e15a798f24afebe25"
     },
-    "sdk/cargo/files/c1212f43cfa66d2aef7c2e07e0187a31abc0bebe7366e418705a0c234088481b": {
-      "bytes": 706858,
-      "sha256": "c1212f43cfa66d2aef7c2e07e0187a31abc0bebe7366e418705a0c234088481b"
-    },
     "sdk/cargo/files/c1611edcc26b7e04cfb2517d2e8281d27ba546b73fa29b191cc71ad0a6b57687": {
       "bytes": 403580,
       "sha256": "c1611edcc26b7e04cfb2517d2e8281d27ba546b73fa29b191cc71ad0a6b57687"
@@ -1105,6 +1101,10 @@
     "sdk/cargo/files/d9c600b0c5c8bd94a1fd019eca6f74e8da5243e1dbff3d16e92dd959008cad46": {
       "bytes": 78242,
       "sha256": "d9c600b0c5c8bd94a1fd019eca6f74e8da5243e1dbff3d16e92dd959008cad46"
+    },
+    "sdk/cargo/files/da28f6a91760336f5232fdb8766a30c668e256daf8156f042e621a01f692dfb7": {
+      "bytes": 28873224,
+      "sha256": "da28f6a91760336f5232fdb8766a30c668e256daf8156f042e621a01f692dfb7"
     },
     "sdk/cargo/files/da436bf30aa6a50e76d1d33e120b93b3044913c32ffe800ce9b76243400a1bf2": {
       "bytes": 168340,
@@ -1280,7 +1280,7 @@
     },
     "sdk/cargo/manifest.json": {
       "bytes": 61095,
-      "sha256": "f5364b44860adfcd9e08a791a8e221381d284f4383be163d97633fabbc584e8b"
+      "sha256": "6fdd6356323fde1a9996f9e308c649b81cb2506dfc9d83db6fb062ff54c34840"
     },
     "sdk/cargo/polyfill.wasm": {
       "bytes": 1118,
@@ -1288,7 +1288,7 @@
     },
     "sdk/cargo/prefetch.json": {
       "bytes": 14563,
-      "sha256": "40612aab25404fdd9b989d1acf4a83a4f6a491093c4b5cbece8b571b75fa74b1"
+      "sha256": "79b693e11412fb8494b104c4c0f0d0c17397022d70ae013ce960266e9b8d8df8"
     },
     "sdk/cargo/psidk.json": {
       "bytes": 246,
@@ -1616,7 +1616,7 @@
     },
     "sdk/self-assets.json": {
       "bytes": 71135,
-      "sha256": "0434e3151ccca28170022d32499a8df6811c01022a366a7853f713a53b4fa3cd"
+      "sha256": "3c70656dbf386c578a549e55ed4d5507afcb6f6852edeb49eda8a7640e48626e"
     },
     "sdk/self-inputs.json": {
       "bytes": 3114,
@@ -1624,7 +1624,7 @@
     },
     "sdk/self.lock": {
       "bytes": 197,
-      "sha256": "66c4838223d435f96083e42302f11e509ec61c0abfe19c56c86fcb80a9080f9f"
+      "sha256": "1ae8a1a40beb6e0688d6d3bec6b8886927e557cd2e93b2524d24b7c0f8ad398f"
     },
     "sdk/store/declarations.json": {
       "bytes": 559223,

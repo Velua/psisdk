@@ -62,7 +62,7 @@ fn parse(args: &[String]) -> Result<Options> {
             "--use-login requires an explicit -a URL"
         );
         let origin = super::session::active_origin()?
-            .context("Choose a network with -a URL or sign in with clpsi")?;
+            .context("Choose a network with -a URL or sign in with psicl")?;
         flags.insert("--network".to_owned(), origin);
     }
     let opts = Options { flags, arg };
@@ -305,7 +305,7 @@ fn publish(
     let (prior, public, chain) =
         target.read(|public, _| check_dependencies(ide, public, files, &Value::Null))?;
     eprintln!("Publishing @{} on {origin} (chain {chain})", plan.account);
-    // The supplied signing program never inherits the clpsi session.
+    // The supplied signing program never inherits the psicl session.
     // Forward a separate automation token only when specifically requested.
     let signed = |words: &[&str]| {
         let mut cmd = Command::new(&program);

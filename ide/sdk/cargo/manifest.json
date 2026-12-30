@@ -46,7 +46,7 @@
       "edition": "2021",
       "entry": "src/lib.rs",
       "externs": {
-        "psibase_client_plugin": "libpsibase_client_plugin-becd46fe1aae0ac8.rlib",
+        "psibase_client_plugin": "libpsibase_client_plugin-403acb1ae2031eb5.rlib",
         "psio": "libpsio-481b101a425cf523.rlib",
         "psio_pql_macros": "psio_pql_macros-14484c72fb1a41a7.wasm",
         "ratatui": "libratatui-04f75d28458e1c2d.rlib",
@@ -64,7 +64,7 @@
       "edition": "2021",
       "entry": "src/lib.rs",
       "externs": {
-        "psibase_client_plugin": "libpsibase_client_plugin-becd46fe1aae0ac8.rlib",
+        "psibase_client_plugin": "libpsibase_client_plugin-403acb1ae2031eb5.rlib",
         "psio": "libpsio-481b101a425cf523.rlib"
       },
       "manifestSha256": "2d2c02d65b8cf5951ce8d71f466e69e41cfccc0164e1687ee8ee63c642a6894e",
@@ -78,18 +78,18 @@
       "edition": "2021",
       "entry": "src/lib.rs",
       "externs": {
-        "client_picture": "libclient_picture-1ef6036cd31c1be9.rlib",
+        "client_picture": "libclient_picture-3fe0a028d61ed6f1.rlib",
         "ecdsa": "libecdsa-d7cd8244abad2c6a.rlib",
         "event_wire": "libevent_wire-6f6fb86794d518c2.rlib",
-        "nft_client_api": "libnft_client_api-b769040866ca8289.rlib",
+        "nft_client_api": "libnft_client_api-7f1fc1dfb41bd077.rlib",
         "p256": "libp256-ab825fa2b1b768ab.rlib",
         "psibase": "libpsibase.rlib",
-        "psibase_client_plugin": "libpsibase_client_plugin-becd46fe1aae0ac8.rlib",
+        "psibase_client_plugin": "libpsibase_client_plugin-403acb1ae2031eb5.rlib",
         "psio": "libpsio-481b101a425cf523.rlib",
         "psio_pql_macros": "psio_pql_macros-14484c72fb1a41a7.wasm",
         "tickets_client_api": "@tickets-client-api",
         "tickets_core": "@tickets-core",
-        "tokens_client_api": "libtokens_client_api-4283e79a806c9737.rlib"
+        "tokens_client_api": "libtokens_client_api-da28f6a91760336f.rlib"
       },
       "manifestSha256": "0c20e1736ec258ec330e6b4428fdc931952afa7c3077afb7a6ac9a371e6132ce",
       "root": "client-plugin",
@@ -341,9 +341,9 @@
       "size": 210378
     },
     {
-      "path": "/deps/libclient_picture-1ef6036cd31c1be9.rlib",
-      "sha256": "014d7f2efddbbd5dfc6eda4ab6e93abc8fd8d21c5c96a341c7a581d309c1afb9",
-      "size": 118294
+      "path": "/deps/libclient_picture-3fe0a028d61ed6f1.rlib",
+      "size": 151984,
+      "sha256": "3fe0a028d61ed6f1ef4baebf67cdc30779acc394bc5e6b4c604d642b594869c6"
     },
     {
       "path": "/deps/libcompact_str-22cf0e2f40fec12e.rlib",
@@ -741,9 +741,9 @@
       "size": 244808
     },
     {
-      "path": "/deps/libnft_client_api-b769040866ca8289.rlib",
-      "sha256": "c1212f43cfa66d2aef7c2e07e0187a31abc0bebe7366e418705a0c234088481b",
-      "size": 706858
+      "path": "/deps/libnft_client_api-7f1fc1dfb41bd077.rlib",
+      "size": 805198,
+      "sha256": "7f1fc1dfb41bd0772c0f4cfb8b48c9b765b827a5e905f1775bc4dab95a870982"
     },
     {
       "path": "/deps/libnum_traits-3b3382a486fa5db2.rlib",
@@ -841,9 +841,9 @@
       "size": 83494
     },
     {
-      "path": "/deps/libpsibase_client_plugin-becd46fe1aae0ac8.rlib",
-      "sha256": "52d4cf6c85e8882ef256b5f5a607fb3aad05d3db10ea49a49e2edc4cad4dae47",
-      "size": 12842396
+      "path": "/deps/libpsibase_client_plugin-403acb1ae2031eb5.rlib",
+      "size": 15691008,
+      "sha256": "403acb1ae2031eb5915ef9a2172e228a92bd79f0d9e0a76e7f09d5372f7ea08d"
     },
     {
       "path": "/deps/libpsibase_code.rlib",
@@ -1061,9 +1061,9 @@
       "size": 327860
     },
     {
-      "path": "/deps/libtokens_client_api-4283e79a806c9737.rlib",
-      "sha256": "87951080d95fc1b0beff2a127c290287d21401b056390d1bc208b5486049f38d",
-      "size": 25312252
+      "path": "/deps/libtokens_client_api-da28f6a91760336f.rlib",
+      "size": 28873224,
+      "sha256": "da28f6a91760336f5232fdb8766a30c668e256daf8156f042e621a01f692dfb7"
     },
     {
       "path": "/deps/libtoml-9c7b8fcc921d473f.rlib",

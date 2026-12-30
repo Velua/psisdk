@@ -1,5 +1,5 @@
 // Offline maintainer regression. Run with a trusted full PsiSDK installation.
-// node --stack-size=12288 check-client-bindings.mjs KIT [UNITS]
+// node --stack-size=12288 check-client-bindings.mjs KIT [UNITS] [PREVIOUS_KIT]
 // UNITS may be an expanded prepared profile or a packed profile's ide/units.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -7,8 +7,8 @@ import { existsSync, readFileSync as read, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-const [kit, units] = process.argv.slice(2);
-assert(kit, "Expected KIT [UNITS]");
+const [kit, units, previous] = process.argv.slice(2);
+assert(kit, "Expected KIT [UNITS] [PREVIOUS_KIT]");
 const ide = resolve(kit, "ide");
 const profile = units ? resolve(units) : installedUnits();
 function installedUnits() {
@@ -62,7 +62,12 @@ function resolveClients(g) {
   return files;
 }
 const current = resolveClients(graph);
-const original = resolveClients(base);
+const baseClients = resolveClients(base);
+for (const name of names)
+  assert.deepEqual(baseClients.get(name), current.get(name), 'Different Cargo and units bindings for ' + name);
+const previousIde = previous && resolve(previous, 'ide');
+const original = previous && resolveClients(JSON.parse(read(join(previousIde, 'sdk/cargo/manifest.json'))));
+
 
 function consume(mixed) {
   const fs = volume();
@@ -79,7 +84,7 @@ function consume(mixed) {
   // their old plugin even though the direct consumer imports the new one.
   if (mixed)
     for (const entry of original.values())
-      mount(entry, read(join(ide, "sdk/cargo/files", entry.sha256)));
+      mount(entry, read(join(previousIde, "sdk/cargo/files", entry.sha256)));
 
   const args = [
     "rustc", "--sysroot", "/sysroot", "--target=" + graph.target, "--edition=2021",
@@ -104,11 +109,13 @@ function consume(mixed) {
 const wasm = consume(false);
 execute(new WebAssembly.Module(wasm), volume(), ["consumer"], [], false);
 console.log("Linked and executed all four client libraries", hash(wasm));
-assert.notEqual(original.get(runtime).sha256, current.get(runtime).sha256,
-  "The mixed-runtime control needs a distinct base plugin");
-assert.throws(() => consume(true), (error) => {
-  assert.match(error.message, /colliding StableCrateId/);
-  for (const name of clients) assert(error.message.includes("extern crate " + name), name);
-  return true;
-});
-console.log("Mixed base clients and units plugin refused for all three clients");
+if (previous) {
+  assert.notEqual(original.get(runtime).sha256, current.get(runtime).sha256,
+    "The mixed-runtime control needs a distinct base plugin");
+  assert.throws(() => consume(true), (error) => {
+    assert.match(error.message, /colliding StableCrateId/);
+    for (const name of clients) assert(error.message.includes("extern crate " + name), name);
+    return true;
+  });
+  console.log("Mixed base clients and units plugin refused for all three clients");
+}

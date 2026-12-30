@@ -11,6 +11,15 @@ async fn offers<T: nft::ApiHandler>(api: &T, page: plugin::Page)
     api.offers(page).await
 }
 
+// These public calls must compile without a broker handle in both profiles.
+#[allow(dead_code)]
+async fn add_to_caller(assets: &nft::api::Proxy<plugin::Remote>, wallet: &tokens::api::Proxy<plugin::Remote>) -> plugin::Result<()> {
+    let _transaction = plugin::host::join_callers_transaction().await?;
+    assets.accept(1, String::new()).await?;
+    wallet.refuel(1, "100".into(), String::new()).await?;
+    Ok(())
+}
+
 fn main() {
     let msg = plugin::Incoming {
         from: "test".into(),
