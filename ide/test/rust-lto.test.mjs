@@ -65,7 +65,9 @@ test("the pinned platform rlibs contain LLVM IR for the final linker", {
 }, async () => {
   const { readFile } = await import("node:fs/promises");
   const { files, libraryProfiles } = JSON.parse(await readFile(manifest));
-  for (const name of ["psio", "psibase", "psibase_service", "psibase_client_plugin"])
+  for (const name of ["psibase", "psibase_service"])
+    assert.equal(libraryProfiles[name], undefined, name + " belongs to platform.lock");
+  for (const name of ["psio", "psibase_client_plugin"])
     assert(libraryProfiles[name], name);
   for (const lib of Object.values(libraryProfiles)) {
     assert.equal(lib.linkerPluginLto, true);

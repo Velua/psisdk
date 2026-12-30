@@ -3,7 +3,6 @@ from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 import json
 import sys
-import tempfile
 import unittest
 
 tools = Path(__file__).resolve().parents[1] / "tools"
@@ -19,6 +18,7 @@ class GenericTests(unittest.TestCase):
         self.old = b"platform and app interfaces"
         self.files = {
             self.guest: self.old,
+            "/deps/libpsibase_service-1234.rlib": b"guest service layer",
             "/deps/libpsio.rlib": b"keep me",
             "/deps/libtokens_client_api-deadbabe.rlib": b"provider",
             "/work/Cargo.toml": b'[workspace]\nmembers=["example"]\n[workspace.package]\nversion="1.2.3"\n[workspace.dependencies]\n',
@@ -30,12 +30,12 @@ class GenericTests(unittest.TestCase):
             return generic.pretty(dict(
                 files=[dict(path=path, sha256=generic.digest(data), size=len(data))
                        for path, data in self.files.items()],
-                bindings={"tokens_client_api":[]}, libraryProfiles={"tokens_client_api": {}},
+                bindings={"tokens_client_api":[], "psibase":[]}, libraryProfiles={"tokens_client_api": {}, "psibase_service":{}},
                 packageManifestSha256="", crates={"app": {}}))
         return {generic.BLOBS + generic.digest(b): b for b in self.files.values()}[key]
 
     def test_clean_graph(self):
-        graph, blobs, changed = generic.graph_inputs(self.load, {})
+        graph, blobs = generic.graph_inputs(self.load)
         graph = json.loads(graph)
         self.assertEqual(list(graph["bindings"]), [])
         self.assertEqual(list(graph["libraryProfiles"]), [])
@@ -43,29 +43,28 @@ class GenericTests(unittest.TestCase):
         self.assertNotIn("packageManifestSha256", graph)
         self.assertEqual(graph["workspace"]["package"], {"version":"1.2.3"})
         self.assertEqual([f["path"] for f in graph["files"]],
-                         [self.guest, "/deps/libpsio.rlib", "/work/Cargo.toml"])
-        self.assertIn(self.old, blobs.values())
-        self.assertNotIn(b"example", b"".join(blobs.values()))
-        self.assertEqual(changed, {})
-
-    def test_guest_replaces_entire_blob_and_marks_prefetch_change(self):
-        new = b"platform"
-        graph, blobs, changed = generic.graph_inputs(self.load, {self.guest:new})
-        self.assertEqual(changed, {generic.digest(self.old): generic.digest(new)})
+                         ["/deps/libpsio.rlib", "/work/Cargo.toml"])
         self.assertNotIn(self.old, blobs.values())
-        self.assertEqual(json.loads(graph)["files"][0],
-                         dict(path=self.guest, size=len(new), sha256=generic.digest(new)))
+        self.assertNotIn(b"guest service layer", blobs.values())
+        self.assertNotIn(b"example", b"".join(blobs.values()))
+        self.assertNotIn(b"libpsibase",generic.pretty(graph))
 
-    def test_guest_must_be_a_known_target(self):
-        with self.assertRaisesRegex(ValueError, "missing in the input"):
-            generic.graph_inputs(self.load, {"/deps/foreign.rlib": b"unknown"})
+    def test_guest_bytes_never_affect_compiler_identity(self):
+        original = generic.graph_inputs(self.load)
+        self.files[self.guest] = b"another platform"
+        self.files["/deps/libpsibase_service-1234.rlib"] = b"another service layer"
+        self.assertEqual(original, generic.graph_inputs(self.load))
 
-    def test_guest_must_match_reviewed_bytes(self):
-        self.assertEqual(generic.guest_inputs(None), {})
-        with tempfile.TemporaryDirectory() as tmp:
-            (Path(tmp) / "libpsibase.rlib").write_bytes(self.old)
-            with self.assertRaisesRegex(ValueError, "differs from the reviewed pin"):
-                generic.guest_inputs(Path(tmp))
+    def test_donor_requires_both_external_slots(self):
+        self.files.pop(self.guest)
+        with self.assertRaisesRegex(ValueError, "Unexpected platform library set"):
+            generic.graph_inputs(self.load)
+
+    def test_unrelated_runtime_remains_pinned(self):
+        self.files["/deps/libpsibase_client_plugin-123.rlib"] = b"client"
+        graph, blobs = generic.graph_inputs(self.load)
+        self.assertIn(b"client", blobs.values())
+        self.assertIn(b"libpsibase_client_plugin", graph)
 
 
 if __name__ == "__main__":

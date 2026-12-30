@@ -134,6 +134,12 @@ pub fn run(ide: &Path, command: &str, words: &[String]) -> Result<()> {
     for (prefix, path) in [("project", Some(project.as_path())), ("source", source)] {
         let Some(path) = path else { continue };
         if action == "fetch" && prefix == "source" {
+            if let Some(lock) = input
+                .get("project/platform.lock")
+                .or_else(|| input.get("project/source/platform.lock"))
+            {
+                crate::platform::install(ide, lock.clone(), Some(path))?;
+            }
             read_packages(ide, path, &mut input)?;
             continue;
         }

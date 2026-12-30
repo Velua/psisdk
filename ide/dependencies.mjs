@@ -295,6 +295,13 @@ export function showDependencies({
   close.setAttribute("aria-label", "Close dependencies");
   head.append(title, close);
   dialog.append(head);
+  if (files.has("platform.lock")) {
+    const panel = el("details", "dep-providers");
+    dialog.append(panel);
+    import("./platform-browser.mjs").then(({platformPanel}) => {
+      platformPanel(files.get("platform.lock"), panel, () => dialog.open && current(files));
+    }).catch(error => panel.replaceWith(el("p", "dep-error", error.message)));
+  }
   dialog.addEventListener("close", () => dialog.remove(), { once: true });
   document.body.append(dialog);
   const snapshot = new Map(files);

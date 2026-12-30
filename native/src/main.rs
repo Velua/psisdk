@@ -9,6 +9,7 @@ mod limits;
 mod locate;
 mod network;
 mod pages;
+mod platform;
 mod profile;
 mod project;
 mod sandbox;
@@ -53,6 +54,8 @@ const HELP: &str = r#"PsiSDK • pinned WebAssembly toolchains for macOS and Lin
   psidk install --dest DIR [--offline DIR] [--sdk all|rust|cpp|units]
   psidk new DIR --account NAME [--template react|rust|cpp]
   psidk lock PROJECT
+  psidk platform install PROJECT --source DIR
+  psidk platform check PROJECT
   psidk build PROJECT --out DIR [--zip FILE] [--profile release|debug] [--clean] [--clear-cache] [--release] [-j N]
   psidk verify DIR_OR_ZIP [--profile release|debug] [--report json] [--record FILE] [-j N]
   psidk verify @ACCOUNT [-a URL] [--ca FILE] [--proxy URL] [--report json] [-j N]
@@ -392,6 +395,7 @@ fn run(
         );
     }
     let mut vm = vm::Vm::for_project(ide, units)?;
+    let platform_lock = src.get("platform.lock").cloned();
     let (meta, _) = vm.call("validate", json!(null), src)?;
     if let Some((account, _)) = &listed {
         ensure!(
@@ -452,7 +456,9 @@ fn run(
     if purge {
         build::clear_cache(&root)?;
     }
+    let platform = crate::platform::load(&mut vm, profile, platform_lock)?;
     let builder = build::Builder {
+        platform: platform.as_ref(),
         ide,
         jobs,
         host,
@@ -615,6 +621,7 @@ fn main() -> Result<()> {
                 | "efficiency"
                 | "debug"
                 | "deploy"
+                | "platform"
                 | "deps"
                 | "audit"
                 | "locate"
@@ -628,6 +635,7 @@ fn main() -> Result<()> {
         return match cmd.as_str() {
             "agent" => agent::run(&ide, &words),
             "deploy" => network::deploy(&ide, &words),
+            "platform" => platform::run(&ide, &words),
             "deps" | "audit" => project::run(&ide, &cmd, &words),
             _ => browser_cmd::run(&ide, &cmd, &words),
         };

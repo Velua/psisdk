@@ -687,11 +687,6 @@
       "size": 246716
     },
     {
-      "path": "/deps/libpsibase.rlib",
-      "sha256": "5937c323d1e264c1feb4891a412ed7ad7d9d42b19994f95bbf72592e0068121e",
-      "size": 91476164
-    },
-    {
       "path": "/deps/libpsibase_checker_list.rlib",
       "sha256": "54963c39700b7467012f6b12a5881020c16ad101b5158f9f93ca033bd5a330cc",
       "size": 83494
@@ -720,11 +715,6 @@
       "path": "/deps/libpsibase_rust_workspace_hack-23657d3e895e884f.rlib",
       "sha256": "daef53127a535e7389528313b272f5f2b5f105ab3a3770373705ee60f9af251e",
       "size": 2944
-    },
-    {
-      "path": "/deps/libpsibase_service-93cb2e1d71b05438.rlib",
-      "sha256": "db2e2d4ccc5b2b7e7dcf095b33ce4b8ebbf384747d81a5b4ddefd5b00c4eeff7",
-      "size": 61334
     },
     {
       "path": "/deps/libpsibase_user_workspace_hack-3bb9e01c0e453152.rlib",
@@ -1473,16 +1463,6 @@
     }
   ],
   "libraryProfiles": {
-    "psibase": {
-      "optLevel": "1",
-      "codegenUnits": 64,
-      "rustcHost": "js"
-    },
-    "psibase_service": {
-      "optLevel": "1",
-      "codegenUnits": 32,
-      "rustcHost": "js"
-    },
     "psibase_client_plugin": {
       "optLevel": "1",
       "codegenUnits": 32,

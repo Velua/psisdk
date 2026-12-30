@@ -572,7 +572,12 @@ export async function buildWithArtifacts(
       (manifest.rust || manifest.cpp || manifest.cargo))
   ) {
     const { compilerCache } = await import("./compiler-cache.mjs");
-    cache = await compilerCache(options, log);
+    let key = options.sdk;
+    if (manifest.cargo && key) {
+      const { platformCacheKey } = await import("./platform.mjs");
+      key = await platformCacheKey(source, key);
+    }
+    cache = await compilerCache({...options, sdk:key}, log);
   }
   return compile(source, manifest, log, previewCache, cache);
 }

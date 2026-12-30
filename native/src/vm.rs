@@ -234,8 +234,14 @@ impl Vm {
             .with_context(|| format!("SDK {op}"))?;
         let mut s = state.borrow_mut();
         let data = s.borrow_mut::<Data>();
-        data.input.clear();
+        // Retain the original immutable buffers after the shared verifier, not
+        // a second filesystem read or a JS-generated copy of the libraries.
         let mut out = std::mem::take(&mut data.output);
+        if op == "verifyPlatform" {
+            out.append(&mut data.input);
+        } else {
+            data.input.clear();
+        }
         let report = out.remove("").context("missing result")?;
         Ok((serde_json::from_slice(&report)?, out))
     }

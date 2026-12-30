@@ -98,6 +98,9 @@ struct Site {
 
 impl Site {
     fn content(&self, key: &str) -> Option<(&'static str, Vec<u8>)> {
+        if key.starts_with("platform/") {
+            return crate::platform::asset(key).map(|data| (mime(key), data));
+        }
         if self.tests
             && let Some(bytes) = crate::browser_cmd::asset(key)
         {

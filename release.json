@@ -2,12 +2,12 @@
   "format": 1,
   "packs": {
     "common": {
-      "bytes": 9589880,
-      "expanded": 41274193,
-      "files": 462,
-      "handle": "bafybeigzgbjdpcbaa2ufkeqrxhtisz57qc2bpysuabquxmeailtdicxisy",
+      "bytes": 9609192,
+      "expanded": 41324600,
+      "files": 465,
+      "handle": "bafybeie4jwsq6mwodqcjncbh6hso5n6dn2nzonuti3iajjsmyoh4tv4woe",
       "name": "psisdk-common.tar.xz",
-      "sha256": "9c325743b23dafec0bceee798136c5a223a3018ac2a1caaa8d84a8cd2938efb4"
+      "sha256": "42157d4012dcfb23b340e123210ecd82ce3cd8003f8b582c911399cb2cd7e40f"
     },
     "cpp": {
       "bytes": 46874212,
@@ -18,12 +18,12 @@
       "sha256": "7cdd19033573004859cd33ef0610a2a75bc7d032b46cb3d523b001a47851272f"
     },
     "rust": {
-      "bytes": 120197852,
-      "expanded": 524537803,
-      "files": 309,
-      "handle": "bafybeifdcejej2ounzidmqhp4smmkfcvkmmpa5kgsjlaeag7gonzftgjne",
+      "bytes": 103806708,
+      "expanded": 432999623,
+      "files": 307,
+      "handle": "bafybeigghfcbovjcvoesucmqjv3szavoccw2lcioj4zkk2mecxck7ffqye",
       "name": "psisdk-rust.tar.xz",
-      "sha256": "e8e7b195eca07375e3181d0185f67fffb219ddf4d8373585e6d34683d36cca1e"
+      "sha256": "396da2ee495923a5b22a4243ee77faa46dd8e8a2f77e69c9cb2e70c9a49de15e"
     }
   },
   "repository": "gofractally/psisdk",

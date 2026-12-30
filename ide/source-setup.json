@@ -446,10 +446,6 @@
       "bytes": 581246,
       "sha256": "58a9c79739e9dec2b2d8951651099ae59fba4633596113889129319343a1c079"
     },
-    "sdk/cargo/files/5937c323d1e264c1feb4891a412ed7ad7d9d42b19994f95bbf72592e0068121e": {
-      "bytes": 91476164,
-      "sha256": "5937c323d1e264c1feb4891a412ed7ad7d9d42b19994f95bbf72592e0068121e"
-    },
     "sdk/cargo/files/5a1c18d9e63a54538b2cd085529c79fadfe87521bc0ac9e3d47edbff6c48c1f9": {
       "bytes": 107966,
       "sha256": "5a1c18d9e63a54538b2cd085529c79fadfe87521bc0ac9e3d47edbff6c48c1f9"
@@ -1078,10 +1074,6 @@
       "bytes": 2944,
       "sha256": "daef53127a535e7389528313b272f5f2b5f105ab3a3770373705ee60f9af251e"
     },
-    "sdk/cargo/files/db2e2d4ccc5b2b7e7dcf095b33ce4b8ebbf384747d81a5b4ddefd5b00c4eeff7": {
-      "bytes": 61334,
-      "sha256": "db2e2d4ccc5b2b7e7dcf095b33ce4b8ebbf384747d81a5b4ddefd5b00c4eeff7"
-    },
     "sdk/cargo/files/dbe0df9d5adbdde6a56465df695a6b94daa5c2ceb27b3d2da0c3df8a778a96a8": {
       "bytes": 1354822,
       "sha256": "dbe0df9d5adbdde6a56465df695a6b94daa5c2ceb27b3d2da0c3df8a778a96a8"
@@ -1239,16 +1231,16 @@
       "sha256": "ffce5398a73a93aec6ff87d0e8cd3ea5c55053d45c8ff9c83ea4bc84be488aa9"
     },
     "sdk/cargo/manifest.json": {
-      "bytes": 54769,
-      "sha256": "ef09385449a4f2ba239d9566f6eed607e78350ea36c42a5ab874989f804fc67a"
+      "bytes": 54227,
+      "sha256": "7210b2f633d34a0533640ded1fd5f565dbd7c12ad2402fb925ebac497285f5f3"
     },
     "sdk/cargo/polyfill.wasm": {
       "bytes": 1118,
       "sha256": "d543da81463bcc9fe22551fc2146c9dfcb9cc147a1f1d369a64f973975566eae"
     },
     "sdk/cargo/prefetch.json": {
-      "bytes": 14283,
-      "sha256": "812071b5ae74d85ac4da389ab73e56fc4491235a4ec1745a6cd126c0bcf1f273"
+      "bytes": 14143,
+      "sha256": "3d87d18b02a794a01dbb3fa6444e2bba4cb309eb06b8e7809e7c3dac8d75818a"
     },
     "sdk/cargo/psidk.json": {
       "bytes": 246,
@@ -1267,12 +1259,12 @@
       "sha256": "6bd192a8a2f93885a60a82160c16c7762a3b0b86a86682074c8339bcb74a8099"
     },
     "sdk/cargo-inputs.json": {
-      "bytes": 2673,
-      "sha256": "dbb0c6c2ab019259073b7d613ce7a18c3afe99aacf1216c9cf5652c3f2783351"
+      "bytes": 2739,
+      "sha256": "efd2a46a8d98e034af89f93e4e52cb7b01c91152891a0c3982e6bc95f6f5c29b"
     },
     "sdk/cargo.lock": {
       "bytes": 198,
-      "sha256": "175b0072a70cf1371a44856a27d8e2d5154a69b38b2d789cd9363de3fdc60bbd"
+      "sha256": "12685c9fb6a0281c19ad81aa874a2108f92149d872c450b15e826af424e08703"
     },
     "sdk/client-api.json": {
       "bytes": 36,
@@ -1304,7 +1296,7 @@
     },
     "sdk/cpp.lock": {
       "bytes": 196,
-      "sha256": "7231fb4fba0ac40551e98362fb6c62f95efbe2a80a1505c7fea7310b33153454"
+      "sha256": "a4b573f580dc7d1389b261871d7756fdac7d83542bda97dc4ce30ab3d54d0e92"
     },
     "sdk/debug-tools.wasm": {
       "bytes": 1176918,
@@ -1560,19 +1552,19 @@
     },
     "sdk/rust.lock": {
       "bytes": 197,
-      "sha256": "2334a348b6aab66793b80d31555471ee2528a9e78225993f9f46fc5837b02621"
+      "sha256": "7da3a3c6c8147c8ce86eb75c2927e4b1ae633719f8beb79a53c5a8efe8cd3a7b"
     },
     "sdk/self-assets.json": {
-      "bytes": 68573,
-      "sha256": "911f85fca26bc49328dab6e60cdf9610a8c1afca3fe7d8eb053ab7475d153c4e"
+      "bytes": 68192,
+      "sha256": "9eb1de4794b1955b314a85531ccd0bd919777c3e6ced1b11bc59422608196004"
     },
     "sdk/self-inputs.json": {
-      "bytes": 2976,
-      "sha256": "a5f3e213bc156caa4b28c8d9ce3d518f7f36af90f712c324dd02e3b41e966c2e"
+      "bytes": 3042,
+      "sha256": "aa210b75ce4fe4d712d1a3a8a4514a71932023928c340310e02251278e4d502f"
     },
     "sdk/self.lock": {
       "bytes": 197,
-      "sha256": "890c6fe8a862a2622cf2f245483d1872c3f43d70e9fb7087c18ffb38074f5d45"
+      "sha256": "c719d12e4cdb2f3845cd2a9f8c9ed2faa4f688299f0296eeab800e6d268a5df0"
     },
     "sdk/store/style.mjs": {
       "bytes": 373631,
@@ -1608,7 +1600,7 @@
     },
     "sdk/web.lock": {
       "bytes": 196,
-      "sha256": "72db8ea16e222697abfa88c592119fe1eca8e7249e95c8e1780904f69be0582c"
+      "sha256": "3f991786333e65b644dd3544f00cb46632acf966fe48c3f264f2d6f207e6d2bf"
     }
   }
 }

@@ -53,8 +53,8 @@
     ],
     [
       "sdk/cargo-inputs.json",
-      2673,
-      "dbb0c6c2ab019259073b7d613ce7a18c3afe99aacf1216c9cf5652c3f2783351"
+      2739,
+      "efd2a46a8d98e034af89f93e4e52cb7b01c91152891a0c3982e6bc95f6f5c29b"
     ],
     [
       "sdk/cargo/clang.sha256",
@@ -540,11 +540,6 @@
       "sdk/cargo/files/58a9c79739e9dec2b2d8951651099ae59fba4633596113889129319343a1c079",
       581246,
       "58a9c79739e9dec2b2d8951651099ae59fba4633596113889129319343a1c079"
-    ],
-    [
-      "sdk/cargo/files/5937c323d1e264c1feb4891a412ed7ad7d9d42b19994f95bbf72592e0068121e",
-      91476164,
-      "5937c323d1e264c1feb4891a412ed7ad7d9d42b19994f95bbf72592e0068121e"
     ],
     [
       "sdk/cargo/files/5a1c18d9e63a54538b2cd085529c79fadfe87521bc0ac9e3d47edbff6c48c1f9",
@@ -1332,11 +1327,6 @@
       "daef53127a535e7389528313b272f5f2b5f105ab3a3770373705ee60f9af251e"
     ],
     [
-      "sdk/cargo/files/db2e2d4ccc5b2b7e7dcf095b33ce4b8ebbf384747d81a5b4ddefd5b00c4eeff7",
-      61334,
-      "db2e2d4ccc5b2b7e7dcf095b33ce4b8ebbf384747d81a5b4ddefd5b00c4eeff7"
-    ],
-    [
       "sdk/cargo/files/dbe0df9d5adbdde6a56465df695a6b94daa5c2ceb27b3d2da0c3df8a778a96a8",
       1354822,
       "dbe0df9d5adbdde6a56465df695a6b94daa5c2ceb27b3d2da0c3df8a778a96a8"
@@ -1533,8 +1523,8 @@
     ],
     [
       "sdk/cargo/manifest.json",
-      54769,
-      "ef09385449a4f2ba239d9566f6eed607e78350ea36c42a5ab874989f804fc67a"
+      54227,
+      "7210b2f633d34a0533640ded1fd5f565dbd7c12ad2402fb925ebac497285f5f3"
     ],
     [
       "sdk/cargo/polyfill.wasm",
@@ -1543,8 +1533,8 @@
     ],
     [
       "sdk/cargo/prefetch.json",
-      14283,
-      "812071b5ae74d85ac4da389ab73e56fc4491235a4ec1745a6cd126c0bcf1f273"
+      14143,
+      "3d87d18b02a794a01dbb3fa6444e2bba4cb309eb06b8e7809e7c3dac8d75818a"
     ],
     [
       "sdk/cargo/psidk.json",
@@ -1918,8 +1908,8 @@
     ],
     [
       "sdk/self-inputs.json",
-      2976,
-      "a5f3e213bc156caa4b28c8d9ce3d518f7f36af90f712c324dd02e3b41e966c2e"
+      3042,
+      "aa210b75ce4fe4d712d1a3a8a4514a71932023928c340310e02251278e4d502f"
     ],
     [
       "sdk/store/style.mjs",
