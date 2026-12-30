@@ -50,6 +50,12 @@ Open the loopback URL printed by the last command. The default is `http://127.0.
 
 New projects start from the included React, Rust or C++ scaffolds. For a complete app, open a checkout such as [Tickets](https://github.com/gofractally/tickets). Use a revision that targets the installed SDK. Each project pins its own provider contracts, libraries and runtime assets in `dependencies.lock`. See [provider packages](tools/prepared-dependencies.md).
 
+### Select the network platform
+
+Cargo and Units projects pin two Rust libraries separately in `platform.lock`. Get the corresponding Files folder from the network maintainer and keep it at `CACHE/<CID>/`. Use `psidk platform install source --source CACHE` and `psidk platform check source`. A local `psidk deps fetch source --source CACHE` also installs a missing platform. GitHub and Files provider fetches do not implicitly download a new compiler platform. In PsiDE, use **Dependencies → Choose platform folder**, or let the local editor read an installed copy.
+
+The [platform selection guide](tools/prepared-dependencies.md#rust-platform-selection) explains how the compiler verifies the libraries. Changing a compatible platform lock leaves the SDK unchanged. Check that app code, chain fixtures and the target network agree on the transaction format before deploying.
+
 ### Restore a project from its repositories
 
 Check the SDK version in `pside.lock` and inspect `dependencies.lock`. The latter pins the exact Files folder CID of each provider export. Public projects can also name immutable GitHub locations. For a checkout with those locations, run the following from its parent directory.
