@@ -19,10 +19,33 @@ Open [the local PWA](http://127.0.0.1:8774/). Wait for **Ready offline** and the
 The live PWA uses one same-origin endpoint. The Python bridge accesses a private Unix socket. Do not expose access to the socket, a generic admin proxy or the instance directory. A production host needs the same allowlisted GET routes, an authenticated install and a trusted update path for the shell. To embed the worker on your own trusted origin use the packaged client and worker and call the following after creating a replayer.
 
 ```js
-const follower = run.follow({chainId, policy}, {mode: "delta", progress: show});
+const follower = run.follow({chainId, policy}, {
+    mode: "delta",
+    backend: "auto",
+    pageBytes: 64 * 1024,
+    cacheBytes: 32 * 1024 * 1024,
+    progress: show,
+});
 window.addEventListener("online", follower.wake);
-// Call follower.stop() to dispose of the worker.
+// When leaving the view, remove the listener and await follower.stop().
 ```
+
+### Working storage
+
+Choose **Working storage** and **Apply and restart sync** to change the backend. The app remembers durable settings for this chain and genesis policy when browser preferences are available. Changing the backend, page size or cache limit preserves the verified history for the selected validation mode.
+
+| Backend | Working state | Recovery |
+| --- | --- | --- |
+| `auto` (default) | Origin private file system (OPFS) where available. If the API is unavailable or access is denied, the panel reports the fallback. | IndexedDB |
+| `opfs` | Require a synchronous OPFS handle in the dedicated worker. Stop if it cannot be opened. | IndexedDB |
+| `indexeddb` | Keep the working database in memory. | IndexedDB |
+| `memory` | Start a fresh test and keep any retry checkpoint in this worker. | No device history is read or changed. Pausing discards the test. Reloading returns to the previous durable settings. |
+
+OPFS page sizes are 16, 32, **64** or 128 KiB. Cache limits are 8, **32**, 64 or 128 MiB. The bold values are defaults. The limit covers cached pages. The rest of Wasm memory, network buffers and browser overhead are additional. **Page cache activity** reports reads, writes, hits, misses, evictions and peak cached bytes. Progress events expose the active `backend`, `fallback`, `memoryBytes` and, for OPFS, `pager` counters and `scratchBytes`.
+
+The [worker host](../opfs.mjs) takes an exclusive handle to one of eight reusable scratch files. It truncates the file before binding a fresh Wasm instance and again on orderly close. An abrupt exit may leave scratch bytes until the next use. Recovery always checks the IndexedDB checkpoint and replays its journal. An offline restore that fits in the page cache can show an empty working file until the next flush. **State saved** counts the checkpoint and journal independently of scratch space.
+
+The worker flushes modified pages before attempting each durable commit. An OPFS failure stops sync. After freeing space, resume or select **IndexedDB only** to reopen the last committed head. The two durable backends share the same revision check, so a stale window cannot replace a newer head.
 
 ### What the browser trusts
 
@@ -78,7 +101,7 @@ The worker reuses a leaf buffer. The [incremental native reader](../portable/str
 
 The delta record format uses the node’s own Reader. PSSZ is used for the signed envelopes, header linkage, proofs and snapshot metadata. The verifier hashes the original packed header slice using the native block-ID rules. It also decodes owned consensus objects through `exact_pssz`, which enforces the pinned node’s canonical encoding. There are copies at the JS/Wasm boundary, for split records, and for committed database values.
 
-The cursor exports complete records in pages targeting 1 MiB, with a possible overshoot for the last row and metadata. Operations 29–31 open, drain and finish a hashed checkpoint. Operations 32–34 check the expected hash, consume pages and validate the recovered state. A single strict IndexedDB transaction replaces the previous pages and head. One page write is outstanding at a time. A failure rolls back the replacement. A local snapshot is limited to 1 GiB. The working database, validator and scratch space must fit together inside the 1 GiB Wasm memory limit.
+The cursor exports complete records in pages targeting 1 MiB, with a possible overshoot for the last row and metadata. Operations 29–31 open, drain and finish a hashed checkpoint. Operations 32–34 check the expected hash, consume pages and validate the recovered state. A single strict IndexedDB transaction replaces the previous pages and head. One page write is outstanding at a time. A failure rolls back the replacement. A local snapshot is limited to 1 GiB. The validator, resident pages and other Wasm allocations share a 1 GiB linear memory limit. With paging disabled, the full working database must fit as well.
 
 #### Staying current
 
@@ -93,12 +116,16 @@ Use Node with Playwright Core and Chromium and WebKit for the developer tests. T
 ```sh
 node live/verify-native.mjs "$OUT/psinodew.wasm" "$INSTANCE/run/proof"
 node live/verify-corpus.mjs "$OUT/psinodew.wasm" corpus
-node --test pwa/*.test.mjs
+node --test opfs.test.mjs pwa/*.test.mjs
+node live/browser-opfs.mjs "$OUT/psinodew.html" chromium
+node live/browser-opfs.mjs "$OUT/psinodew.html" webkit
 python3 -B live/node/test-bridge.py --socket "$SOCKET" --proof "$INSTANCE/run/proof"
 python3 -B live/node/test-batch.py
 python3 -B live/node/test-checkpoint.py
 PSINODEW_SOCKET="$SOCKET" node pwa/verify.mjs "$OUT/live" installed.json --live http://127.0.0.1:8774/
 ```
+
+The OPFS browser checks package the signed local corpus in a disposable profile and require real synchronous OPFS access. They verify page writes, cleanup, backend changes, memory isolation, one-delta continuation and offline journal recovery. Separate workers exercise API absence and a simulated disk-full error during flush. The saved head must survive both cases.
 
 For an installed BFT producer-change test use the [offline gate](node/MESH.md) on the fresh five-node chain. Set `PSINODEW_GATE="$INSTANCE/gate-1"` alongside `PSINODEW_SOCKET` on the installed-app command. The gate signals after the app reopens offline. The controller changes the real producer set and waits for all five nodes before allowing the browser to reconnect. The marker is a test assertion and never enters the validator. Once the native recording finishes, check the signed stream and rejection cases offline.
 

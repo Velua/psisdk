@@ -1,6 +1,8 @@
 pub mod accounting;
 #[allow(dead_code)]
+mod memory_delta;
 mod delta_store;
+pub use webtri::heap as pager;
 pub mod layout;
 pub mod memory;
 #[allow(dead_code)]

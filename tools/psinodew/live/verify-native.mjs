@@ -1,10 +1,11 @@
+import {noPager} from "../opfs.mjs";
 import {readFileSync as read} from 'node:fs';
 import {strict as assert} from 'node:assert';
 import {createHash as hash} from 'node:crypto';
 const [wasmFile,dir]=process.argv.slice(2);
 const wasm=new WebAssembly.Module(read(wasmFile));
 const init=()=>{
- const v=new WebAssembly.Instance(wasm,{clock:{monotonic_ms:()=>performance.now(),unix_ms:Date.now}}).exports;
+ const v=new WebAssembly.Instance(wasm,{pager:noPager,clock:{monotonic_ms:()=>performance.now(),unix_ms:Date.now}}).exports;
  return (op,...parts)=>{
    const data=Buffer.concat(parts.map(p=>typeof p==='string'?Buffer.from(p,'hex'):p));
    const p=v.reserve(data.length);new Uint8Array(v.memory.buffer,p,data.length).set(data);

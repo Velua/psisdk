@@ -33,7 +33,8 @@ def inline(name, export, prelude=''):
 
 store = inline('store.mjs', 'export { NodeStore };')
 shutil.copyfile(HERE/'store.mjs',out/'store.mjs')
-worker = '"use strict";\n' + store + (HERE/'worker.js').read_text() + '\n' + (HERE/'live/worker.js').read_text()
+pager = inline('opfs.mjs', 'export { openPager, noPager };')
+worker = '"use strict";\n' + store + pager + (HERE/'worker.js').read_text() + '\n' + (HERE/'live/worker.js').read_text()
 (out/'worker.js').write_text(worker)
 payload = {'wasm': encoded(out/'psinodew.wasm'), 'worker': worker,
            'samples': {key:dataset(key) for key in ('proofs','signed','vectors')}}

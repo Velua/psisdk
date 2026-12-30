@@ -11,9 +11,37 @@
 </select></label>
 <small id="live-rule"></small>
 <button id="live-toggle" class="run">Pause sync</button>
+<details id="live-options">
+<summary>Working storage</summary>
+<label class="label">Backend
+<select id="live-backend">
+<option value="auto">Automatic · prefer OPFS</option>
+<option value="opfs">Require OPFS</option>
+<option value="indexeddb">IndexedDB only</option>
+<option value="memory">Memory only · test</option>
+</select></label>
+<div id="live-paging">
+<label class="label">Page size
+<select id="live-page">
+<option value="16">16 KiB</option>
+<option value="32">32 KiB</option>
+<option value="64" selected>64 KiB</option>
+<option value="128">128 KiB</option>
+</select></label>
+<label class="label">Page cache limit
+<select id="live-cache">
+<option value="8">8 MiB</option>
+<option value="32" selected>32 MiB</option>
+<option value="64">64 MiB</option>
+<option value="128">128 MiB</option>
+</select></label>
+</div>
+<small id="live-storage-rule"></small>
+<button id="live-apply" class="run">Apply and restart sync</button>
+</details>
 <details><summary>About this connection</summary>
 <p>For a fresh delta sync this device checks the signed checkpoint proof and the contents of every merged file. It checks every header link after that checkpoint. During catch-up, one verified commit covers earlier blocks in the same chain. Producer changes are checked separately. BFT requires a quorum from each active group. CFT uses the producer’s signed commit height. A provider can delay or withhold newer blocks.</p>
-<p>Each mode has its own saved history in IndexedDB. Closing the window pauses work. Browser storage can be evicted.</p>
+<p>Each validation mode has its own verified checkpoints and journal in IndexedDB. OPFS holds temporary working pages. Closing the window pauses work. Browser storage can be evicted.</p>
 </details>
 </aside>
 <section class="panel">
@@ -24,8 +52,12 @@
 <div><dt>Applied block</dt><dd id="live-height">—</dd></div>
 <div><dt>Finalized block</dt><dd id="live-finalized">—</dd></div>
 <div><dt>Witness block</dt><dd id="live-witness">—</dd></div>
-<div><dt>State saved</dt><dd id="live-stored">—</dd></div>
+<div><dt id="live-stored-label">State saved</dt><dd id="live-stored">—</dd></div>
 </dl>
+<small id="live-storage">Opening storage…</small>
+<details id="live-pager" hidden><summary>Page cache activity</summary>
+<p id="live-io"></p><p id="live-resident"></p>
+</details>
 <div class="inspect" id="authority">
 <div class="row"><h2>Finality proof</h2><span id="live-consensus" class="badge">—</span></div>
 <div id="members" hidden>

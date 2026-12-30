@@ -32,7 +32,17 @@ Suppose the trusted head was 32. Delta sync persisted block 31 and the ID of hea
 - [src/state.rs](src/state.rs) encodes the native database, service state and covered event tables as a state-delta base. The footer binds the format version, chain, head, native state checksum, head delta reference and outgoing consensus code needed during transitions. The streaming cursor writes complete records in pages targeting 1 MiB and reads saved pages by byte offset. Earlier 4 MiB pages remain readable. Full block logs, external file content, node-local rows and derived history indexes are outside this state.
 - For local imports the first and last deltas of an initial batch produce checkpoints. Between them the verified delta and its authenticating header form a bounded journal. Compaction happens before a 32nd entry or 8 MiB of journal data would accumulate. On an interrupted run the validator reloads the checkpoint, checks its digest, consensus state, deployment head, limits and checksum, and validates up to 31 journaled deltas against the committed successor ID. The remainder of the queue then goes through ordinary validation. A successful batch drains its queue and journal. A signed suffix commits only upon reaching the trusted tip. Interrupted execution restarts that suffix.
 - The trust assumption is the same as for a local node database. A trusted origin and local profile must protect the application and stored commitments. Local checks catch corruption. A party able to replace **both** the state and its local trust record could replace the checkpoint. Never accept a checkpoint and its claimed digest together from an untrusted peer.
-- The live validator still needs the active working set in Wasm memory. IndexedDB supplies durable checkpoints and a journal. This implementation has no demand paging or archival history. During import, allow space for the remaining batch as well as the old and new checkpoint during a swap.
+- Allow space for the import queue, old and new checkpoints during a swap, and the live working file. The checkpoint covers the verified state at its saved height. It does not retain archival history.
+
+## Paged PsiTri in the live validator
+
+Under **Working storage**, **Auto** selects the origin private file system (OPFS) when the dedicated worker can open a synchronous file handle. The [storage settings](live/README.md) also offer required OPFS, an in-memory database with IndexedDB recovery, and a memory-only test mode. The local file replay panel keeps its existing in-memory engine.
+
+The [storage adapter](storage/rows.rs) uses the pinned [PsiTri radix engine](storage/radix/stage.py) for both pending changes and committed rows in paged mode. Independent snapshots share immutable objects. A single worker owns the [object heap](storage/heap.rs) and an exclusive scratch file. Each read returns an owned key or value. Native traversal code can borrow its operation's copies. A later read can evict any page without invalidating previous results.
+
+The default cache holds 32 MiB of 64 KiB pages. A sparse directory resolves logical addresses in 32 MiB segments. A miss loads only the requested page. The cache protects frequently reused pages with aging counters, up to three quarters of capacity. A clock gives recent accesses a second chance. About five percent of frames serve sequential scans so computing roots and exporting a snapshot leave hot pages in place. Dirty frames are written on eviction or flush. Each reload checks the page against an in-memory digest.
+
+A new session clears the scratch file and reconstructs the tree from verified IndexedDB records. OPFS limits page residency while IndexedDB supplies atomic recovery. Other memory use includes object references, the page directory, integrity tags, the current operation's decoded objects, and the Wasm runtime. A chain can exceed the cache size. The 1 GiB linear memory limit and local checkpoint size limit still apply.
 
 ## Replay paths
 
@@ -84,8 +94,8 @@ The HTML demonstration embeds the three [native examples](corpus/README.md), the
 ## Native code boundary
 
 - [prepare.py](prepare.py) extracts immutable Psibase and psio commits to a private build directory. The original checkouts stay untouched. [src/lib.rs](src/lib.rs) calls the node's `fork_db::execute_block`, `set_head_executed`, `build_state_checksum`, `state_deltas::apply_block_delta`, `finish_join`, `BlockHeaderState::from_revision` and `load_auth_state`. The native header, signature, transaction proof, receipt, deployment and delta code runs in the worker.
-- The port checks the full verifier code hash and the producer’s listed authorization services, using the current pin’s native claim logic. It runs indexing inline. It drains the native delta write log at completion and calls the original delta builder on that thread. The browser cannot open the node vault, mount local directories or map files. [link.py](link.py) removes unrelated service exports, replaces the excluded JS bindings with traps and limits the module's imports to two clocks.
-- [storage](storage) reuses native cursor, accounting and memory code with pinned psitri delta stores and merged cursors. The temporary revision backend prunes previous revisions after each accepted block. The diagnostic path scans the native and service databases and hashes the entire ordered set of rows after each block. Its work grows with the state size.
+- The port checks the full verifier code hash and the producer’s listed authorization services, using the current pin’s native claim logic. It runs indexing inline. It drains the native delta write log at completion and calls the original delta builder on that thread. The browser cannot open the node vault, mount local directories or map files. [link.py](link.py) removes unrelated service exports, replaces the excluded JS bindings with traps and limits the module's imports to two clocks and the worker's synchronous page read, write and flush functions. File-only sessions supply disabled pager functions.
+- [storage](storage) reuses native cursor, accounting and memory code with pinned PsiTri delta stores and merged cursors. Live paged mode selects the radix backend described above. The temporary revision backend prunes previous revisions after each accepted block. The diagnostic path scans the native and service databases and hashes the entire ordered set of rows after each block. Its work grows with the state size.
 - [engine](engine) reuses psizam admission, its type-changing tail-call transformation, host calls, guest limits and the claim-cost schedule. Wasmi executes the services inside the outer Wasm. It rejects the memory16 profile. The guest safety cap of two billion Wasmi fuel units per store is separate from consensus gas. Native Cranelift folding of complex index growth expressions may differ. The equivalence evidence applies to the tested chains.
 - The file worker defaults to a five-minute deadline and 128 MiB per input frame, configurable with `timeoutMs` and `maxFrameBytes` in the third argument to `createReplayer`. The validator has a 1 GiB linear memory maximum. A resource or unsupported-feature failure is a local replay failure. It cannot establish that the chain is invalid.
 
@@ -101,7 +111,7 @@ export PSITRI_SRC=/path/to/psitri
 PIN=/path/to/psibase
 OUT=/path/to/new/psinodew-output
 ./build.sh "$PIN" "$OUT"
-cargo +1.100.0 test --locked --offline --release --manifest-path "$OUT/stage/Cargo.toml" -p psinode-storage
+cargo +1.100.0 test --locked --offline --release --manifest-path "$OUT/stage/Cargo.toml" -p psinode-storage -p webtri
 ./engine/test.sh "$OUT/stage/pin"
 PSINODEW_STRESS=1 ./corpus/generate.sh "$PIN" "$OUT/native"
 for case in vectors signed proofs; do
@@ -117,7 +127,7 @@ Only browser automation needs Node, Playwright Core and installed Chromium and W
 Use the [native Psinet harness](psinet/README.md) to generate the full and long histories for the final four commands. These scripts use temporary profiles. On macOS the installed-app harness stages the app, profile, test home, input files and Chrome for Testing under a private directory in `/private/tmp`. It tests offline recovery with the loopback server shut down, kills only its own browser, moves its private source files out of reach and checks two subsequent launches. If necessary set `CHROME` to the executable inside a Chrome for Testing bundle.
 
 ```sh
-node --test pwa/sw.test.mjs
+node --test pwa/sw.test.mjs opfs.test.mjs
 node persistence-tests.mjs "$OUT/psinodew.html" "$OUT/recovery.json"
 node long-recovery.mjs "$OUT/psinodew.html" "$LONG" "$OUT/compaction.json"
 node measure.mjs "$OUT/psinodew.html" "$FULL" "$OUT/chromium.json" chromium
@@ -126,3 +136,18 @@ node pwa/verify.mjs "$OUT/pwa" "$OUT/installed.json" --real "$FULL"
 ```
 
 The measurements distinguish logical payload, browser origin usage, files allocated for IndexedDB and Wasm linear memory. Chromium renderer RSS uses process samples and includes the page and worker. Browser process launch time and the supply of local files are outside the worker timer.
+
+
+### OPFS page benchmarks
+
+Use a [signed large-state capture](live/node/large/README.md) or run the capture script with `--mesh` in a running [five-node fixture](live/node/MESH.md) directory that contains `run/prod/sock` and `run/proof/pin.json`. The mesh must have an attested merged set larger than 8 MiB. Pass `--bft` after the page list for a BFT capture with a certificate at each sampled successor. Choose a new directory for the packaged site.
+
+```sh
+node live/opfs-bench.mjs "$OUT/psinodew.wasm" "$CAPTURE" chromium 4 heap > memory.json
+node live/opfs-bench.mjs "$OUT/psinodew.wasm" "$CAPTURE" chromium 4 16,32,64,128 > pages.json
+node live/opfs-bench.mjs "$OUT/psinodew.wasm" "$CAPTURE" chromium 1 64 --faults > faults.json
+python3 pwa/package.py "$OUT/psinodew.html" "$OUT/resume" --network "$CAPTURE/pin.json"
+node live/opfs-resume.mjs "$OUT/resume" "$CAPTURE" chromium > resume.json
+```
+
+The benchmark rotates page order and holds the OPFS cache at 8 MiB. It includes checkpoint proof and transfer, import, two signed tails with root checks, and a page flush. Compilation, setup, additional digest scans and snapshot export are outside the sync timer. Each trial compares the native and service roots and the block ID at both heights. The separate resume test exercises the packaged PWA, including actual IndexedDB commits, closing the entire browser, offline reopen, delta-only catch-up and a second offline reopen.

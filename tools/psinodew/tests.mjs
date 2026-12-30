@@ -34,7 +34,8 @@ for (const engine of [chromium,webkit]) {
             if (navigator.onLine) throw Error("Browser is online");
             const module = await WebAssembly.compile(validator);
             const imports = WebAssembly.Module.imports(module).map(i=>i.module+"."+i.name).sort();
-            if (imports.join() !== "clock.monotonic_ms,clock.unix_ms") throw Error("Unexpected validator imports");
+            if (imports.join() !== "clock.monotonic_ms,clock.unix_ms,pager.flush,pager.read,pager.write")
+                throw Error("Unexpected validator imports");
             const runs = [], rejections = [];
             for (const [name,sample] of Object.entries(bundle.samples)) {
                 const last = sample.reference.blocks.at(-1).number;

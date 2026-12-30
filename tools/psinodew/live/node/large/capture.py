@@ -9,12 +9,16 @@ import tempfile
 import time
 from types import SimpleNamespace
 
+# The five-node mesh uses the same admin API behind a different local socket.
+mesh = sys.argv[-1] == "--mesh"
+if mesh:
+    sys.argv.pop()
 if len(sys.argv) != 3:
-    raise SystemExit("usage: capture.py <psinodew tools directory> <new capture dir>")
+    raise SystemExit("usage: capture.py <psinodew tools directory> <new capture dir> [--mesh]")
 sys.path.insert(0, str(Path(sys.argv[1]).resolve() / "live"))
 import bridge
 
-NODE = SimpleNamespace(socket=str(Path("run/sock").absolute()),
+NODE = SimpleNamespace(socket=str(Path("run/prod/sock" if mesh else "run/sock").absolute()),
                        host="x-admin.psinodew.localhost", header=None)
 
 
@@ -40,7 +44,8 @@ def tail(out, low):
     wait_height(hi + 1)
     out.mkdir(exist_ok=True)
     for name, count in (("headers", hi - low + 1), ("delta", hi - low)):
-        raw = bridge.batch(NODE, name, low + 1, count)
+        raw = b"".join(bridge.batch(NODE, name, low + 1 + i, min(256, count - i))
+                       for i in range(0, count, 256))
         pos = 0
         for _ in range(count):
             pos += 4 + struct.unpack_from("<I", raw, pos)[0]
@@ -57,7 +62,7 @@ def checkpoint(out, att):
     proof = bridge.get(NODE, f"delta-set-proof/before/{n + 1}")
     (out / "proof.bin").write_bytes(proof)
     lengths = []
-    with bridge.set_stream(NODE, n) as fp, tempfile.TemporaryFile(dir="run/tmp") as files:
+    with bridge.set_stream(NODE, n) as fp, tempfile.TemporaryFile(dir=str(out)) as files:
         directory = bridge.read_directory(fp, n)
         if sha256(directory).hexdigest() != att["id"]:
             raise ValueError("Directory differs from native attestation")
@@ -89,7 +94,9 @@ def checkpoint(out, att):
             else:
                 raise ValueError("Missing checkpoint delta")
     sizes = list(map(sum, lengths))
-    if max(sizes) <= 32 << 20:
+    if mesh and sum(sizes) <= 8 << 20:
+        raise ValueError("Expected a merged set larger than the 8 MiB budget")
+    if not mesh and max(sizes) <= 32 << 20:
         raise ValueError("Expected at least one merged file above 32 MiB")
     print("Checkpoint", n, "file sizes", sizes)
     write(out / "files.json", dict(attested=att, sizes=sizes, chunks=lengths, headDelta=size))

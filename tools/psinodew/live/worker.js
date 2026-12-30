@@ -2,9 +2,15 @@
 // Transport errors are retryable. Any validation error stops the session.
 class Unavailable extends Error {}
 class Pruned extends Unavailable {}
+// A worker owns one live session and has at most one request in flight.
+let stopping=false, download;
+function liveRequest() {
+    if (stopping) throw Error("Sync paused");
+    return download=new AbortController();
+}
 async function receive(url, limit, absent=[]) {
     let response;
-    const controller=new AbortController();
+    const controller=liveRequest();
     const timer=setTimeout(()=>controller.abort(),20000);
     try {
         try {
@@ -76,7 +82,7 @@ async function* stateFrames(base,deltaOnly,first,end,anchored) {
 // then the checkpoint block's own delta. HTTP boundaries have no meaning.
 // A read can split a frame prefix, combine frames or end mid-record.
 async function ingest(base,info,hint,invoke,report) {
-    const controller=new AbortController();
+    const controller=liveRequest();
     let timer, reader, pending=empty, bytes=0;
     function arm() {
         clearTimeout(timer);
@@ -188,7 +194,8 @@ async function bootstrap({chain,policy,base},invoke,hint,report) {
     return null;
 }
 
-async function advance(config,store,invoke,hint,report) {
+async function advance(config,store,validator,hint,report) {
+    const {invoke}=validator;
     const {chain,policy,mode,base}=config;
     const deltaOnly=mode==="delta", transition=mode==="transition";
     const previous=store.state.head;
@@ -277,24 +284,126 @@ async function advance(config,store,invoke,hint,report) {
     const head=invoke(deltaOnly?5:4), row=rows.at(-1);
     if (head.anchor!==tip || head.id!==row.id || head.height!==end || row.number!==end)
         throw Error("Unconfirmed state transition");
+    if (stopping) return false;
+    // Check all scratch writes before attempting the durable transaction.
+    validator.inspect(true);
     const snapshot=compact?savePages(invoke):null;
     task.verifiedAt=Date.now();
     await store.commit(task,row,deltaOnly?tip:null,snapshot,null,null,true,0,journal);
+    validator.inspect();
     report(target===hint?"synced":"checking",
         {rows,bytes,hint,rebuilt,applied:end-after});
     return target<hint;
 }
 
+// File names have no consensus meaning. Reuse a bounded set of slots so a
+// killed page cannot leave an ever-growing directory of orphaned scratch data.
+async function workingFile() {
+    for (let slot=0;slot<8;slot++) {
+        try { return await openPager("live-"+slot); }
+        catch (e) {
+            if (!["NoModificationAllowedError","InvalidStateError"].includes(e.name)) throw e;
+        }
+    }
+    throw Error("All OPFS workers are busy. Close another window or select IndexedDB only.");
+}
+
+async function liveValidator({wasm,backend="auto",pageBytes=64<<10,cacheBytes=32<<20}) {
+    if (!["auto","opfs","indexeddb","memory"].includes(backend) ||
+        ![16384,32768,65536,131072].includes(pageBytes) || ![8<<20,32<<20,64<<20,128<<20].includes(cacheBytes))
+        throw Error("Invalid working storage settings");
+    let file;
+    const info={backend,fallback:false};
+    if (backend==="auto" || backend==="opfs") {
+        try {
+            file=await workingFile();
+            info.backend="opfs";
+        } catch (error) {
+            if (backend!=="auto" || !["NotSupportedError","SecurityError","NotAllowedError"].includes(error.name))
+                throw Error("Cannot open OPFS. Select IndexedDB only to retry. "+error.message);
+            info.backend="indexeddb";
+            info.fallback=true;
+        }
+    }
+    try {
+        const {instance}=await WebAssembly.instantiate(wasm,{
+            pager:file?.imports??noPager,
+            clock:{monotonic_ms:()=>performance.now(),unix_ms:()=>Date.now()}
+        });
+        const api=instance.exports;
+        const invoke=validatorAPI(api);
+        function inspect(flush=false) {
+            if (file) {
+                info.pager=invoke(flush?37:36);
+                info.scratchBytes=file.size();
+            }
+            info.memoryBytes=api.memory.buffer.byteLength;
+        }
+        if (file) {
+            file.bind(api);
+            const settings=new DataView(new ArrayBuffer(8));
+            settings.setUint32(0,pageBytes,true);
+            settings.setUint32(4,cacheBytes,true);
+            invoke(35,new Uint8Array(settings.buffer));
+        }
+        inspect();
+        return {info,invoke,inspect,file,close:()=>file?.close()};
+    } catch (error) {
+        file?.close();
+        throw error;
+    }
+}
+
+// Explicit test mode only. Keep a recoverable checkpoint for retries in this
+// worker without reading, replacing or advancing the saved device history.
+class MemoryStore {
+    state={};
+    close() {}
+    pages() { return this.parts; }
+    read(kind,op,n) { return this.entries.get(op+"/"+n); }
+    commit(task,row,successor,snapshot,_delta,_header,_final,_consumed,journal) {
+        const previous=this.state.head;
+        let base=previous?.base, journalBytes=previous?.journalBytes??0;
+        if (snapshot) {
+            const parts=[];
+            base={height:row.number,id:row.id,successor,bytes:0};
+            do {
+                const {part,hash}=snapshot();
+                if (!part.length || base.bytes+part.length>1<<30) throw Error("Invalid snapshot size");
+                parts.push(part);
+                base.bytes+=part.length;
+                base.hash=hash;
+            } while (base.hash===null);
+            this.parts=parts;
+            this.entries=new Map();
+            journalBytes=0;
+        } else {
+            for (const [op,n,bytes] of journal) {
+                this.entries.set(op+"/"+n,bytes);
+                journalBytes+=bytes.length;
+            }
+        }
+        this.state={rev:row.number,head:{task,row,successor,base,journalBytes}};
+    }
+}
+
 async function follow(config) {
-    const {chain,mode,policy,base,wasm}=config;
+    const {chain,mode,policy,base}=config;
     if (!["full","transition","delta"].includes(mode) || !/^[0-9a-f]{64}$/.test(policy) ||
         new URL(base).origin!==self.location.origin) throw Error("Invalid live configuration");
-    let store,invoke,restored=null,delay=2000,wake,validated=false;
-    self.onmessage=({data})=>{ if (data==="wake") wake?.(); };
+    let store,validator,restored=null,delay=2000,wake,validated=false;
+    const memory=config.backend==="memory" ? new MemoryStore() : null;
+    self.onmessage=({data})=>{
+        if (data==="stop") {
+            stopping=true;
+            download?.abort();
+        }
+        if (data==="wake" || stopping) wake?.();
+    };
     function report(state,extra={}) {
         const head=validated?store?.state.head:null;
         const row=head?.row, proof=head?.task.proof;
-        postMessage({state,chain,policy,mode,restored,height:row?.number??1,id:row?.id,
+        postMessage({state,chain,policy,mode,restored,...validator?.info,height:row?.number??1,id:row?.id,
             serviceRoot:row?.serviceRoot,nativeRoot:row?.nativeRoot,
             finalized:proof?.height,finalId:proof?.id,witness:proof?.witnessHeight,
             witnessId:proof?.witnessId,consensus:proof?.consensus,
@@ -305,17 +414,15 @@ async function follow(config) {
             verifiedAt:head?.task.verifiedAt,producer:proof?.producer,stored:(head?.base.bytes??0)+(head?.journalBytes??0),...extra});
     }
     try {
-        for (;;) {
+        while (!stopping) {
             let applying=false;
             try {
-                if (!invoke) {
+                if (!validator) {
                     validated=false;
                     store?.close();
-                    store=await NodeStore.open(chain,mode!=="delta","live/"+policy+"/"+mode);
-                    const {instance}=await WebAssembly.instantiate(wasm,{
-                        clock:{monotonic_ms:()=>performance.now(),unix_ms:()=>Date.now()}
-                    });
-                    invoke=validatorAPI(instance.exports);
+                    store=memory??await NodeStore.open(chain,mode!=="delta","live/"+policy+"/"+mode);
+                    validator=await liveValidator(config);
+                    const {invoke}=validator;
                     const head=store.state.head;
                     if (head) {
                         const {task,row,successor}=head, proof=task.proof;
@@ -326,6 +433,7 @@ async function follow(config) {
                         invoke(task.transition?14:0,pins(chain,task.tip,task.through));
                         await recover(store,invoke,task);
                         invoke(task.deltaOnly?5:4);
+                        validator.inspect();
                         validated=true;
                         restored??=row.number;
                         report("restored");
@@ -335,7 +443,7 @@ async function follow(config) {
                 if (!Number.isSafeInteger(height) || height<2 || height>0xffffffff) throw Error("Invalid height hint");
                 const previous=store.state.rev;
                 applying=true;
-                const more=await advance(config,store,invoke,height,report);
+                const more=await advance(config,store,validator,height,report);
                 delay=2000;
                 if (more) continue;
                 if (previous===store.state.rev) {
@@ -344,21 +452,27 @@ async function follow(config) {
                     report(pending?"waiting":"synced",{hint:height,unchanged:true});
                 }
             } catch (error) {
+                if (stopping) return;
                 if (!(error instanceof Unavailable)) {
-                    report("error",{message:error.message});
+                    const cause=validator?.file?.error;
+                    report("error",{message:cause ? "OPFS transfer failed. "+cause.message : error.message});
                     return;
                 }
                 // A network interruption may have occurred midway through
                 // applying a batch. Never resume that speculative instance.
                 report("offline",{message:error.message});
-                if (applying) invoke=null;
+                if (applying) {
+                    validator.close();
+                    validator=null;
+                }
                 delay=Math.min(15000,Math.round(delay*1.5));
             }
+            if (stopping) return;
             await new Promise(resolve=>{
                 const timer=setTimeout(resolve,delay);
                 wake=()=>{ clearTimeout(timer); resolve(); };
             });
             wake=null;
         }
-    } finally { store?.close(); }
+    } finally { store?.close(); validator?.close(); }
 }

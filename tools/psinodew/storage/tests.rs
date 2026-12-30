@@ -128,3 +128,13 @@ fn adopted_delta_owns_its_keys_and_preserves_old_marks() -> Result<()> {
     assert_eq!(writer.get(&latest, b"row")?, Some(b"second".to_vec()));
     Ok(())
 }
+
+#[test]
+fn webtri_storage_contract() -> Result<()> {
+    pager::enable(65536, 1 << 20).map_err(Error::runtime)?;
+    linked_revisions_survive_compaction_and_rollback()?;
+    adopted_delta_owns_its_keys_and_preserves_old_marks()?;
+    pager::check().map_err(Error::runtime)?;
+    assert_eq!(pager::stats(false).unwrap().live_bytes, 0);
+    Ok(())
+}

@@ -36,10 +36,12 @@ def exports(data):
 
 def strip_bindings(data):
     # Rust also links the service crate's browser bindings. Retain only the
-    # clock. Move the trailing bindings to local trap functions of the same
+    # clock and synchronous page operations. Move the trailing bindings to local trap functions of the same
     # types, preserving every function index. Unexpected imports fail the build.
     f = io.BytesIO(data)
-    clocks, bindings = [], []
+    host, bindings = [], []
+    allowed = {(b'clock', b'unix_ms'), (b'clock', b'monotonic_ms'),
+               (b'pager', b'read'), (b'pager', b'write'), (b'pager', b'flush')}
     for _ in range(number(f)):
         start = f.tell()
         module = f.read(number(f))
@@ -47,15 +49,16 @@ def strip_bindings(data):
         if f.read(1) != b'\0':
             raise ValueError("unexpected non-function import")
         typ = number(f)
-        if module == b'clock' and name in [b'unix_ms', b'monotonic_ms'] and not bindings:
-            clocks.append(data[start:f.tell()])
+        if (module,name) in allowed and not bindings:
+            allowed.remove((module,name))
+            host.append(data[start:f.tell()])
         elif module in [b'__wbindgen_placeholder__', b'__wbindgen_externref_xform__']:
             bindings.append(leb(typ))
         else:
             raise ValueError((module, name))
-    if len(clocks) != 2 or f.read():
+    if allowed or f.read():
         raise ValueError("unexpected imports")
-    return leb(len(clocks)) + b''.join(clocks), bindings
+    return leb(len(host)) + b''.join(host), bindings
 
 def prepend(data, entries):
     f = io.BytesIO(data)

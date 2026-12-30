@@ -1,9 +1,11 @@
-"""Stage the in-memory psinode storage crate from the same source as the native node."""
+"""Stage browser psinode storage from the same source as the native node."""
 from hashlib import sha256
 from pathlib import Path
 import os
+import re
 import shutil
 import sys
+import subprocess
 
 HERE = Path(__file__).resolve().parent
 PIN = 'f6c8b1a4bd868f4640c6757fcb3e41c175586078'
@@ -47,6 +49,7 @@ publish = false
 
 [dependencies]
 adb = { path = "adb" }
+webtri = { path = "webtri" }
 """)
     adb = target / 'adb'
     (adb / 'src').mkdir(parents=True, exist_ok=True)
@@ -59,6 +62,14 @@ publish = false
     for name, path in sources.items():
         if not name.startswith('sal/'):
             shutil.copyfile(path, target / name if name.startswith('adb/') else src / path.name)
+    (src / 'delta_store.rs').replace(src / 'memory_delta.rs')
+    shutil.copyfile(HERE / 'rows.rs', src / 'delta_store.rs')
+    upstream = sources['psitri/src/delta_store.rs'].parents[2]
+    engine = target / 'webtri'
+    subprocess.run([sys.executable, HERE / 'radix/stage.py', upstream, engine], check=True)
+    shutil.copyfile(HERE / 'heap.rs', engine / 'src/heap.rs')
+    with (engine / 'Cargo.toml').open('a') as manifest:
+        manifest.write('\n[dependencies]\nsha2="0.11"\n')
     shutdown = sources['sal/src/shutdown_record.rs'].read_text()
     health = sources['sal/src/health.rs'].read_text()
     kinds = shutdown[shutdown.rindex('#[derive(', 0, shutdown.index('pub enum PriorShutdown')):]
@@ -114,7 +125,13 @@ publish = false
                 start = tests.index(f'#[test]\nfn {fn}(')
                 sections.append(tests[start:tests.index('\n}', start) + 2])
             tests = '\n\n'.join(sections) + '\n'
-        (target / 'tests' / name).write_text(tests.replace('OpenMode::CreateNew', 'OpenMode::Temporary'))
+        tests = tests.replace('OpenMode::CreateNew', 'OpenMode::Temporary')
+        (target / 'tests' / name).write_text(tests)
+        # Hold the paged and in-memory engines to the very same native
+        # model and cursor tests, including marks, binary prefixes and erases.
+        paged, count = re.subn(r'(#\[test\]\s+fn \w+\(\) \{)', r'\1\n    psinode_storage::pager::enable(65536, 1 << 20).unwrap();', tests)
+        assert count == tests.count('#[test]')
+        (target / 'tests' / ('paged_' + name)).write_text(paged)
 
 
 if __name__ == '__main__':

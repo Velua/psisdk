@@ -95,6 +95,7 @@ async function run({wasm,chain,tip,through,deltaOnly,transition=false,storage,se
     if (!Number.isInteger(through) || through < 1 || through > 0xffffffff) throw Error("Invalid delta boundary");
     const started = performance.now();
     const {instance} = await WebAssembly.instantiate(wasm, {
+        pager: noPager,
         clock: { monotonic_ms: () => performance.now(), unix_ms: () => Date.now() }
     });
     const api = instance.exports;
@@ -196,5 +197,9 @@ self.onmessage = async ({data}) => {
         if (data.storage==="durable") store=await NodeStore.open(data.chain,data.through===1,data.transition?"transition":"");
         await run(data,store);
     } catch (err) { postMessage({error:err.message}); }
-    finally { store?.close(); self.close(); }
+    finally {
+        store?.close();
+        if (data.live) postMessage({stopped:true});
+        self.close();
+    }
 };

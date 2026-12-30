@@ -1,3 +1,4 @@
+import {noPager} from "../opfs.mjs";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {join} from "node:path";
@@ -17,6 +18,7 @@ const row = n => rows[n - 2];
 
 function worker() {
     const {exports: v} = new WebAssembly.Instance(wasm, {
+        pager: noPager,
         clock: {monotonic_ms: () => performance.now(), unix_ms: Date.now}
     });
     return (op, data = Buffer.alloc(0)) => {

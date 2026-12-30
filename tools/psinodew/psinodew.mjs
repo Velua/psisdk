@@ -97,18 +97,42 @@ function createReplayer(validator, workerSource, {timeoutMs=300000, maxFrameByte
             {...options,storage:"durable"});
     };
     // The caller pins both identifiers independently of the streaming endpoint.
-    replay.follow = ({chainId,policy}, {mode="delta",progress}={}) => {
+    replay.follow = ({chainId,policy}, {mode="delta",progress,backend="auto",pageBytes,cacheBytes}={}) => {
         const url = URL.createObjectURL(new Blob([workerSource],{type:"text/javascript"}));
         let worker;
         try { worker=new Worker(url); } finally { URL.revokeObjectURL(url); }
+        let stopping=false, timeout, done;
+        const closed=new Promise(resolve=>{ done=resolve; });
+        function terminate() {
+            clearTimeout(timeout);
+            worker.terminate();
+            stopping=true;
+            done();
+        }
         worker.onmessage=({data})=>{
+            if (data.stopped) return terminate();
+            if (stopping) return;
             if (data.error) progress?.({state:"error",message:data.error});
             else if (data.state) progress?.(data);
         };
-        worker.onerror=()=>progress?.({state:"error",message:"Live worker stopped. Reconnect to retry."});
+        worker.onerror=()=>{
+            if (!stopping) progress?.({state:"error",message:"Live worker stopped. Reconnect to retry."});
+            terminate();
+        };
         const base=new URL("./sync/",location.href).href;
-        worker.postMessage({live:true,chain:chainId,policy,mode,base,wasm:validator});
-        return {wake:()=>worker.postMessage("wake"), stop:()=>worker.terminate()};
+        worker.postMessage({live:true,chain:chainId,policy,mode,base,wasm:validator,backend,pageBytes,cacheBytes});
+        return {
+            wake:()=>{ if (!stopping) worker.postMessage("wake"); },
+            stop(){
+                if (!stopping) {
+                    stopping=true;
+                    // Give the worker a chance to close its exclusive OPFS handle.
+                    timeout=setTimeout(terminate,5000);
+                    worker.postMessage("stop");
+                }
+                return closed;
+            }
+        };
     };
     return replay;
 }

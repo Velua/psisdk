@@ -12,7 +12,7 @@ use psinode_native::{
     system_context::SystemContext,
     vm_engine::WasmCache,
 };
-use psinode_storage::{DatabaseConfig, OpenMode};
+use psinode_storage::{pager, DatabaseConfig, OpenMode};
 use serde_json::{json, Value};
 use std::{cell::RefCell, collections::VecDeque, path::Path, rc::Rc};
 type Result<T> = std::result::Result<T, String>;
@@ -292,7 +292,16 @@ impl Replay {
         )
     }
 
-    fn row(&self, id: Checksum256, delta: &[u8], mut row: Value) -> Result<Value> {
+    fn row(&self, id: Checksum256, delta: &[u8], row: Value) -> Result<Value> {
+        let mut row = self.digest(id, row)?;
+        row["deltaHash"] = json!(hex(&psibase::sha256(delta)));
+        row["deltaId"] = json!(hex(&psinode_native::state_delta::reference(delta).id));
+        row["deltaSize"] = json!(delta.len());
+        Ok(row)
+    }
+
+    fn digest(&self, id: Checksum256, mut row: Value) -> Result<Value> {
+        let _scan = Scan::begin();
         let sum = build_state_checksum(&self.system, &self.system.shared_database.get_head())
             .map_err(msg)?;
         let db = psinode_native::db::Database::new(
@@ -347,9 +356,6 @@ impl Replay {
         row["id"] = json!(hex(&id));
         row["serviceRoot"] = json!(hex(&sum.serviceRoot));
         row["nativeRoot"] = json!(hex(&sum.nativeRoot));
-        row["deltaHash"] = json!(hex(&psibase::sha256(delta)));
-        row["deltaId"] = json!(hex(&psinode_native::state_delta::reference(delta).id));
-        row["deltaSize"] = json!(delta.len());
         if let Some(roots) = sum.eventsRoots {
             row["eventsHash"] = json!(hex(&psibase::sha256(&psio::to_pssz(&roots))))
         }
@@ -383,6 +389,33 @@ fn remove_time(a: &mut psibase::ActionTrace) {
     }
 }
 
+// Large diagnostic walks and export must not evict the validator's hot set.
+struct Scan;
+impl Scan {
+    fn begin() -> Self {
+        pager::scanning(true);
+        Self
+    }
+}
+impl Drop for Scan {
+    fn drop(&mut self) {
+        pager::scanning(false);
+    }
+}
+
+fn cache_report(flush: bool) -> Result<Value> {
+    let s = pager::stats(flush)?;
+    Ok(json!({
+        "pageBytes":s.page_bytes,"cacheBytes":s.cache_bytes,
+        "peakResidentBytes":s.peak_resident_bytes,"hits":s.hits,"misses":s.misses,
+        "evictions":s.evictions,"promotions":s.promotions,"protectedHits":s.protected_hits,
+        "scanMisses":s.scan_misses,"liveBytes":s.live_bytes,"peakLiveBytes":s.peak_live_bytes,
+        "objects":s.objects,"peakObjects":s.peak_objects,"fileBytes":s.file_bytes,
+        "reads":s.reads,"writes":s.writes,"readBytes":s.read_bytes,"writeBytes":s.write_bytes,
+        "flushes":s.flushes
+    }))
+}
+
 #[derive(Default)]
 struct Session {
     input: Vec<u8>,
@@ -409,6 +442,23 @@ impl Session {
             .into_owned())
     }
     fn call(&mut self, op: u32) -> Result<Value> {
+        if op == 35 {
+            if self.input.len() != 8
+                || self.replay.is_some()
+                || self.bootstrap.is_some()
+                || self.verifier.is_some()
+            {
+                return Err("Configure storage before starting the validator".into());
+            }
+            let page = u32::from_le_bytes(self.input[..4].try_into().unwrap());
+            let cache = u32::from_le_bytes(self.input[4..].try_into().unwrap());
+            pager::enable(page as usize, cache as usize)?;
+            return cache_report(false);
+        }
+        if op == 36 || op == 37 {
+            return cache_report(op == 37);
+        }
+
         if let Some(export) = &self.export {
             if op != 31 {
                 return Err("Snapshot export in progress".into());
@@ -558,6 +608,10 @@ impl Session {
                 self.input = Vec::new();
                 Ok(Value::Null)
             }
+            38 if self.verifier.is_none() && r.height > 1 => {
+                r.finish(r.through == r.height)?;
+                r.digest(*r.prev.block_id(), json!({}))
+            }
             8 => r.retarget(&self.input),
             _ => Err("Invalid operation".into()),
         }
@@ -581,6 +635,7 @@ pub extern "C" fn step(op: u32) -> usize {
             return s.output.len();
         }
         if op == 6 || op == 11 || op == 30 {
+            let _scan = (op == 30 || op == 6).then(Scan::begin);
             let result = if op == 30 {
                 match (&mut s.export, &s.replay) {
                     (Some(cursor), Some(replay)) => cursor.next(replay),
@@ -599,7 +654,7 @@ pub extern "C" fn step(op: u32) -> usize {
                     .ok_or_else(|| "Start replay first".to_string())
                     .and_then(state::export)
             };
-            match result {
+            match pager::check().and(result) {
                 Ok(data) => {
                     s.output = data;
                     return s.output.len();
@@ -616,7 +671,8 @@ pub extern "C" fn step(op: u32) -> usize {
             }
         }
         s.output = Vec::new();
-        let result = s.call(op);
+        let result = pager::check().and_then(|()| s.call(op));
+        let result = pager::check().and(result);
         if result.is_err() {
             s.verifier = None;
             s.bootstrap = None;

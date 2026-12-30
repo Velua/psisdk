@@ -15,11 +15,59 @@ if (network) {
         const last=localStorage.getItem(preference);
         if (Object.hasOwn(rules,last)) selector.value=last;
     } catch {}
-    let follower, started=false;
+    const backend=element("live-backend"), page=element("live-page"), cache=element("live-cache");
+    const storageKey=preference+".storage";
+    function settings() {
+        return {backend:backend.value,pageBytes:Number(page.value)*1024,cacheBytes:Number(cache.value)*1048576};
+    }
+    try {
+        const selected=JSON.parse(localStorage.getItem(storageKey));
+        for (const [control,value] of [[backend,selected?.backend],[page,selected?.pageBytes/1024],
+                                      [cache,selected?.cacheBytes/1048576]]) {
+            if (value!=="memory" && Array.from(control.options).some(o=>o.value===String(value)))
+                control.value=value;
+        }
+    } catch {}
+    let storage=settings();
+    function explainStorage() {
+        const test=backend.value==="memory", ram=backend.value==="indexeddb";
+        element("live-paging").hidden=test || ram;
+        label("live-storage-rule",test ?
+            "This test starts fresh and leaves saved history untouched. Pausing discards it. Reload to return to saved history." :
+            ram ? "Keep working state in memory. Restore and save verified checkpoints in IndexedDB." :
+            "Use temporary OPFS pages and save verified checkpoints in IndexedDB. The cache limit applies only to pages.");
+    }
+    explainStorage();
+    backend.onchange=explainStorage;
+    element("live-apply").onclick=()=>{
+        storage=settings();
+        if (storage.backend!=="memory") {
+            try { localStorage.setItem(storageKey,JSON.stringify(storage)); } catch {}
+        }
+        connect();
+    };
+    let follower, started=false, closing, generation=0, opening=false;
     function stop() {
-        follower?.stop();
+        generation++;
+        opening=false;
+        if (follower) closing=follower.stop();
         follower=null;
         label("live-toggle","Resume sync");
+    }
+    function showStorage({backend,fallback,pager,memoryBytes,scratchBytes}) {
+        element("live-pager").hidden=!pager;
+        const test=backend==="memory";
+        label("live-stored-label",test?"Test state":"State saved");
+        if (pager) {
+            label("live-storage","OPFS working file · "+formatBytes(scratchBytes)+" · "+
+                (pager.pageBytes/1024)+" KiB pages · "+(pager.cacheBytes/1048576)+" MiB cache · IndexedDB checkpoints");
+            label("live-io",pager.reads.toLocaleString()+" reads ("+formatBytes(pager.readBytes)+") · "+
+                pager.writes.toLocaleString()+" writes ("+formatBytes(pager.writeBytes)+")");
+            label("live-resident",pager.hits.toLocaleString()+" hits · "+pager.misses.toLocaleString()+
+                " misses · "+pager.evictions.toLocaleString()+" evictions · "+formatBytes(pager.peakResidentBytes)+
+                " peak cached pages · "+formatBytes(memoryBytes)+" Wasm memory");
+        } else label("live-storage",test?"Memory test · no saved changes":
+            (fallback?"OPFS unavailable. ":"")+"IndexedDB checkpoints · working state in memory");
     }
     function committee(id,producers,votes) {
         const signed=new Set(votes);
@@ -76,11 +124,14 @@ if (network) {
                 data.at ? (data.phase==="headers"?"Checking header links · block ":data.phase==="rebuild"?"Rebuilding pruned delta from signed block ":"Applying block ")+data.at+" of "+data.hint+"…":"Checking for finalized blocks…",
             restored:"Local checkpoint restored. Checking for new blocks…",
             offline:(data.id?"Showing saved progress. ":"")+"Sync will resume when the node is reachable.",
-            paused:"Saved progress will be available on this device.",
+            paused:storage.backend==="memory"?"Test state discarded. Saved history is unchanged.":
+                "Saved progress will be available on this device.",
             waiting:data.id?"No newer finality proof yet. Showing the last verified block.":"Waiting for a verifiable commit.",
             synced:(time?"Last signed update verified "+time+".":"No newer signed update.")
         };
         label("live-message",state==="error"?message:notes[state]);
+        if (data.backend) showStorage(data);
+        else if (state==="error") label("live-storage","Storage could not be opened.");
         if (data.id) {
             for (const key of ["height","finalized","witness","producer","id","finalId","nativeRoot","serviceRoot"])
                 label("live-"+key,data[key]??"—");
@@ -92,16 +143,22 @@ if (network) {
         if (rows) window.dispatchEvent(new CustomEvent("live-rows",{detail:{rows}}));
         window.dispatchEvent(new CustomEvent("live-progress",{detail:{...detail,state,message}}));
     }
-    function connect() {
+    async function connect() {
         stop();
-        const mode=selector.value;
+        opening=true;
+        const current=generation, mode=selector.value;
         try { localStorage.setItem(preference,mode); } catch {}
         for (const value of panel.querySelectorAll(".stats dd,.inspect dd")) value.textContent="—";
         showProof({});
         label("live-rule",rules[mode]);
         label("live-toggle","Pause sync");
+        label("live-storage","Opening storage…");
+        element("live-pager").hidden=true;
         render({state:"checking"});
-        const connection=replay.follow(network,{mode,progress:event=>{
+        await closing;
+        if (current!==generation) return;
+        opening=false;
+        const connection=replay.follow(network,{mode,...storage,progress:event=>{
             if (connection===follower) render(event);
         }});
         follower=connection;
@@ -125,7 +182,7 @@ if (network) {
     navigate.onclick=()=>livePage(panel.hidden);
     selector.onchange=connect;
     toggle.onclick=()=>{
-        if (!follower) return connect();
+        if (!follower && !opening) return connect();
         stop();
         render({state:"paused"});
     };

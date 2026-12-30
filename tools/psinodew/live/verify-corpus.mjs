@@ -1,3 +1,5 @@
+import {signedHeader} from "./corpus-header.mjs";
+import {noPager} from "../opfs.mjs";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
@@ -11,6 +13,7 @@ const changed = hex => { const b = Buffer.from(hex, "hex"); b[31] ^= 1; return b
 
 function worker() {
     const {exports: v} = new WebAssembly.Instance(wasm, {
+        pager: noPager,
         clock: {monotonic_ms: () => performance.now(), unix_ms: Date.now}
     });
     return (op, ...parts) => {
@@ -24,21 +27,6 @@ function worker() {
         if (value?.error) throw Error(value.error);
         return value;
     };
-}
-
-function signedHeader(signed, header) {
-    assert.equal(signed.readUInt32LE(0), 8);
-    const block = 4 + signed.readUInt32LE(4);
-    const offsets = block + 4;
-    const start = offsets + signed.readUInt32LE(offsets);
-    const end = offsets + signed.readUInt32LE(offsets + 4);
-    assert.deepEqual(signed.subarray(start, end), header);
-    const signature = signed.subarray(4 + signed.readUInt32LE(8));
-    const tail = 44 + header.length;
-    return Buffer.concat([
-        u32(8), u32(8), u32(12 + tail), u32(44), u32(44), u32(tail), u32(tail),
-        Buffer.alloc(32), header, signature
-    ]);
 }
 
 for (const [name, height] of [["signed", 4], ["proofs", 9]]) {

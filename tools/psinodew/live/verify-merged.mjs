@@ -1,5 +1,6 @@
 // Offline regression from a live capture. The reference roots must come
 // from an independent native sample. See live/README.md for file names.
+import {noPager} from "../opfs.mjs";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
@@ -30,6 +31,7 @@ const [directory,head,...files]=frames(set);
 const headers=frames(read("headers.bin")), deltas=frames(read("delta.bin"));
 function worker() {
     const {exports:w}=new WebAssembly.Instance(wasm,{
+        pager:noPager,
         clock:{monotonic_ms:()=>performance.now(),unix_ms:Date.now}
     });
     return (op,data=Buffer.alloc(0))=>{
