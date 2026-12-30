@@ -148,18 +148,27 @@ pub(crate) fn produce(producer: &mut Node) -> (Vec<SignedBlock>, Vec<(String, us
     let mut blocks = Vec::new();
     let mut states = Vec::new();
     let mode = std::env::var("CORPUS_KIND").unwrap();
-    let boot = boot(&keys, mode == "full");
+    let boot = boot(&keys, matches!(mode.as_str(), "full" | "full-fresh"));
+    let witness = mode == "full";
+    if witness {
+        assert_eq!(
+            boot.len(),
+            25,
+            "the recorded tail requires the original full boot"
+        );
+    }
     let limit = if mode == "long" {
         96
     } else {
         16usize.max(boot.len() + 6)
     };
     assert!(limit >= boot.len() + 6);
+    let boot_count = boot.len();
     for (i, txs) in boot
         .into_iter()
         .map(Some)
         .chain(std::iter::repeat(None))
-        .take(limit)
+        .take(if witness { boot_count } else { limit })
         .enumerate()
     {
         let height = (2 + i) as u32;
@@ -213,6 +222,35 @@ pub(crate) fn produce(producer: &mut Node) -> (Vec<SignedBlock>, Vec<(String, us
         blocks.push(block);
         states.push(digest(producer.state()));
         println!("Produced {height}: {} rows", states.last().unwrap().1);
+    }
+    if witness {
+        // Billing records the producer's subjective CPU measurement. Re-use
+        // the six original signed blocks as inputs *after* the reproducible
+        // boot. The validator authenticates every block and produces its
+        // own state, traces and deltas. No clock is mocked or overwritten.
+        for raw in [
+            include_bytes!("witness/00000027.pssz").as_slice(),
+            include_bytes!("witness/00000028.pssz").as_slice(),
+            include_bytes!("witness/00000029.pssz").as_slice(),
+            include_bytes!("witness/00000030.pssz").as_slice(),
+            include_bytes!("witness/00000031.pssz").as_slice(),
+            include_bytes!("witness/00000032.pssz").as_slice(),
+        ] {
+            let block: SignedBlock = psio::from_pssz(raw).unwrap();
+            assert_eq!(psio::to_pssz(&block), raw);
+            assert_eq!(block.block.header.previous, producer.head());
+            assert_eq!(block.block.header.blockNum, blocks.len() as u32 + 2);
+            producer.db.insert_block(block.clone()).unwrap();
+            producer.db.async_switch_fork(&mut |_, _| Ok(())).unwrap();
+            assert_eq!(producer.head(), id_of(&block));
+            println!("Accepted signed witness #{}", block.block.header.blockNum);
+            blocks.push(block);
+            states.push(digest(producer.state()));
+        }
+        assert_eq!(
+            hex(&producer.head()),
+            "0000002009d35b3eba08046c0da422145e3ea64568a0520fbe8dc46fe587da89"
+        );
     }
     (blocks, states)
 }

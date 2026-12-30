@@ -2,7 +2,7 @@
 # Build a native Psinet replay oracle outside the caller's Psibase checkout.
 set -euo pipefail
 if [[ $# != 4 ]]; then
-    echo "usage: generate.sh <psibase-git> <packages-directory> <small|long|full> <new-output-folder>" >&2
+    echo "usage: generate.sh <psibase-git> <packages-directory> <small|long|full|full-fresh> <new-output-folder>" >&2
     exit 2
 fi
 pin=$(cd "$1" && pwd -P)
@@ -17,7 +17,7 @@ psio=c9504032f069cdb49c6d6b7f6cf6a7add4a0413d
 
 case "$CORPUS_KIND" in
     small|long) inventory=c91c69d4344f8c5b700f04eede7514500ad6517155cfc493323ae5f9911253d1 ;;
-    full) inventory=7901ea41fe78bae412f09e7872f337bc972c3be9c7264a60cded076a9995bdc6 ;;
+    full|full-fresh) inventory=7901ea41fe78bae412f09e7872f337bc972c3be9c7264a60cded076a9995bdc6 ;;
     *) echo "unknown corpus '$CORPUS_KIND'" >&2; exit 2 ;;
 esac
 # A new trusted inventory creates a new chain, with a different reference.
@@ -38,7 +38,7 @@ git -C "$psio_source" archive "$psio" | tar -xf - -C "$build/external/psio"
 cd "$build/rust/node"
 test_dir=psinode-native/tests/psinet_real
 mkdir "$test_dir"
-cp -R psinode-native/tests/common "$test_dir"
+cp -R psinode-native/tests/common "$here/witness" "$test_dir"
 cp "$here/main.rs" "$here/production.rs" "$test_dir"
 cat >>psinode-native/Cargo.toml <<'MANIFEST'
 
