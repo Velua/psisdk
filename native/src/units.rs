@@ -163,12 +163,11 @@ impl Builder<'_> {
         let (_, linked) = vm.call("unitLink", json!({"debug":mode.debug}), to_link)?;
         let linked: Vec<_> = linked.into_iter().collect();
         products.extend(self.parallel(&linked, |(name, code)| {
-            let out = if mode.debug {
-                code.clone()
-            } else {
-                self.optimize_with(name, code, "units/sdk/cargo/wasm-opt.wasm", None)?
-            };
-            Ok((format!("service/{name}"), out))
+            if mode.debug {
+                return Ok((format!("linked/{name}"), code.clone()));
+            }
+            let out = self.optimize_with(name, code, "units/sdk/cargo/wasm-opt.wasm", None)?;
+            Ok((format!("optimized/{name}"), out))
         })?);
         let mut recipe = json!({"name":if mode.debug{"debug"}else{"release"}});
         if mode.debug {

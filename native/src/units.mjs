@@ -1,3 +1,4 @@
+import {optimizedService} from './native-unit-optimizer.mjs';
 import {validateUnitInterfaces,emitUnitInterfaces} from "./units/network/unit-interfaces.mjs";
 import {hostedUI,finishHostedUI} from './units/network/unit-hosted.mjs';
 import { projectPlan } from './app-plan.mjs';
@@ -67,11 +68,13 @@ export async function finish(products,recipe,send){
   // native job results. All files and dependencies were mounted by Rust.
   const result=await compileUnits(source,{
     tools,units:new Map(),root:'/work/application',fs:{writeFile(){}},
-    debug:recipe.name==='debug',optLevel:'0',
+    debug:recipe.name==='debug',
     compile:name=>products.get('module/'+name),
     kitModule:name=>products.get('kit/'+name),
     helper:name=>products.get('schema/'+name),
-    service:name=>products.get('service/'+name),
+    service:name=>recipe.name==='debug'
+      ? products.get('linked/'+name)
+      : optimizedService(products.get('optimized/'+name)),
     cpp:role=>products.get('cpp/'+role)
   },graph);
   for(const [path,data] of result){

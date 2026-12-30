@@ -115,7 +115,15 @@ impl Vm {
                 .filter(|p| p.ends_with(".mjs") || p.ends_with(".js"))
             {
                 let key = format!("units/{path}");
-                let code = String::from_utf8(sdk_read(ide, &key)?)?;
+                let mut code = String::from_utf8(sdk_read(ide, &key)?)?;
+                // Only this forwarding module sits between the Units service
+                // finalizer and Binaryen. Preserve the ordinary optimizer for
+                // all other callers, including the standalone Cargo profile.
+                if path == "network/cargo-opt.mjs" {
+                    code.push_str(
+                        "\nexport { optimizeService } from '../../native-unit-optimizer.mjs';",
+                    );
+                }
                 modules.push((origin.join(&key)?, code));
             }
         }
@@ -149,6 +157,10 @@ impl Vm {
         // implementations or host capabilities from a project checkout.
         for (name, code) in [
             ("native-units.mjs", include_str!("units.mjs")),
+            (
+                "native-unit-optimizer.mjs",
+                include_str!("unit-optimizer.mjs"),
+            ),
             ("native-agent.mjs", include_str!("agent/tool.mjs")),
             ("network-native.mjs", include_str!("network/codec.mjs")),
             ("ai-audit.mjs", include_str!("project/ai-audit.mjs")),
