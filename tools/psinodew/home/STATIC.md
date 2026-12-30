@@ -31,6 +31,8 @@ The exporter reads the network packages to discover service and site candidates.
 
 The launcher accepts app pages only from verified Files deployments. Static content comes from CID-checked chunks. The worker passes data requests to the registered query service and returns 404 for unhandled paths. It never uses a data response as a page or asks the retired Sites host to supply missing files. Publish the client plugin and page assets together in the Files directory for the account.
 
+A site published on the private branch is served like a checkpoint site. After each saved block the worker reads the site catalog again at the branch head and fetches only the sites whose folder changed. A file the branch added has no copy on the static host, so its chunks come from the branch's own Files rows and pass the same CID check. Pages wait for that read, as queries wait for a saved block. The two test accounts, `alicebob` and `carolbob`, have app origins from the start, so a site either one publishes opens at its own origin. Any other new account has no origin in this export.
+
 Supervisor uses its PSSZ event-socket protocol in process. A saved local block posts its height and ID to the Supervisor origin. Each active adapter obtains the native validator's event bodies for its test actor, filters service, mask and kind, and delivers them to subscribed plugins. This needs neither a network WebSocket nor periodic query polling. Only the latest block's events are retained. Queries that lag by more than one block request a fresh local snapshot. This is event delivery on the local fork, not a WebSocket server for outside clients.
 
 ## Coverage on the local test chain

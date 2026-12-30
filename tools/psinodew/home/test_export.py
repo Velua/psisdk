@@ -107,7 +107,8 @@ class ExportTests(unittest.TestCase):
         for script in ['home/_node/start.js','home/sw.js','frame/sw.js','supervisor/sw.js']:
             prelude=(out/script).read_text().splitlines()[0]
             config=json.loads(prelude.removeprefix('const PIN=').removesuffix(';'))
-            self.assertEqual(config['apps'],['home','new-app'])
+            self.assertEqual(config['apps'],['alicebob','carolbob','home','new-app'])
+            self.assertEqual(config['test'],['alicebob','carolbob'])
             self.assertEqual(config['core'],['home','supervisor','vault','common-api'])
             configuration.append(config)
         self.assertTrue(all(value==configuration[0] for value in configuration))

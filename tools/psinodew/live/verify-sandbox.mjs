@@ -122,7 +122,9 @@ function hydrate(w,root) {
 
 // Decoded SHA-256 digests independently obtained from the capture's
 // Host.psi and HostLoginPrompt.psi package files. No plugin is instantiated.
-function checkFiles(w,root,native) {
+// `head`: the fork's head. With a fork the catalog is read there, so a site
+// the fork publishes is listed; at the seed it lists the checkpoint's sites.
+function checkFiles(w,root,head) {
     const files=[
         ["/accounts.wasm","cbb7130cb3c7f6ef7f96704acaccb14b557e62514339ac769c32e2cd62e64b34"],
         ["/auth.wasm","491b2c7b915fb346564aced00ec44c7728326e69b2c9f203961888e55930b51c"],
@@ -137,8 +139,9 @@ function checkFiles(w,root,native) {
         ["/login-prompt.wasm","c94756089b066eedc41a18450df75c8947343beff42f248384ae5b3c30250314"],
     ];
     const catalog=w(44,Buffer.from(JSON.stringify(["profiles","host","tokens"])));
-    assert.equal(catalog.id,native.id);
-    assert.equal(catalog.height,native.height);
+    assert.equal(catalog.id,head.blockId);
+    assert.equal(catalog.height,head.height);
+    assert.equal(catalog.sandbox,true);
     assert.deepEqual(catalog.missing,[]);
     const {profiles,host}=catalog.sites;
     const get=(site,path)=>{
@@ -262,7 +265,7 @@ export async function verifySandbox(w,reopen,native) {
     const seeded=w(48);
     fails("unnamed chunk",()=>w(49,Buffer.alloc(16,0xac)),/not the bytes of a chunk/);
     const cacheArg=process.argv.indexOf("--cid-cache");
-    const documents=cacheArg<0 ? undefined : checkFiles(w,process.argv[cacheArg+1],native);
+    const documents=cacheArg<0 ? undefined : checkFiles(w,process.argv[cacheArg+1],seed);
     const cache=cacheArg<0 ? undefined : hydrate(w,process.argv[cacheArg+1]);
     assert.deepEqual(w(48),seeded);
     const before=balances(w,token);

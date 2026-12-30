@@ -29,14 +29,16 @@ def paths(entries,kind):
     raise ValueError('Unknown bootstrap kind')
 
 
-def build(site,pin,checkpoint,*,apps):
+def build(site,pin,checkpoint,*,apps,test=()):
     pin=json.loads(pin.read_text())
     if not all(re.fullmatch('[a-f0-9]{64}',pin[x]) for x in ('policy','chainId')):
         raise ValueError('Invalid trust pin')
     config={k:pin[k] for k in ('policy','chainId')}
     if not re.fullmatch('[a-f0-9]{64}',checkpoint['id']) or not isinstance(checkpoint['height'],int):
         raise ValueError("Invalid test network checkpoint")
-    config.update(apps=apps,core=CORE,baseId=checkpoint['id'],height=checkpoint['height'])
+    if not set(test)<=set(apps):
+        raise ValueError("A test account without an address")
+    config.update(apps=apps,core=CORE,test=sorted(test),baseId=checkpoint['id'],height=checkpoint['height'])
     prelude='const PIN='+json.dumps(config,separators=(',',':'))+';\n'
     worker=(site/'worker.js').read_text()
     assets=(site/'assets.mjs').read_text()

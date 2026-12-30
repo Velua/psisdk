@@ -1,6 +1,6 @@
 //! Resolve website content through the verified head. The provider supplies
 //! only raw blocks, never file names, media types or the authority to serve.
-use super::{hex, msg, Replay, Result};
+use super::{hex, msg, sandbox::Fork, Replay, Result};
 use files::{stored_chunk, Cid, Entry};
 use psibase::{files_format as files, AccountNumber, Checksum256, CodeEntriesRow, DbId};
 use psinode_native::db::Database;
@@ -154,16 +154,28 @@ impl Directory<'_> {
     }
 }
 
-pub(super) fn catalog(r: &Replay, input: &[u8]) -> Result<Value> {
+// With a private fork the catalog is read at the fork's head: a site the
+// fork published is served as one of the checkpoint's is. The reply names
+// the fork's reference block, as a query's does.
+pub(super) fn catalog(r: &Replay, fork: Option<&Fork>, input: &[u8]) -> Result<Value> {
     r.finish(r.height == r.through)?;
     if input.len() > 4096 {
         return Err("Site request too large".into());
     }
     let names: BTreeSet<String> = serde_json::from_slice(input).map_err(msg)?;
-    let db = Database::new(
-        r.system.shared_database.clone(),
-        r.system.shared_database.get_head(),
-    );
+    let (head, height, id) = match fork {
+        Some(f) => (
+            f.head.clone(),
+            f.signing.headNum,
+            hex(&f.signing.refBlockId),
+        ),
+        None => (
+            r.system.shared_database.get_head(),
+            r.height,
+            hex(r.prev.block_id()),
+        ),
+    };
+    let db = Database::new(r.system.shared_database.clone(), head);
     let _read = db.start_read().map_err(msg)?;
     let mut directory = Directory {
         db: &db,
@@ -185,5 +197,5 @@ pub(super) fn catalog(r: &Replay, input: &[u8]) -> Result<Value> {
             missing.push(name)
         }
     }
-    Ok(json!({"height":r.height,"id":hex(r.prev.block_id()),"sites":sites,"missing":missing}))
+    Ok(json!({"height":height,"id":id,"sites":sites,"missing":missing,"sandbox":fork.is_some()}))
 }

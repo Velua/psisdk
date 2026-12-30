@@ -707,7 +707,8 @@ pub extern "C" fn step(op: u32) -> usize {
                         s.fork = Some(new);
                         serde_json::to_vec(&reply).map_err(msg)
                     }
-                    _ => assets::catalog(r, &s.input).map(|v| serde_json::to_vec(&v).unwrap()),
+                    _ => assets::catalog(r, s.fork.as_ref(), &s.input)
+                        .map(|v| serde_json::to_vec(&v).unwrap()),
                 }
             });
             s.input = Vec::new();

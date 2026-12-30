@@ -21,9 +21,9 @@ for(const abort of [false,true]) test("PQL waits for journal "+(abort?"abort":"c
     const catalog={height:1,id:initial.id,sites:{home:{files:[]}}};
     const globe={
         self:{},postMessage(){},TextEncoder,TextDecoder,decode:new TextDecoder(),Response,Headers,
-        location:{host:"home.psinode.devchain.localhost"},PIN:{core:["home"],apps:["home"]},
+        location:{host:"home.psinode.devchain.localhost"},PIN:{core:["home"],apps:["home"],test:[]},
         indexedDB:{open(){const request={result:db};queueMicrotask(()=>request.onsuccess());return request;}},
-        IDBKeyRange:{lowerBound(){}},readCatalog:()=>catalog,hydrateSites(){},
+        IDBKeyRange:{lowerBound(){}},readCatalog:()=>({...catalog,height,id:id(height)}),hydrateSites(){},
         siteSettings:()=>({_csp:"default-src 'none'"}),serveSite:()=>new Response("test"),
         createSessions:async options=>{
             registered=options;

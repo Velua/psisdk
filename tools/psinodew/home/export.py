@@ -16,6 +16,11 @@ import bundle
 from files import SiteChunks
 
 
+# A private fork signs as these two accounts (src/sandbox.rs). Each has an
+# address from the start, so a site one of them publishes in the fork opens.
+TEST_ACCOUNTS = ('alicebob', 'carolbob')
+
+
 def discover_apps(packages):
     """Find candidate origins. Only a verified on-chain deployment can serve a site."""
     names = set()
@@ -182,8 +187,9 @@ def save(target, entries):
 def export(site,packages,capture,target,network,pin):
     if not re.fullmatch(r'[a-z0-9][a-z0-9-]*(?:\.[a-z0-9][a-z0-9-]*)+',network):
         raise ValueError("Use the shared DNS suffix without protocol, wildcard or port")
-    apps = discover_apps(packages)
-    shell, workers = bundle.build(site,pin,json.loads((capture/"native.json").read_text()),apps=apps)
+    apps = sorted({*discover_apps(packages), *TEST_ACCOUNTS})
+    shell, workers = bundle.build(site,pin,json.loads((capture/"native.json").read_text()),
+                                  apps=apps,test=TEST_ACCOUNTS)
     entries = {'home/index.html': shell['/_node/install']}
     for kind,worker in workers.items():
         for path in bundle.paths(shell,kind):

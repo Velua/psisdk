@@ -87,8 +87,43 @@ self.homeRequests=function homeRequests() {
     }
     function submit(bytes) {
         const tx=write.then(()=>commit(45,new Uint8Array(bytes)));
-        write=tx.catch(()=>{});
+        // The sites are read again before the next write or read: a failure
+        // there is not the transaction's, and is reported apart from it.
+        write=tx.then(refresh,()=>{}).catch(e=>events({phase:"failure",app:"ipfs",path:"/sites",reason:String(e.message).slice(0,200)}));
         return tx;
+    }
+    // A leaf of a file the fork published has no copy on the static host. It
+    // is read from the fork's own Files rows and checked by its CID as any is.
+    async function leaf(cid) {
+        const res=await fetch("/sync/cid/"+cid,{cache:"no-store",credentials:"omit",redirect:"error"});
+        if (res.ok) return res;
+        const spec=text.encode(JSON.stringify({account:"ipfs",method:"POST",target:"/graphql",
+            contentType:"application/x-ipfs-chunk"}));
+        const body=text.encode(cid), frame=new Uint8Array(4+spec.length+body.length);
+        new DataView(frame.buffer).setUint32(0,spec.length,true);
+        frame.set(spec,4);
+        frame.set(body,4+spec.length);
+        const output=invoke(43,frame);
+        const size=new DataView(output.buffer,output.byteOffset).getUint32(0,true);
+        if (JSON.parse(decode.decode(output.subarray(4,4+size))).status!==200) throw Error("Missing Files chunk "+cid);
+        return output.slice(4+size);
+    }
+    // A block of the fork may publish a site. The catalog is read again at
+    // the fork's head, and only a site whose folder changed is fetched.
+    async function refresh() {
+        if (!tree) return;
+        const next=readCatalog(invoke,PIN.apps);
+        if (next.id!==revision.id || next.height!==revision.number) throw Error("Different state for site catalog");
+        const changed=Object.keys(next.sites).filter(a=>next.sites[a].cid!==tree.sites[a]?.cid);
+        const gone=Object.keys(tree.sites).filter(a=>!next.sites[a]);
+        if (!changed.length && !gone.length) return;
+        await hydrateSites(next,changed,{fetchChunk:leaf});
+        for (const a of changed)
+            for (const file of next.sites[a].files) for (const part of file.chunks)
+                chunks.set(part.cid,part);
+        for (const a of [...changed,...gone]) pages.delete(a);
+        tree=next;
+        events({phase:"sites",height:next.height,sites:Object.fromEntries(changed.map(a=>[a,next.sites[a].cid])),gone});
     }
     // Native execution advances the in-memory revision before the journal
     // commit completes. Never read that speculative state. Check the tail
@@ -131,6 +166,9 @@ self.homeRequests=function homeRequests() {
                 const base=paths.has("/psibase.json")?"/site":"";
                 return paths.has(base+"/index.html");
             });
+            // A test account has no site until the fork publishes one. Its
+            // frame is linked from the start, so that site opens when it does.
+            for (const name of PIN.test) if (!frames.includes(name)) frames.push(name);
             revision=head.row;
             sessions=await createSessions({
                 chainId:PIN.chainId,root,hostApps:["home",...frames.filter(name=>name!=="supervisor")],
@@ -140,6 +178,9 @@ self.homeRequests=function homeRequests() {
                 }
             });
             tree=catalog;
+            // Opening the sessions replayed this device's saved blocks: the
+            // sites are the fork's from here on.
+            await refresh();
             events({phase:"cached",height:catalog.height,received,bytes,
                 sites:Object.fromEntries(names.map(a=>[a,catalog.sites[a].cid]))});
             return tree;
@@ -152,7 +193,9 @@ self.homeRequests=function homeRequests() {
     }
     async function serve(app,path,mode) {
         const doc=mode==="navigate";
-        const res=await serveSite(tree,app,path,{spa:doc});
+        // A page comes from the sites of the committed head, as a read does:
+        // a block that publishes a site is followed before the next page.
+        const res=await serveSite(await committedRead(()=>tree),app,path,{spa:doc});
         if (!res.ok) return res;
         if (!doc && !res.headers.get("Content-Type")?.startsWith("text/html")) return res;
         const source=res.headers.get("X-Psinodew-Account");
