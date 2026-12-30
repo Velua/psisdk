@@ -79,3 +79,20 @@ test("a thin App Store archive resolves only the pinned web package, independent
     assert.deepEqual([...request.source.keys()].sort(),["ui/index.html","ui/src/store.tsx"]);
   } finally {stop();}
 });
+
+test("page discovery works without the service's CID-mounted Cargo dependency", t => {
+  const original=globalThis.Worker;
+  t.after(()=>{if(original===undefined)delete globalThis.Worker;else globalThis.Worker=original;});
+  const {project,result}=fixture();
+  project.set("app.toml",text('account = "appstore"\n[service]\n[pages]\nentry = "ui/src/store.tsx"\n'));
+  project.set("service/Cargo.toml",text('[package]\nname="store"\n[dependencies]\nr-ipfs={path="../libraries/r-ipfs"}'));
+  project.set("service/src/lib.rs",text('pub fn example() {}'));
+  const pin={handle:"bafybeiae5l2f3vt7c47mnjpl44e7u62mik4me7cdnlnt6yz5ufxp2l3ayi",publisher:"appstore"};
+  project.set("dependencies.lock",text(JSON.stringify({format:1,packages:{"inputs/web":pin}})));
+  for (const [name,data] of project) if (!name.startsWith("inputs/")) result.files.set("source/"+name,data);
+  let request;
+  globalThis.Worker=class {postMessage(msg){request=msg;}terminate(){}};
+  const stop=selfPreview({setAttribute(){}},result,"appstore",null,assert.fail);
+  try {assert.equal(request.store.pages.entry,"ui/src/store.tsx");}
+  finally {stop();}
+});

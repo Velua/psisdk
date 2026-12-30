@@ -5,7 +5,16 @@
 // The reader loads Wasm asynchronously. In a worker, install onmessage
 // synchronously so the first build request cannot arrive during that load.
 const workerScope = typeof WorkerGlobalScope !== "undefined" && self instanceof WorkerGlobalScope;
-const projectPlan = workerScope ? undefined : (await import("./app-plan.mjs")).projectPlan;
+// Inspect the published page descriptor without enumerating the Rust crates.
+// A portable release has the Cargo lock but no mounted sources for those crates.
+async function pageDescriptorReader() {
+  const [{readApp},{createReader},{localInput}] = await Promise.all([
+    import("./app-kit.mjs"),import("./reader.mjs"),import("./project.mjs"),
+  ]);
+  const read=createReader(await localInput("reader.wasm"));
+  return files=>readApp(read,files);
+}
+const readPage = workerScope ? undefined : await pageDescriptorReader();
 const decode = new TextDecoder("utf-8", { fatal: true });
 const utf8 = new TextEncoder();
 const limit = 8 * 1024 * 1024;
@@ -426,7 +435,7 @@ export function selfPreview(frame, result, app, b64, error, project) {
         if (path.startsWith("source/")) snapshot.set(path.slice(7),data);
     }
     if (!snapshot) throw Error("Missing App Store preview source.");
-    const {account,pages} = projectPlan(snapshot).app;
+    const {account,pages} = readPage(snapshot);
     if (account !== result.account || !pages?.entry?.startsWith("ui/") || !snapshot.has(pages.entry))
       throw Error("Invalid App Store preview entry.");
     store = {account,pages:{entry:pages.entry}};
