@@ -1,0 +1,70 @@
+// Run with PW set to the Playwright package's index.mjs or Playwright installed.
+// No provider, network account, persistent browser profile or real credential.
+import {readFile} from "node:fs/promises";
+import {test} from "node:test";
+const {chromium}=await import(process.env.PW??"playwright-core");
+const source=async name=>await readFile(new URL(name,import.meta.url),"utf8");
+test("browser test identities stay local and only the current actor may send through Supervisor",async()=>{
+    const browser=await chromium.launch({headless:true,args:["--use-mock-keychain"]});
+    try {
+        const context=await browser.newContext({offline:true});
+        const page=await context.newPage();
+        await page.route("**/*",route=>route.fulfill({contentType:"text/html",body:"<!doctype html>"}));
+        await page.goto("https://home.psinodew.invalid/");
+        const wallet=(await source("test-wallet.mjs")).replace(/^export /gm,"");
+        await page.addScriptTag({content:"function createTestWallet(){\n"+wallet+
+            "\nreturn {newActor,signAction};\n}\n"+await source("session.js")});
+        await page.evaluate(async()=>{
+            const check=(condition,why)=>{if(!condition)throw Error(why);};
+            const actor=await createTestWallet().newActor();
+            check(!actor.key.extractable&&actor.publicHex.length===182,"test key isolation");
+            let keys,posts=0;
+            const head={height:1,blockId:"ab".repeat(32),headTime:12345,refBlockIndex:1,checker:"cd".repeat(32),claimBudget:1000};
+            const options={
+                chainId:"01".repeat(32),root:"psinodew.invalid",hostApps:["home","tokens"],
+                bootstrap:async publicKeys=>{
+                    check(Object.keys(publicKeys).length===2 && publicKeys.alicebob!==publicKeys.carolbob,"distinct public actors");
+                    if(keys)check(keys.alicebob===publicKeys.alicebob&&keys.carolbob===publicKeys.carolbob,"actor persistence");
+                    keys=publicKeys;
+                    return head;
+                },
+                submit:async signed=>{
+                    // Verify the host signed this exact transaction for the local block.
+                    const view=new DataView(signed.buffer,signed.byteOffset);
+                    const end=4+view.getUint32(8,true);
+                    const hash=await crypto.subtle.digest("SHA-256",signed.slice(12,end));
+                    const preimage=new Uint8Array(86);
+                    preimage.set(new TextEncoder().encode("psibase:transaction:v1"));
+                    preimage.fill(0xab,22,54);
+                    preimage.set(new Uint8Array(hash),54);
+                    const der=Uint8Array.from(keys.alicebob.match(/../g),s=>parseInt(s,16));
+                    const publicKey=await crypto.subtle.importKey("spki",der,{name:"ECDSA",namedCurve:"P-256"},false,["verify"]);
+                    check(await crypto.subtle.verify({name:"ECDSA",hash:"SHA-256"},publicKey,signed.slice(end+4),preimage),"local signature");
+                    ++posts;
+                    return {...head,height:2};
+                }
+            };
+            const sessions=await createSessions(options);
+            const get={method:"GET",app:"supervisor",caller:"supervisor",path:"/sandbox/session"};
+            const session=await (await sessions.handle(get)).json();
+            check(session.user==="alicebob"&&session.accounts.length===2,"initial session");
+            check((await sessions.handle({...get,caller:"tokens"})).status===403,"denied a foreign caller");
+            check((await sessions.handle({...get,mode:"navigate"})).status===403,"no capability by navigation");
+            check(sessions.visitor({app:"profiles",caller:"profiles"})===null,"no ambient identity outside allowed apps");
+            const send={user:"alicebob",sender:"655185391661350912",service:"2280627857514299392",method:"8637904085296611328",data:[0,2,3]};
+            const req=(body,path="/sandbox/submit")=>({...get,path,method:"POST",
+                headers:[["Authorization","Bearer "+session.token]],body:new TextEncoder().encode(JSON.stringify(body)).buffer});
+            for(const refused of [{...req(send),caller:"tokens"},{...req(send),headers:[]},
+                req({...send,user:"carolbob"}),req({...send,sender:"1"}),req({...send,service:"2"}),
+                req({...send,method:"3"}),req({...send,data:[-1]})])
+                check((await sessions.handle(refused)).status===403,"unauthorized action");
+            check(posts===0,"nothing signed for another scope");
+            check((await sessions.handle(req(send))).ok&&posts===1,"one authorized signature");
+            check((await sessions.handle(req({from:"alicebob",to:"carolbob"},"/sandbox/switch"))).ok,"switch");
+            check((await sessions.handle(req(send))).status===403&&posts===1,"old capability refused");
+            const reopened=await createSessions(options);
+            check(reopened.visitor({app:"home",caller:"home"})==="carolbob","current actor restored");
+            check((await reopened.handle(req(send))).status===403,"old session not restored");
+        });
+    } finally {await browser.close();}
+});

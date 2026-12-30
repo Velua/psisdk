@@ -2,6 +2,10 @@
 
 Use the [live Psinet PWA](live/README.md) to follow a signed CFT or BFT chain. The finality panel shows the current committee, verified signers, quorum and most recent producer change. The browser verifies finality and commits each verified batch to a local PsiTri database. It can reopen while disconnected and resume when the node returns. A trusted install supplies the chain and genesis policy pins. No signing keys or document access are required.
 
+## PsiDE test networks
+
+The [static browser test network](home/STATIC.md) launches the checkpoint's Home and Wallet on separate origins. A private branch executes signed transfers in the browser and replays them on restart. The site runs from ordinary static files, independently of the live sync bridge.
+
 ## Local file replay
 
 Use the [installable PWA](#close-and-resume-the-pwa) for a persistent chain. For an in-memory test open **psinodew.html** directly on a disconnected computer. It starts a fresh worker and replays the signed service upgrade example. Select a block to inspect its state roots, row digest and delta identifier. The last executed block’s own delta ID is computed locally and awaits commitment by its successor. To replay another chain, choose **Open local files** and supply the chain ID and a trusted head ID independently of the files. A green **Native match** is available only for the built-in examples.

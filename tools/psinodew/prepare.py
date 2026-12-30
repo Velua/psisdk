@@ -178,3 +178,64 @@ impl SharedDatabase {
     }
 }
 ''')
+
+# Dedicated browser RPC contexts run against the verified head. The only
+# node-local function they supply is x-http.rootHost for the chain's http
+# service. The normal dispatcher and guest code remain in use everywhere
+# else. Full replay, consensus and signature checks have no such hook.
+tc = "transaction_context.rs"
+patch(tc, "pub struct TransactionContext {", """pub struct TransactionContext {
+    browser_rpc: Cell<bool>,
+    browser_missing: Cell<Option<Checksum256>>,""")
+patch(tc, "            this: this.clone(),", """            browser_rpc: Cell::new(false),
+            browser_missing: Cell::new(None),
+            this: this.clone(),""")
+patch(tc, "    /// A service calls a service. The trace comes back whether or not the", """    pub(crate) fn browser_miss(&self, db: psibase::DbId, key: &[u8]) {
+        if self.browser_rpc.get() && db == psibase::DbId::WriteOnly && self.browser_missing.get().is_none() {
+            self.browser_missing.set(psibase::files_format::stored_chunk::hash_of_data_key(
+                psibase::account!("ipfs").value, key));
+        }
+    }
+
+    pub fn browser_read(&self, action: Action) -> Result<Vec<u8>> {
+        let mode = self.db_mode.get();
+        check(mode.is_subjective && !mode.is_sync && !mode.sockets, "Not a browser query")?;
+        self.browser_rpc.set(true);
+        let result = self.exec_non_trx_action(0, action);
+        self.browser_rpc.set(false);
+        // No side effects of the temporary request are published.
+        self.set_failed();
+        if let Some(hash) = self.browser_missing.take() {
+            return Err(Error::msg(format!("Missing verified chunk {}", psibase::files_format::Cid::raw(hash))));
+        }
+        result?;
+        self.take_trace().action_traces.pop()
+            .map(|a| a.raw_retval).ok_or_else(|| Error::msg("Missing query response"))
+    }
+
+    /// A service calls a service. The trace comes back whether or not the""")
+patch(tc, "        // A CALL BY VERIFY CODE NAMES ITS CALLEE BY HASH (claims-build.md,",
+    """        if self.browser_rpc.get()
+            && action.sender == psibase::account!("http")
+            && action.service == psibase::account!("x-http")
+            && action.method == MethodNumber::from_name("rootHost")
+        {
+            let mut ac = ActionContext::new(db, action, self.tracing);
+            ac.action_trace.raw_retval = psio::to_pssz(&"localhost".to_string());
+            return (ac.finish(db), Ok(()));
+        }
+        // A CALL BY VERIFY CODE NAMES ITS CALLEE BY HASH (claims-build.md,""")
+
+# Report the exact absent leaf, even for multi-chunk files. Only the
+# read-only browser dispatcher records a fault. Never choose a network
+# location on behalf of a guest or consume its error string as a URI.
+patch("native_functions.rs", """            tc.block_context
+                .db
+                .kv_get_raw(bucket.db, &full_key)?
+                .filter(|value| !erased_failed_event(&tc, bucket.db, &full_key, value))""",
+    """            let value = tc.block_context.db.kv_get_raw(bucket.db, &full_key)?;
+            if value.is_none() { tc.browser_miss(bucket.db, &full_key); }
+            value.filter(|value| !erased_failed_event(&tc, bucket.db, &full_key, value))""")
+# The private branch consumes its events directly without a socket hub.
+patch("block_context.rs", "|| (self.keep_ui_events.get() && self.system_context.ui_events.borrow().is_some())",
+    "|| self.keep_ui_events.get()")

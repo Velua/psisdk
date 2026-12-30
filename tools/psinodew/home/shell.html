@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#11182b">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <link rel="manifest" href="/_node/manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="/_node/icon-192.png">
+  <link rel="apple-touch-icon" href="/_node/icon-192.png">
+  <title>PsiDE Test Network</title>
+  <link rel="stylesheet" href="/_node/start.css">
+</head>
+<body>
+  <main>
+    <header>
+      <svg width="36" height="36" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+        <rect width="40" height="40" rx="11" fill="#a7f2d8"/>
+        <path d="M8 11h3v5q0 9 9 9t9-9v-5h3M20 8v24" stroke="#112134" stroke-width="3.4" stroke-linecap="round"/>
+      </svg>
+      <b>PsiDE</b> <span>Test network</span>
+    </header>
+    <section>
+      <h1>Home on this device</h1>
+      <p>This private copy of Psinet runs in your browser. Try sending test tokens between <b>@alicebob</b> and <b>@carolbob</b>. Your changes stay here.</p>
+      <div id="stage" aria-live="polite">
+        <progress aria-label="Preparing the local test network"></progress>
+        <p id="note" role="status">Starting the browser node…</p>
+      </div>
+      <label hidden id="actor">Test account
+        <select id="user">
+          <option value="alicebob">@alicebob</option>
+          <option value="carolbob">@carolbob</option>
+        </select>
+      </label>
+      <div id="actions" hidden>
+        <button id="tokens">Open Wallet</button><button id="home">Open Home</button>
+      </div>
+      <button hidden id="retry">Try again</button>
+    </section>
+    <footer><span>psinodew</span><span id="checkpoint"></span></footer>
+  </main>
+  <script src="/_node/start.js"></script>
+</body>
+</html>

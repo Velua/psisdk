@@ -448,8 +448,15 @@ async function follow(config) {
     if (!["full","transition","delta"].includes(mode) || !/^[0-9a-f]{64}$/.test(policy) ||
         new URL(base).origin!==self.location.origin) throw Error("Invalid live configuration");
     let store,validator,restored=null,delay=2000,wake,validated=false;
+    // The optional Home host receives a capability only for a completed,
+    // durable head. No call can run against a speculative partial batch.
+    const requests=config.home ? homeRequests() : null;
     const memory=config.backend==="memory" ? new MemoryStore() : null;
-    self.onmessage=({data})=>{
+    self.onmessage=({data,ports})=>{
+        if (requests && data?.kind==="readHead") {
+            requests.read(data.request,ports[0]);
+            return;
+        }
         if (data==="stop") {
             stopping=true;
             download?.abort();
@@ -458,6 +465,8 @@ async function follow(config) {
     };
     function report(state,extra={}) {
         const head=validated?store?.state.head:null;
+        if (requests && head && validator && (state==="synced" || state==="restored"))
+            requests.attach(validator.invoke,head);
         const row=head?.row, proof=head?.task.proof;
         postMessage({state,chain,policy,mode,restored,...validator?.info,height:row?.number??1,id:row?.id,
             serviceRoot:row?.serviceRoot,nativeRoot:row?.nativeRoot,
@@ -517,12 +526,20 @@ async function follow(config) {
                         report("restored");
                     } else { validated=true; report("checking"); }
                 }
+                // A test fork is pinned to the installed final revision. Never
+                // advance or checkpoint the sandbox's speculative state.
+                if (config.sandbox && requests && store.state.head) {
+                    await new Promise(resolve=>{wake=resolve;});
+                    continue;
+                }
                 const {height}=JSON.parse(decode.decode(await receive(base+"status",4096)));
                 if (!Number.isSafeInteger(height) || height<2 || height>0xffffffff) throw Error("Invalid height hint");
                 const previous=store.state.rev;
+                requests?.detach();
                 applying=true;
                 const more=await advance(config,store,validator,height,report);
                 delay=2000;
+                requests?.attach(validator.invoke,store.state.head);
                 if (more) continue;
                 if (previous===store.state.rev) {
                     const hasHead=store.state.head;
@@ -552,5 +569,5 @@ async function follow(config) {
             });
             wake=null;
         }
-    } finally { store?.close(); validator?.close(); }
+    } finally { requests?.close(); store?.close(); validator?.close(); }
 }

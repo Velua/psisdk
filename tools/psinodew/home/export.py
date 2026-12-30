@@ -1,0 +1,166 @@
+#!/usr/bin/env python3
+"""Export static files for Home and its isolated sibling origins.
+
+No live sockets. The signed capture and public site archive bytes are supplied
+at build time. Revision checks and CID verification still run in the browser.
+"""
+import argparse
+import json
+import os
+import re
+import tempfile
+from pathlib import Path
+
+import bundle
+from files import SiteChunks
+
+
+def frames(data, expected):
+    """Validate framing only. Psibase validates the signed payload in Wasm."""
+    out = []
+    pos = 0
+    while pos < len(data):
+        n = int.from_bytes(data[pos:pos+4], 'little') + 4
+        if n <= 4 or pos + n > len(data) or len(out) >= expected:
+            raise ValueError("Invalid capture frame")
+        out.append(data[pos:pos+n])
+        pos += n
+    if len(out) != expected:
+        raise ValueError("Missing capture frames")
+    return out
+
+
+def sync_files(capture):
+    """Materialize the exact framed GET requests used by live/worker.js."""
+    height = json.loads((capture/'native.json').read_text())['height']
+    through = json.loads((capture/'files.json').read_text())['attested']['through']
+    hint = height + 1
+    if not (1 < through < height < 2**32-1 and height - through <= 2048):
+        raise ValueError("Use one checkpoint with a signed delta tail of 1–2048 blocks")
+    out = {
+        'status': json.dumps({'height':hint}, separators=(',',':')).encode(),
+        f'proof/{hint}': (capture/'proof.bin').read_bytes(),
+        f'stream/{through}': (capture/'stream.bin').read_bytes(),
+    }
+    for kind, count in [('headers',hint-through), ('delta',height-through)]:
+        series = frames((capture/f'{kind}.bin').read_bytes(), count)
+        first = through+1
+        if kind == 'headers':
+            out[f'headers/{first}/1'] = series.pop(0)
+            first += 1
+        for offset in range(0,len(series),256):
+            part = series[offset:offset+256]
+            out[f'{kind}/{first+offset}/{len(part)}'] = b''.join(part)
+    return out
+
+
+def policy(kind, network):
+    frames = f'https://*.{network}' if kind == 'home' else "'none'"
+    parents = "'none'" if kind == 'home' else f'https://home.{network}'
+    return (f"default-src 'none'; frame-ancestors {parents}; script-src 'self'; "
+            f"worker-src 'self'; img-src 'self' data:; manifest-src 'self'; style-src 'self'; connect-src 'self'; "
+            f"frame-src {frames}; base-uri 'none'; form-action 'none'")
+
+
+def header_file(kind, network):
+    """A convenience for static hosts that process _headers files."""
+    docs = ['/','/index.html','/_node/install','/@*'] if kind == 'home' else ['/_node/link']
+    return ('''/*
+  X-Content-Type-Options: nosniff
+  Cache-Control: no-cache, no-transform
+/sw.js
+  Service-Worker-Allowed: /
+  Content-Type: text/javascript
+/_node/manifest.webmanifest
+  Content-Type: application/manifest+json
+/sync/*
+  Content-Type: application/octet-stream
+''' + ''.join(f'{path}\n  Content-Type: text/html; charset=utf-8\n'
+              f'  Content-Security-Policy: {policy(kind,network)}\n' for path in docs)).encode()
+
+
+def save(target, entries):
+    """Replace changed files atomically, remove only prior generated paths."""
+    target.mkdir(exist_ok=True,parents=True)
+    receipt = target/'.psinodew-export.json'
+    if receipt.is_symlink():
+        raise ValueError("Invalid export receipt")
+    if receipt.exists():
+        previous = json.loads(receipt.read_text())
+        if previous.get('format') != 'psinodew-static-v1':
+            raise ValueError("Unknown prior export")
+        previous = previous['files']
+    elif any(target.iterdir()):
+        raise ValueError("Choose an empty export directory")
+    else:
+        previous = {}
+
+    def output(name):
+        path = target/name
+        if (not re.fullmatch(r'(home|frame|supervisor)/[a-zA-Z0-9._/-]+',name)
+                or '..' in path.parts or path.resolve()!=path):
+            raise ValueError("Invalid export path")
+        return path
+
+    def replace(path, data):
+        path.parent.mkdir(parents=True,exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=path.parent,delete=False) as f:
+            f.write(data)
+        os.chmod(f.name,0o644)
+        os.replace(f.name,path)
+
+    files = {name:bundle.sha(data) for name,data in entries.items()}
+    changed=0
+    # Publish the lifecycle scripts after everything their digests name.
+    for name in sorted(entries,key=lambda x:x.endswith('/sw.js')):
+        data = entries[name]
+        path = output(name)
+        if path.is_file():
+            if path.read_bytes()==data:
+                continue
+            if name not in previous:
+                raise ValueError(f"Refusing to overwrite unrelated file {name}")
+        replace(path,data)
+        changed+=1
+    for name in previous.keys()-files.keys():
+        path=output(name)
+        if path.is_file() and bundle.sha(path.read_bytes())==previous[name]:
+            path.unlink()
+    replace(receipt,(json.dumps({'format':'psinodew-static-v1','files':files},indent=2,sort_keys=True)+'\n').encode())
+    return changed
+
+
+def export(site,packages,capture,target,network,pin):
+    if not re.fullmatch(r'[a-z0-9][a-z0-9-]*(?:\.[a-z0-9][a-z0-9-]*)+',network):
+        raise ValueError("Use the shared DNS suffix without protocol, wildcard or port")
+    shell, workers = bundle.build(site,pin,json.loads((capture/"native.json").read_text()))
+    entries = {'home/index.html': shell['/_node/install']}
+    for kind,worker in workers.items():
+        for path in bundle.paths(shell,kind):
+            entries[kind+path] = shell[path]
+        entries[kind+'/sw.js']=worker
+        entries[kind+'/_headers']=header_file(kind,network)
+    entries['home/_redirects']=b'/@* /index.html 200\n'
+    entries.update({'home/sync/'+name:data for name,data in sync_files(capture).items()})
+    blocks = SiteChunks(packages)
+    raw = {'home/sync/cid/'+cid:data for cid,data in blocks.items()}
+    if not raw:
+        raise ValueError("No public site files in the supplied packages")
+    entries.update(raw)
+    changed=save(target.resolve(),entries)
+    return dict(files=len(entries),bytes=sum(map(len,entries.values())),changed=changed,
+                chunks=len(raw),height=json.loads(entries['home/sync/status'])['height']-1,
+                version=bundle.sha(workers['home']))
+
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--site',type=Path,required=True,help="Built worker.js, psinodew.wasm, assets.mjs and pwa/ icons")
+    parser.add_argument('--capture',type=Path,required=True,help="Signed merged BFT checkpoint and state frames")
+    parser.add_argument('--packages',type=Path,required=True,help="Public *.psi site archives matching the checkpoint")
+    parser.add_argument('--pin',type=Path,help="Trusted pin, defaults to the operator supplied capture's pin.json")
+    parser.add_argument('--output',type=Path,required=True)
+    parser.add_argument('--network',default='psinodew.example.org',help='Shared DNS suffix for the static hosting headers')
+    args=parser.parse_args()
+    print(json.dumps(export(args.site,args.packages,args.capture,args.output,args.network,
+                            args.pin or args.capture/'pin.json')))

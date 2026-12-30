@@ -1,0 +1,83 @@
+# Host the PsiDE Test Network as static files
+
+This export boots a **test fork** at one signed checkpoint. Use a separate origin family for it. The test accounts and their transactions stay on the device. There is no production transaction relay, account enrollment, or ongoing network sync in this export.
+
+## Try it
+
+Visit the Home origin at `/_node/install`. The first run loads the validator, verifies the signed snapshot, caches the deployed files, and registers a service worker on each required origin. Wait for **Ready to use offline**. Choose a test account and **Open Wallet**, or select **Open Home** and then Wallet. The initial 100.0000 test tokens belong to `alicebob`. Try sending some to `carolbob`.
+
+In Chromium, open Home’s account menu and select the other name. The Supervisor window asks for confirmation. If a browser partitions popup storage or blocks offline popup navigation, reopen the launcher on the same Home origin and use its account selector. Use one test network tab at a time in a regular browser profile. Test in the profile that will be used offline. Clearing site data loses that profile’s fork and keys.
+
+### What runs locally
+
+- A dedicated worker opens the verified base in OPFS. A private, non-voting branch accepts only single transfers of the test token between the two provisioned accounts. The original signed state stays separate. Recorded blocks, including subjective execution inputs, are committed to IndexedDB before reporting success and replayed in order at startup. See [worker operations and limits](../live/local-queries.md).
+- The package files for Home and Tokens and the compiled client plugins come from the chain without source changes. A static launcher writes the verified Home document. Origin-scoped workers relay requests to the local node. Cache Storage holds chunks by CID. The Rust validator supplies verified chunks on demand for queries that read Files.
+- A **test Supervisor** uses the pinned host and event codec with local session, event and submission adapters. Two browser-generated, nonextractable test signing keys replace live Vault enrollment. The isolated fork does not authorize real accounts or publish keys. It runs the actual Transact and Tokens services. The full set of apps in Home is not supported by this test profile.
+- After the device goes offline, the local transport checks the node and signals availability to same-origin app windows. This lets clients resume writes that their query library paused. Physical connectivity reported by the browser is unchanged.
+- Trust the static bootstrap, its operator, and the pinned validator. The signed checkpoint authenticates the base state. The disposable test fork does not have consensus finality.
+
+## Build once
+
+Run from `tools/psinodew`. Use the same source revision for the browser validator, the Supervisor adapter and the signed network capture. Keep the chain ID and finality policy in a trusted pin outside any untrusted download. Use a disposable public test network whose checkpoint and website files are safe to redistribute.
+
+- `SITE` is the [built validator](../README.md) with `worker.js`, `psinodew.wasm` and `pwa/icon-{192,512}.png`.
+- `STAGE` is the clean release stage. `PSIBASE_SOURCE` is the matching Psibase checkout.
+- `CAPTURE` is the [signed merged checkpoint capture](../live/README.md). Include `proof.bin`, `stream.bin`, `files.json`, `native.json`, `headers.bin` and `delta.bin`. The checkpoint needs 1–2048 subsequent state deltas and one additional signed header.
+- `PACKAGES` contains matching public service archives. The exporter includes every `site/` file from every `.psi` in this directory. Supply only public archives.
+- `OUTPUT` is an empty directory or a previous export. Keep the generated inventory there for incremental builds.
+
+```sh
+python3 -B home/decoder.py --stage "$STAGE" --output "$SITE/assets.mjs"
+node home/build-test-host.mjs "$PSIBASE_SOURCE" "$SITE/test-host.js" "$NODE_MODULES"
+python3 -B home/export.py --site "$SITE" --capture "$CAPTURE" \
+  --packages "$PACKAGES" --pin "$TRUSTED_PIN" \
+  --network test.example.org --output "$OUTPUT"
+```
+
+The Supervisor adapter uses esbuild at build time. An exported site needs only ordinary static HTTP serving. No compiler, node connection, package files, signing keys or build tools go on the server. The browser trusts the installed validator and network pin, verifies signed state and checks every app against the Files publication at that revision. It verifies even locally cached chunks before decoding them.
+
+## Serve over HTTPS
+
+Use a dedicated DNS suffix with TLS coverage for the individual origins, for example `*.test.example.org`. A wildcard one DNS level higher does not cover these names. Preserve the origin boundary when assigning document roots.
+
+| Host | Directory |
+| --- | --- |
+| `home.test.example.org` | `home/` |
+| `supervisor.test.example.org` | `supervisor/` only |
+| Other app hosts such as `tokens.test.example.org` | `frame/` |
+
+- Publish only the contents of each assigned directory. Never serve the parent, list directories, or use these origins for a production chain.
+- Apply the generated `_headers` rules or their equivalents. Serve the extensionless `/_node/install` and `/_node/link` as HTML, JavaScript as `text/javascript`, Wasm as `application/wasm`, and the manifest as `application/manifest+json`. Keep the worker at `/sw.js` on each origin.
+- On Home, serve `index.html` for `/` and `/@…` without a redirect. A sample rule is in `_redirects`. Return 404 on missing files everywhere else. Turn off response transformation and automatic compression under `/sync/`. Its preframed checkpoint and raw CID bytes must arrive exactly as written.
+- Use an atomic deployment of all roots. Keep the origin and pin fixed across reopens of an installed test network. Use a new deployment origin for an unrelated checkpoint.
+
+## Link from PsiDE
+
+Stage a hosted copy of the editor with a separate Home address. The packaging step verifies the installed SDK before adding the link under **Tests**. The launch opens another tab without carrying a production session or project files. It does not deploy the open project.
+
+```sh
+node ../stage-pages.mjs "$FULL_INSTALL" "$EDITOR_SITE" --psinodew https://home.test.example.org
+```
+
+For the local test server use `--psinodew http://home.psinodew.localhost:8786` and pass `--editor "$EDITOR_SITE"` to the server. The editor address is then `http://pside.psinodew.localhost:8786/`.
+
+## Test locally
+
+```sh
+node --test home/assets.test.mjs
+python3 -B home/test_export.py
+python3 -B home/test-static.py --root "$OUTPUT" --port 8786
+```
+
+Visit [Home on loopback](http://home.psinodew.localhost:8786/) in a browser supporting localhost subdomains, service workers and OPFS. Wait for the initial verified load before installing or testing offline. The test server binds only to IPv4 loopback and serves exported files. It never connects to a chain. Rerun the export command to refresh changed assets. Close all tabs belonging to the old installation before checking updates, or use a fresh test profile.
+
+## Repeat the offline check
+
+Use the Playwright module selected by `PW` (an absolute module path), or an installed playwright-core. The test starts a temporary static server, exits that process before sending any tokens, and starts two fresh browser processes with the same offline profile. Its driver never intercepts network traffic or signs a transaction. WebKit uses the launcher selector for switching. The Chromium test uses the Home menu and Supervisor confirmation window.
+
+```sh
+node --test home/test-session-policy.mjs
+node home/browser-test.mjs "$OUTPUT" "$EVIDENCE/chromium"
+PSINODEW_BROWSER=webkit node home/browser-test.mjs "$OUTPUT" "$EVIDENCE/webkit"
+node live/verify-merged.mjs "$SITE/psinodew.wasm" "$CAPTURE" --sandbox --cid-cache "$OUTPUT/home/sync/cid"
+```

@@ -1,0 +1,281 @@
+//! A private, disposable execution branch. Never publish its head through
+//! the validator. On reopen the broker replays the signed journal on the
+//! same verified base and checks every resulting block id.
+use super::{hex, msg, Replay, Result};
+use psibase::{
+    account,
+    services::{
+        auth_sig::{AuthRecord, KeySpec, SubjectPublicKeyInfo, Wrapper as Auth},
+        token_types::{Precision, Quantity, TokenName},
+        tokens::{Address, Terms, TransferFlags, Wrapper as Tokens, STATE_ACCEPT},
+    },
+    AccountNumber, Action, Checksum256, Claim, ServiceWrapper, SignedTransaction, SigningHead,
+};
+use psinode_native::{
+    block_context::{BlockContext, StatedGas},
+    db::ConstRevisionPtr,
+    db_mode::DbMode,
+    native_functions::claim_gas_record,
+    prover::FixedProver,
+    transaction_context::TransactionContext,
+};
+use serde_json::{json, Value};
+use std::rc::Rc;
+
+const FROM: AccountNumber = account!("alicebob");
+const TO: AccountNumber = account!("carolbob");
+
+pub(super) struct Fork {
+    pub head: ConstRevisionPtr,
+    pub signing: SigningHead,
+    checker: Checksum256,
+    token: u32,
+}
+
+// Sandbox setup admits only a fixed, closed list of calls. Every user
+// transaction goes through the native proof and Transact checks below.
+fn seed(bc: &Rc<BlockContext>, action: Action) -> Result<Vec<u8>> {
+    let tc = TransactionContext::new(
+        bc,
+        Rc::new(SignedTransaction::default()),
+        DbMode::speculative(),
+    );
+    let method = action.method;
+    tc.exec_non_trx_action(0, action)
+        .map_err(|e| format!("{method}: {e}"))?;
+    tc.take_trace()
+        .action_traces
+        .pop()
+        .map(|t| t.raw_retval)
+        .ok_or("No seed reply".into())
+}
+
+fn check_transaction(tx: &SignedTransaction, fork: &Fork, restoring: bool) -> Result<()> {
+    if tx.subjectiveData.is_some() != restoring || tx.proofs.len() != 1 {
+        return Err("Expected one signed test transaction".into());
+    }
+    let trx =
+        psinode_native::block_context::read_transaction(tx.transaction.bytes()).map_err(msg)?;
+    if trx.tapos.flags != 0
+        || trx.tapos.refBlockIndex != fork.signing.refBlockIndex
+        || trx.claims.len() != 1
+        || trx.claims[0].verifier != fork.checker
+    {
+        return Err("Sign for the current private head with a test account".into());
+    }
+    let [a] = trx.actions.as_slice() else {
+        return Err("Expected one transfer".into());
+    };
+    if !matches!(a.sender, FROM | TO)
+        || a.service != account!("tokens")
+        || a.method != psibase::MethodNumber::from_name("transfer")
+    {
+        return Err("Only test account Tokens transfers are supported".into());
+    }
+    let transfer =
+        psibase::exact_pssz::<psibase::services::tokens::action_structs::transfer>(&a.rawData)
+            .map_err(msg)?;
+    if transfer.token_id != fork.token
+        || transfer.from != Address::own(a.sender)
+        || transfer.to != Address::own(if a.sender == FROM { TO } else { FROM })
+    {
+        return Err("Send only the sandbox token between the two test accounts".into());
+    }
+    Ok(())
+}
+
+fn provision(bc: &Rc<BlockContext>, input: &[u8]) -> Result<(Checksum256, u32)> {
+    if input.len() > 1024 {
+        return Err("Malformed test keys".into());
+    }
+    let keys: Value = serde_json::from_slice(input).map_err(msg)?;
+    if keys["alicebob"] == keys["carolbob"] {
+        return Err("Use distinct test keys".into());
+    }
+    for name in ["alicebob", "carolbob"] {
+        let public =
+            psio::hex::from_hex_array::<91>(keys[name].as_str().ok_or("Missing test key")?)
+                .map_err(msg)?;
+        let mut key = KeySpec::of(SubjectPublicKeyInfo(public.to_vec()));
+        key.verifier = Some(account!("verify-br1"));
+        seed(
+            bc,
+            Auth::pack_from(account!("accounts")).newAccount(
+                AccountNumber::from_exact(name).map_err(msg)?,
+                key.clone(),
+                key,
+                None,
+            ),
+        )?;
+    }
+    let record = seed(bc, Auth::pack_from(FROM).getRecord(FROM))?;
+    let checker = psio::from_pssz::<Option<AuthRecord>>(&record)
+        .map_err(msg)?
+        .ok_or("No test account")?
+        .active
+        .verifier;
+    let created = seed(
+        bc,
+        Tokens::pack_from(FROM).create(Precision::new(4).map_err(msg)?, Quantity::new(1_000_000)),
+    )?;
+    let token = psio::from_pssz::<u32>(&created).map_err(msg)?;
+    seed(
+        bc,
+        Tokens::pack_from(FROM).setName(token, TokenName::from_exact("test").unwrap()),
+    )?;
+    seed(
+        bc,
+        Tokens::pack_from(FROM).mint(token, Quantity::new(1_000_000), Default::default()),
+    )?;
+    seed(bc, Tokens::pack_from(TO).accept(token))?;
+    for who in [FROM, TO] {
+        seed(bc, Tokens::pack_from(who).setState(token, STATE_ACCEPT))?;
+    }
+    Ok((checker, token))
+}
+
+pub(super) fn advance(
+    r: &Replay,
+    fork: Option<&Fork>,
+    input: &[u8],
+    restoring: bool,
+) -> Result<(Fork, Value)> {
+    let head = fork
+        .map(|f| f.head.clone())
+        .unwrap_or_else(|| r.system.shared_database.get_head());
+    let bc = BlockContext::new(&r.system, head.clone(), r.writer.clone(), true).map_err(msg)?;
+    let previous = fork.map(|f| f.signing.headNum).unwrap_or(r.height);
+    bc.start(None, AccountNumber::default(), 0, previous)
+        .map_err(msg)?;
+    bc.keep_ui_events.set(true);
+    bc.begin_indexing();
+    bc.call_start_block().map_err(msg)?;
+    let time = bc.current.borrow().header.time;
+    let mut result = json!({"sandbox":true,"base":hex(r.prev.block_id())});
+    let (checker, token) = if let Some(old) = fork {
+        if input.len() > (1 << 20) {
+            return Err("Local transaction too large".into());
+        }
+        let tx = psibase::exact_pssz::<SignedTransaction>(input).map_err(msg)?;
+        check_transaction(&tx, old, restoring)?;
+        if !bc.fits(&tx) {
+            return Err("Local transaction exceeds block limit".into());
+        }
+        let proof = BlockContext::new_read_only(&r.system, head).map_err(msg)?;
+        proof
+            .start(Some(time), AccountNumber::default(), 0, previous)
+            .map_err(msg)?;
+        let (_, checked) = proof.verify_proofs(
+            tx.transaction.bytes(),
+            &tx.proofs,
+            None,
+            Some(&bc),
+            &[],
+            StatedGas::Held,
+        );
+        bc.proofs_checked(checked.map_err(msg)?);
+        result["id"] = json!(hex(&psibase::sha256(tx.transaction.bytes())));
+        // The signed transaction alone omits its producer's subjective
+        // observations (including billed time). Native replay consumes
+        // exactly those recorded observations and rechecks all proofs.
+        let (trace, ran) = if restoring {
+            bc.is_producing.set(false);
+            let run = bc.replay_transaction(tx);
+            bc.is_producing.set(true);
+            run
+        } else {
+            let mut journal = tx.clone();
+            let run = bc.push_transaction(tx, true, true);
+            if run.1.is_ok() {
+                journal.subjectiveData = Some(
+                    bc.current
+                        .borrow()
+                        .subjectiveData
+                        .last()
+                        .ok_or("Missing transaction receipt")?
+                        .clone(),
+                );
+                result["journalHex"] = json!(hex(&psio::to_pssz(&journal)));
+            }
+            run
+        };
+        ran.map_err(msg)?;
+        let mut events = Vec::new();
+        for event in bc
+            .events
+            .borrow()
+            .iter()
+            .filter(|e| e.service == account!("tokens"))
+        {
+            use psinode_native::ui_events::{check_event, Audience};
+            if let Some(checked) = check_event(event.service, event.kind, &event.event) {
+                if matches!(checked.audience, Audience::Public) {
+                    events.push(hex(&checked.body));
+                }
+            }
+        }
+        result["events"] = json!(events);
+        result["traceHex"] = json!(hex(&psio::to_pssz(&trace)));
+        result["trace"] = serde_json::to_value(trace).map_err(msg)?;
+        (old.checker, old.token)
+    } else {
+        let setup = provision(&bc, input)?;
+        let checkers = super::query::common(&bc, "/common/checkers")?;
+        if checkers.status != 200 {
+            return Err("No local checker list".into());
+        }
+        result["checkersHex"] = json!(hex(&checkers.body));
+        let sample = Tokens::pack_from(FROM).transfer(
+            setup.1,
+            Address::own(FROM),
+            Address::own(TO),
+            Quantity::new(10_000),
+            Default::default(),
+            Vec::new(),
+            TransferFlags::NONE,
+            Terms::NONE,
+        );
+        result["sample"] = json!({"sender":sample.sender.value.to_string(),"service":sample.service.value.to_string(),"method":sample.method.value.to_string(),"data":hex(&sample.rawData)});
+        setup
+    };
+    let pair = claim_gas_record(&bc.db).map_err(msg)?.current;
+    let (revision, id) = bc
+        .write_revision(&FixedProver::new(Vec::new()), &Claim::default(), None)
+        .map_err(msg)?;
+    let signing = SigningHead::of_block(
+        previous + 1,
+        &id,
+        psibase::TimePointSec::from_ticks(time.ticks().into()),
+        pair,
+    );
+    result["blockId"] = json!(hex(&id));
+    result["checker"] = json!(hex(&checker));
+    result["tokenId"] = json!(token);
+    result["height"] = json!(signing.headNum);
+    result["headTime"] = json!(time.ticks());
+    result["refBlockIndex"] = json!(signing.refBlockIndex);
+    result["claimBudget"] = json!(signing.signature_budget(1));
+    result["taposHeadHex"] = json!(hex(&psio::to_pssz(&signing)));
+    Ok((
+        Fork {
+            head: revision,
+            signing,
+            token,
+            checker,
+        },
+        result,
+    ))
+}
+
+impl Fork {
+    pub(super) fn roots(&self, r: &Replay) -> Result<Vec<u8>> {
+        let _scan = super::Scan::begin();
+        let sum =
+            psinode_native::fork_db::build_state_checksum(&r.system, &self.head).map_err(msg)?;
+        let events = sum
+            .eventsRoots
+            .map(|e| hex(&psibase::sha256(&psio::to_pssz(&e))));
+        serde_json::to_vec(&json!({"sandbox": true, "height":self.signing.headNum,"blockId":hex(&self.signing.refBlockId),
+            "serviceRoot":hex(&sum.serviceRoot),"nativeRoot":hex(&sum.nativeRoot),"eventsHash":events})).map_err(msg)
+    }
+}

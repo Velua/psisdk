@@ -1,8 +1,11 @@
 //! Browser CFT and BFT header verification, sequential replay and authenticated delta joins.
+mod assets;
 mod durable;
 mod finality;
 mod merged;
 mod proof;
+mod query;
+mod sandbox;
 mod state;
 use psibase::{BlockHeader, Checksum256, SignedBlock};
 use psinode_native::{
@@ -422,6 +425,8 @@ struct Session {
     input: Vec<u8>,
     output: Vec<u8>,
     replay: Option<Replay>,
+    fork: Option<sandbox::Fork>,
+    leaf_cache: Option<psinode_native::db::ConstRevisionPtr>,
     verifier: Option<finality::Verifier>,
     bootstrap: Option<merged::Bootstrap>,
     export: Option<state::Export>,
@@ -647,6 +652,75 @@ pub extern "C" fn step(op: u32) -> usize {
         // snapshot, and tells the caller to read the JSON error via step(9).
         if op == 9 {
             return s.output.len();
+        }
+        // Read-only requests use a completed revision. A rejected browser
+        // request cannot reset a verified head or a separate in-flight sync.
+        if s.fork.is_some() && !matches!(op, 36 | 37 | 43..=49) {
+            s.output = br#"{"error":"Cannot sync or seal a private test fork"}"#.to_vec();
+            return if matches!(op, 6 | 11 | 30 | 39 | 42) {
+                0
+            } else {
+                s.output.len()
+            };
+        }
+        if matches!(op, 43..=49) {
+            let result = pager::check().and_then(|()| {
+                if s.verifier.is_some()
+                    || s.bootstrap.is_some()
+                    || s.restore.is_some()
+                    || s.export.is_some()
+                {
+                    return Err("Wait for the verified head".to_string());
+                }
+                let r = s.replay.as_ref().ok_or("Start replay first")?;
+                r.finish(r.through == r.height)?;
+                match op {
+                    43 => query::serve(r, s.fork.as_ref(), s.leaf_cache.as_ref(), &s.input),
+                    49 => {
+                        let head = s.fork.as_ref().map(|f| &f.head).or(s.leaf_cache.as_ref());
+                        let (revision, reply) = query::mount_chunk(r, head, &s.input)?;
+                        if let Some(f) = &mut s.fork {
+                            f.head = revision;
+                        } else {
+                            s.leaf_cache = Some(revision);
+                        }
+                        Ok(reply)
+                    }
+                    48 => s
+                        .fork
+                        .as_ref()
+                        .ok_or("No private fork".to_string())?
+                        .roots(r),
+                    45 | 46 | 47 => {
+                        if (op == 46) != s.fork.is_none() {
+                            return Err("Wrong sandbox phase".into());
+                        }
+                        let (new, reply) =
+                            sandbox::advance(r, s.fork.as_ref(), &s.input, op == 47)?;
+                        pager::check()?;
+                        s.leaf_cache = None;
+                        s.fork = Some(new);
+                        serde_json::to_vec(&reply).map_err(msg)
+                    }
+                    _ => assets::catalog(r, &s.input).map(|v| serde_json::to_vec(&v).unwrap()),
+                }
+            });
+            s.input = Vec::new();
+            match pager::check().and(result) {
+                Ok(data) => s.output = data,
+                Err(error) => {
+                    s.output = serde_json::to_vec(&json!({"error":error})).unwrap();
+                    if op == 43 {
+                        return 0;
+                    }
+                }
+            }
+            return s.output.len();
+        }
+        // The local overlay belongs to this revision alone. A fresh
+        // verified sync will fault in the new head's leaves on demand.
+        if !matches!(op, 36 | 37 | 38) {
+            s.leaf_cache = None;
         }
         if matches!(op, 6 | 11 | 30 | 39 | 42) {
             let _scan = (op == 30 || op == 6).then(Scan::begin);

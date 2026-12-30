@@ -38,7 +38,7 @@ function worker() {
         const ptr=w.reserve(data.length);
         new Uint8Array(w.memory.buffer,ptr,data.length).set(data);
         let n=w.step(op);
-        if (op===6 || op===11 || op===30) {
+        if (op===6 || op===11 || op===30 || op===39 || op===43) {
             if (n) return Buffer.from(new Uint8Array(w.memory.buffer,w.result(),n));
             n=w.step(9);
         }
@@ -109,8 +109,7 @@ while (!pageHash) {
 assert.equal(offset,original.length);
 assert.equal(pageHash,snapshot);
 const target=Buffer.concat([hex(proof.id),u32(native.height)]);
-function restore(expected) {
-    const w=worker();
+function restore(expected,w=worker()) {
     w(0,Buffer.concat([hex(chainId),target]));
     w(32,expected);
     // Split inside the record header, payload and checkpoint trailer.
@@ -130,6 +129,16 @@ function restore(expected) {
     return w(8,Buffer.concat([target,hex(proof.id)]));
 }
 assert.deepEqual(restore(hex(pageHash)),{height:native.height,id:native.id});
+if (process.argv.includes("--sandbox")) {
+    const {verifySandbox}=await import("./verify-sandbox.mjs");
+    const result=await verifySandbox(invoke,()=>{
+        const w=worker();
+        assert.deepEqual(restore(hex(pageHash),w),{height:native.height,id:native.id});
+        return w;
+    },native);
+    console.log(JSON.stringify({actual,snapshot,pages,sandbox:result},null,2));
+    process.exit(0);
+}
 reject("checkpoint digest",()=>restore(flip(hex(pageHash),0)),/digest mismatch/);
 reject("replace saved state",()=>invoke(22,request),/fresh session/);
 
