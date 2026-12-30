@@ -42,9 +42,9 @@ used for the binary, including its standard library documentation.
 python3 tools/native-notices.py dist/THIRD-PARTY.txt
 ```
 
-By default the inventory covers both `aarch64-apple-darwin` and
-`x86_64-unknown-linux-gnu`. Add `--target x86_64-unknown-linux-gnu` to
-produce a Linux-only inventory. Cargo resolves the locked normal and build
+By default the inventory covers `aarch64-apple-darwin`,
+`aarch64-unknown-linux-gnu` and `x86_64-unknown-linux-gnu`. Add
+`--target x86_64-unknown-linux-gnu` to produce an inventory for one target. Cargo resolves the locked normal and build
 dependencies for each target. The generator checks registry archives against
 `native/Cargo.lock` and downloads license texts omitted from some crates,
 including V8's upstream notices, using pinned revisions and SHA-256 digests.
