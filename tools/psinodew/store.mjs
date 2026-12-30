@@ -36,10 +36,13 @@ class NodeStore {
             });
         } finally { db.close(); }
     }
-    static async open(chain, full) {
+    static async open(chain, full, scope="") {
         if (!self.isSecureContext || !self.indexedDB || !self.crypto?.subtle)
             throw Error("Persistent replay requires IndexedDB on HTTPS or localhost.");
-        const key = nodeKey(chain, full);
+        if (scope && !/^(transition|live\/[a-f0-9]{64}\/(full|transition|delta))$/.test(scope))
+            throw Error("Invalid validation scope");
+        const root = nodeKey(chain, full);
+        const key = scope ? chain.toLowerCase()+"/"+scope : root;
         const db = await NodeStore.connect();
         try {
             const state = await requestValue(db.transaction("nodes").objectStore("nodes").get(key));
@@ -140,7 +143,8 @@ class NodeStore {
         }
         return input;
     }
-    async commit(task, row, successor, snapshot, delta, header, final, consumed) {
+    async commit(task, row, successor, snapshot, delta, header, final, consumed, entries) {
+        if (!snapshot && !entries) entries=[[1,row.number+1,header],[2,row.number,delta]];
         const old = this.state.head;
         const height = row.number;
         const base = snapshot ? {
@@ -149,7 +153,7 @@ class NodeStore {
                 b => b.toString(16).padStart(2,"0")).join("")
         } : old.base;
         const head = {task,row,successor,base,
-            journalBytes:snapshot ? 0 : old.journalBytes+delta.length+header.length};
+            journalBytes:snapshot ? 0 : entries.reduce((size,[,,data])=>size+data.length,old.journalBytes)};
         const pending = final ? null : {...this.state.pending,bytes:this.state.pending.bytes-consumed};
         await this.mutate({head,pending}, (d,k)=>{
             if (snapshot) {
@@ -158,8 +162,7 @@ class NodeStore {
                 for (let pos=0;pos<snapshot.length;pos+=CHUNK)
                     d.put(snapshot.slice(pos,pos+CHUNK),[k,"snapshot",0,pos]);
             } else {
-                d.put(header,[k,"journal",1,height+1]);
-                d.put(delta,[k,"journal",2,height]);
+                for (const [op,n,data] of entries) d.put(data,[k,"journal",op,n]);
             }
             if (final) d.delete(span(k,"inbox"));
             else {

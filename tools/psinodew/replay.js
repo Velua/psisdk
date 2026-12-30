@@ -25,7 +25,8 @@ function compare(result, reference, mode) {
         const keys = ["number","id","nativeRoot","serviceRoot","rowCount","rowHash"];
         if (expected[i].delta != null) keys.push("deltaHash","deltaSize","deltaId");
         if (row.kind === "executed") {
-            keys.push("proofTraces");
+            if (mode!=="transition") keys.push("proofTraces");
+            if (row.claimsChecked!==(mode!=="transition")) throw Error("Wrong claim validation mode");
             const tx = expected[i].traces;
             if (tx.length !== row.traces.length || tx.some((t,j) =>
                 t.id !== row.traces[j].id || t.hash !== row.traces[j].hash))

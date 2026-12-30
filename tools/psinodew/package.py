@@ -23,6 +23,8 @@ def safe(obj):
     return json.dumps(obj, separators=(',', ':')).replace('<', '\\u003c')
 
 html = (HERE/'index.html').read_text()
+html = html.replace('<!--live-panel-->', (HERE/'live/panel.html').read_text())
+html = html.replace('/*live-view*/', (HERE/'live/view.js').read_text())
 def inline(name, export, prelude=''):
     text = (HERE / name).read_text()
     if not text.startswith(prelude) or not text.rstrip().endswith(export):
@@ -31,7 +33,7 @@ def inline(name, export, prelude=''):
 
 store = inline('store.mjs', 'export { NodeStore };')
 shutil.copyfile(HERE/'store.mjs',out/'store.mjs')
-worker = '"use strict";\n' + store + (HERE/'worker.js').read_text()
+worker = '"use strict";\n' + store + (HERE/'worker.js').read_text() + '\n' + (HERE/'live/worker.js').read_text()
 (out/'worker.js').write_text(worker)
 payload = {'wasm': encoded(out/'psinodew.wasm'), 'worker': worker,
            'samples': {key:dataset(key) for key in ('proofs','signed','vectors')}}

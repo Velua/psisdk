@@ -42,6 +42,13 @@ self.addEventListener("activate", event => event.waitUntil((async()=>{
 self.addEventListener("fetch", event => {
     const req = event.request;
     const url = new URL(req.url);
+    // Pass through only the read-only validation feed. Never cache a
+    // purported head or fall back to replaying stale network responses.
+    if (/*LIVE*/false && req.method==="GET" && url.href.startsWith(base) &&
+        /^sync\/(status|(headers|delta|blocks)\/[1-9][0-9]{0,9}\/[1-9][0-9]{0,2})$/.test(url.href.slice(base.length))) {
+        event.respondWith(fetch(url.href,{cache:"no-store",redirect:"error",credentials:"omit",mode:"same-origin"}));
+        return;
+    }
     url.search = "";
     url.hash = "";
     const name = routes.get(url.href);

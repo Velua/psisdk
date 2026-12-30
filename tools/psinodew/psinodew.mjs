@@ -3,10 +3,11 @@ import { NodeStore } from "./store.mjs";
 function plan(chain, tip, mode, read, boundary, saved) {
     if (![chain,tip].every(s => typeof s === "string" && /^[a-fA-F\d]{64}$/.test(s))) throw Error("Enter the chain ID and trusted head as 64 hex digits each.");
     const last = parseInt(tip.slice(0,8),16);
-    if (last < 2 || !["full","delta","hybrid"].includes(mode)) throw Error("Invalid replay selection.");
-    let through = mode === "full" ? 1 : last - 1;
+    if (last < 2 || !["full","transition","delta","hybrid"].includes(mode)) throw Error("Invalid replay selection.");
+    const execute = mode==="full" || mode==="transition";
+    let through = execute ? 1 : last - 1;
     if (mode === "hybrid" && boundary !== undefined) through = boundary;
-    if (mode !== "full" && (!Number.isInteger(through) || through < 2 || through >= last)) throw Error("Delta sync requires at least two blocks.");
+    if (!execute && (!Number.isInteger(through) || through < 2 || through >= last)) throw Error("Delta sync requires at least two blocks.");
     const after = saved?.height ?? 1;
     if (!Number.isSafeInteger(after) || after < 1 || after > last)
         throw Error("This trusted head predates the saved state.");
@@ -23,7 +24,7 @@ function plan(chain, tip, mode, read, boundary, saved) {
     };
     return {
         chain:chain.toLowerCase(), tip:tip.toLowerCase(), through, starts, deltaOnly:mode === "delta",
-        headers:mode === "full" ? [] : files(starts[0],last,"header"),
+        transition:mode==="transition", headers:execute ? [] : files(starts[0],last,"header"),
         deltas:files(starts[1],through,"delta"),
         blocks:mode === "delta" ? [] : files(starts[2],last,"pssz"),
     };
@@ -76,14 +77,14 @@ function createReplayer(validator, workerSource, {timeoutMs=300000, maxFrameByte
                 }
                 else finish(data,data.error);
             };
-            const {chain,tip,through,deltaOnly,starts,resume} = plan;
-            try { worker.postMessage({storage,session,chain,tip,through,deltaOnly,starts,resume,maxFrameBytes,counts:series.map(x=>x.length),wasm:validator}); }
+            const {chain,tip,through,deltaOnly,transition,starts,resume} = plan;
+            try { worker.postMessage({storage,session,chain,tip,through,deltaOnly,transition,starts,resume,maxFrameBytes,counts:series.map(x=>x.length),wasm:validator}); }
             catch (e) { finish(null,e.message); }
         });
     }
     async function withStore(chain, mode, fn) {
-        if (!["full","hybrid","delta"].includes(mode)) throw Error("Unknown replay mode");
-        const db = await NodeStore.open(chain,mode==="full");
+        if (!["full","hybrid","delta","transition"].includes(mode)) throw Error("Unknown replay mode");
+        const db = await NodeStore.open(chain,mode==="full",mode==="transition"?"transition":"");
         try { return await fn(db); } finally { db.close(); }
     }
     replay.status = (chain,mode) => withStore(chain,mode,db=>db.status());
@@ -94,6 +95,20 @@ function createReplayer(validator, workerSource, {timeoutMs=300000, maxFrameByte
         if (!task) throw Error("No complete local import or saved head.");
         return replay({...task,headers:[],deltas:[],blocks:[],resume:saved.revision},
             {...options,storage:"durable"});
+    };
+    // The caller pins both identifiers independently of the streaming endpoint.
+    replay.follow = ({chainId,policy}, {mode="delta",progress}={}) => {
+        const url = URL.createObjectURL(new Blob([workerSource],{type:"text/javascript"}));
+        let worker;
+        try { worker=new Worker(url); } finally { URL.revokeObjectURL(url); }
+        worker.onmessage=({data})=>{
+            if (data.error) progress?.({state:"error",message:data.error});
+            else if (data.state) progress?.(data);
+        };
+        worker.onerror=()=>progress?.({state:"error",message:"Live worker stopped. Reconnect to retry."});
+        const base=new URL("./sync/",location.href).href;
+        worker.postMessage({live:true,chain:chainId,policy,mode,base,wasm:validator});
+        return {wake:()=>worker.postMessage("wake"), stop:()=>worker.terminate()};
     };
     return replay;
 }

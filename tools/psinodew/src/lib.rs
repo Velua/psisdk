@@ -1,4 +1,5 @@
-//! Offline, sequential, pinned-head subset of the psinode replay and delta join paths.
+//! Browser CFT header verification, sequential replay and authenticated delta joins.
+mod finality;
 mod state;
 use psibase::{BlockHeader, Checksum256, SignedBlock};
 use psinode_native::{
@@ -164,7 +165,7 @@ impl Replay {
         Ok(json!({"height":self.height, "id":hex(self.prev.block_id())}))
     }
 
-    fn apply(&mut self, bytes: &[u8]) -> Result<Value> {
+    fn apply(&mut self, bytes: &[u8], diagnostics: bool) -> Result<Value> {
         if self.last_header != Some(self.tip) {
             return Err("Unanchored header path".into());
         }
@@ -187,6 +188,9 @@ impl Replay {
                 .load_auth_state(&self.system, &self.writer)
                 .map_err(msg)?;
         }
+        if !diagnostics {
+            return Ok(Value::Null);
+        }
         self.row(
             join.head.blockId,
             bytes,
@@ -194,7 +198,7 @@ impl Replay {
         )
     }
 
-    fn execute(&mut self, bytes: &[u8]) -> Result<Value> {
+    fn execute(&mut self, bytes: &[u8], diagnostics: bool) -> Result<Value> {
         if self.height < self.through || self.height >= psibase::get_block_num(&self.tip) {
             return Err("Unexpected block".into());
         }
@@ -245,10 +249,15 @@ impl Replay {
         self.height = n;
         let deltas = self.system.state_deltas.borrow();
         let delta = deltas.as_ref().unwrap().take_bytes(&id).map_err(msg)?;
+        // Taking the delta above also drains the native delta queue. During
+        // long catch-up, skip only the expensive UI digest of every state row.
+        if !diagnostics {
+            return Ok(Value::Null);
+        }
         self.row(
             id,
             &delta,
-            json!({"kind":"executed","traces":traces,"proofTraces":proofs,"signatureBytes":block.signature.len()}),
+            json!({"kind":"executed","claimsChecked":self.system.verifies_transaction_proofs(),"traces":traces,"proofTraces":proofs,"signatureBytes":block.signature.len()}),
         )
     }
 
@@ -318,20 +327,62 @@ struct Session {
     input: Vec<u8>,
     output: Vec<u8>,
     replay: Option<Replay>,
+    verifier: Option<finality::Verifier>,
 }
 thread_local! { static SESSION:RefCell<Session>=RefCell::new(Session::default()); }
 
 impl Session {
+    // Return precisely the authenticated header bytes used by the delta
+    // protocol. Do not re-encode extensions or forward unverified auth code.
+    fn signed_header(&mut self) -> Result<Vec<u8>> {
+        self.verifier
+            .as_mut()
+            .ok_or("No header verifier")?
+            .push(&self.input)?;
+        let header = psibase::packed_signed_block_header_bytes(&self.input).map_err(msg)?;
+        Ok(psibase::header_without_auth_code(header)
+            .map_err(msg)?
+            .into_owned())
+    }
     fn call(&mut self, op: u32) -> Result<Value> {
-        if op == 0 && self.replay.is_none() {
-            self.replay = Some(Replay::new(&self.input)?);
+        // A new instance defaults to full validation. Only an explicit
+        // transition-only start may take the producers' word for claims.
+        if (op == 0 || op == 14) && self.replay.is_none() {
+            let replay = Replay::new(&self.input)?;
+            if op == 14 {
+                if replay.through != 1 {
+                    return Err("Transition replay requires signed blocks".into());
+                }
+                replay.system.trust_producers_for_transaction_proofs();
+            }
+            self.replay = Some(replay);
             return Ok(Value::Null);
+        }
+        if op == 13 {
+            return finality::inspect(&self.input);
+        }
+        if op == 10 {
+            if self.input.len() != 96 || self.verifier.is_some() {
+                return Err("Expected genesis, policy and finalized anchor".into());
+            }
+            let chain = self.input[..32].try_into().unwrap();
+            let policy = self.input[32..64].try_into().unwrap();
+            let anchor = self.input[64..].try_into().unwrap();
+            self.verifier = Some(match &self.replay {
+                None if chain == anchor => finality::Verifier::new(chain, policy)?,
+                Some(r) if chain == r.chain => finality::Verifier::resume(r, policy, anchor)?,
+                _ => return Err("Unexpected chain or anchor".into()),
+            });
+            return Ok(Value::Null);
+        }
+        if op == 12 {
+            return self.verifier.take().ok_or("No header verifier")?.finish();
         }
         let r = self.replay.as_mut().ok_or("Start replay first")?;
         match op {
             1 => r.header(&self.input),
-            2 => r.apply(&self.input),
-            3 => r.execute(&self.input),
+            2 | 15 => r.apply(&self.input, op == 2),
+            3 | 16 => r.execute(&self.input, op == 3),
             4 | 5 => r.finish(op == 5),
             7 => {
                 if self.input.len() <= 32 {
@@ -364,14 +415,17 @@ pub extern "C" fn step(op: u32) -> usize {
         if op == 9 {
             return s.output.len();
         }
-        if op == 6 {
-            s.input = Vec::new();
-            match s
-                .replay
-                .as_ref()
-                .ok_or_else(|| "Start replay first".to_string())
-                .and_then(state::export)
-            {
+        if op == 6 || op == 11 {
+            let result = if op == 11 {
+                s.signed_header()
+            } else {
+                s.input = Vec::new();
+                s.replay
+                    .as_ref()
+                    .ok_or_else(|| "Start replay first".to_string())
+                    .and_then(state::export)
+            };
+            match result {
                 Ok(data) => {
                     s.output = data;
                     return s.output.len();
@@ -379,6 +433,7 @@ pub extern "C" fn step(op: u32) -> usize {
                 Err(error) => {
                     s.output = serde_json::to_vec(&json!({"error":error})).unwrap();
                     s.replay = None;
+                    s.verifier = None;
                     return 0;
                 }
             }
@@ -386,6 +441,7 @@ pub extern "C" fn step(op: u32) -> usize {
         s.output = Vec::new();
         let result = s.call(op);
         if result.is_err() {
+            s.verifier = None;
             s.replay = None;
         }
         let value = result.unwrap_or_else(|error| json!({"error":error}));

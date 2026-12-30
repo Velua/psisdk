@@ -1,4 +1,4 @@
-// Test a real installed app with the origin stopped, including a process crash.
+// Test a real installed app offline or against a continuously producing local node.
 import {spawn, execFile} from "node:child_process";
 import {once} from "node:events";
 import {promisify} from "node:util";
@@ -19,15 +19,17 @@ if (process.platform === "darwin") {
 }
 const {chromium} = await import(process.env.PW);
 const [bundle, output, option, input] = process.argv.slice(2);
-assert(bundle && output && [undefined,"--launch-only","--real"].includes(option),
-    "node verify.mjs <packaged-directory> <report.json> [--launch-only | --real <native-directory>]");
+assert(bundle && output && [undefined,"--launch-only","--real","--live"].includes(option),
+    "node verify.mjs <packaged-directory> <report.json> [--launch-only | --real <native-directory> | --live http://127.0.0.1:PORT/]");
 const site = resolve(bundle);
 const real = option==="--real" ? JSON.parse(await readFile(join(input,"index.json"),"utf8")) : undefined;
 const hash = async name=>createHash("sha256").update(await readFile(join(site,name))).digest("hex");
 const result = {htmlSha256:await hash("index.html"), workerSha256:await hash("sw.js"), unexpectedRequests:[]};
 const dir = join(process.cwd(),"home");
 const profile = join(dir,"chrome");
-const server = spawn(process.env.PYTHON || "python3",[
+const live=option==="--live";
+const guard=live ? await (await import("./local-network.mjs")).localNetwork(input) : null;
+const server = live ? null : spawn(process.env.PYTHON || "python3",[
     fileURLToPath(new URL("./serve.py",import.meta.url)),site,"--port","0"
 ],{stdio:["ignore","pipe","inherit"]});
 let manifestId, browser, cdp, installed=false, stopped=false;
@@ -41,7 +43,7 @@ if (real) {
 }
 
 async function stopServer() {
-    if (stopped || server.exitCode !== null || server.signalCode !== null) return;
+    if (!server || stopped || server.exitCode !== null || server.signalCode !== null) return;
     const done = once(server,"exit");
     server.kill("SIGTERM");
     await done;
@@ -55,12 +57,27 @@ async function start(offline) {
         env:{...process.env, HOME:dir,CFFIXED_USER_HOME:dir,XDG_CONFIG_HOME:dir,XDG_CACHE_HOME:dir},
         args:["--use-mock-keychain","--password-store=basic","--disable-background-networking",
             "--disable-sync","--no-default-browser-check","--disable-crash-reporter","--disable-component-update",
-            "--hide-crash-restore-bubble"]
+            "--hide-crash-restore-bubble",...(guard?.args||[])]
     });
     browser.setDefaultTimeout(timeout);
     // Register before PWA.launch so automatic recovery is observed too. The
     // reference index is supplied only after the UI has accepted the result.
-    if (offline) await browser.addInitScript(()=>{
+    if (live) await browser.addInitScript(()=>{
+        window.__observed=[];
+        window.__liveRows=[];
+        addEventListener("live-rows",({detail})=>{
+            for (const {number,id,serviceRoot,nativeRoot} of detail.rows || []) {
+                window.__liveRows.push({height:number,id,serviceRoot,nativeRoot});
+            }
+            if (window.__liveRows.length>4096) window.__liveRows.splice(0,window.__liveRows.length-4096);
+        });
+        addEventListener("live-progress",event=>{
+            const {state,id,height,finalized,finalId,serviceRoot,nativeRoot,chain,mode,restored,policy,producer,witness}=event.detail;
+            window.__observed.push({state,id,height,finalized,finalId,serviceRoot,nativeRoot,chain,mode,restored,policy,producer,witness});
+            if (window.__observed.length>80) window.__observed.shift();
+        });
+    });
+    else if (offline) await browser.addInitScript(()=>{
         window.addEventListener("replay-complete",event=>{window.__checkedReplay=event.detail;});
     });
     browser.on("request",request=>{
@@ -82,6 +99,10 @@ async function install() {
     const page = browser.pages()[0] || await browser.newPage();
     await page.goto(manifestId);
     await page.waitForSelector("#offline-ready[data-state=ready]",{timeout:30000});
+    if (live) {
+        assert.equal(guard.delivered.get("/"),result.htmlSha256);
+        assert.equal(guard.delivered.get("/sw.js"),result.workerSha256);
+    }
     const session = await browser.newCDPSession(page);
     result.installability = (await session.send("Page.getInstallabilityErrors")).installabilityErrors;
     assert.deepEqual(result.installability,[]);
@@ -93,9 +114,9 @@ async function install() {
     await close();
 }
 
-async function openOffline() {
-    assert(stopped);
-    await start(true);
+async function openInstalled(offline=true) {
+    assert(live || stopped);
+    await start(offline);
     await cdp.send("PWA.getOsAppState",{manifestId});
     const pending = browser.waitForEvent("page");
     const {targetId} = await cdp.send("PWA.launch",{manifestId});
@@ -111,7 +132,7 @@ async function openOffline() {
         online:navigator.onLine,
         serviceWorker:navigator.serviceWorker.controller !== null,
     }));
-    assert.deepEqual(launch,{standalone:true,online:false,serviceWorker:true});
+    assert.deepEqual(launch,{standalone:true,online:!offline,serviceWorker:true});
     return {page,launch};
 }
 
@@ -236,7 +257,7 @@ async function interrupt(page,height) {
     result.killedAtCommittedHeight=height;
 }
 
-try {
+async function offlineTests() {
     const first = await Promise.race([
         once(server.stdout,"data"),
         once(server,"exit").then(()=>{if (!manifestId) throw Error("Loopback server failed to start");})
@@ -249,7 +270,7 @@ try {
     console.error("Origin stopped. Launching the installed app offline");
     await assert.rejects(fetch(manifestId));
     result.originStopped=true;
-    const firstLaunch=await openOffline();
+    const firstLaunch=await openInstalled();
     result.coldLaunch=firstLaunch.launch;
     const page=firstLaunch.page;
     page.on("pageerror",error=>console.error("Installed page error",error.message));
@@ -268,19 +289,32 @@ try {
             await rename(input, "withdrawn");
             result.stagedInputWithdrawn=true;
         }
-        const resumed=await openOffline();
+        const resumed=await openInstalled();
         console.error("Checking automatic recovery after Chrome restart");
         result.relaunch=resumed.launch;
         result.recovered=await recoveredState(resumed.page,stopAt);
         await close();
         console.error("Checking clean reopen from the completed checkpoint");
-        const clean=await openOffline();
+        const clean=await openInstalled();
         result.cleanLaunch=clean.launch;
         result.clean=await recoveredState(clean.page,result.recovered.height);
         assert.equal(result.clean.native.matched,0);
         assert.equal(result.clean.native.inputBytes,0);
         assert.equal(result.clean.native.rowHash,result.recovered.native.rowHash);
     }
+}
+
+try {
+    if (live) {
+        manifestId=input;
+        const {checkLive}=await import("./live-check.mjs");
+        await start(false);
+        await install();
+        await checkLive({
+            openInstalled,close,guard,result,origin:manifestId,
+            setOffline:value=>browser.setOffline(value),
+        });
+    } else await offlineTests();
     assert.deepEqual(result.unexpectedRequests,[]);
     await cdp.send("PWA.uninstall",{manifestId});
     installed=false;
@@ -288,8 +322,12 @@ try {
     await writeFile(output,JSON.stringify(result,null,2)+"\n");
     console.log(JSON.stringify(result));
 } finally {
-    await stopServer();
-    if (installed && !browser) await start(true);
-    if (installed) await cdp?.send("PWA.uninstall",{manifestId}).catch(e=>console.error(e.message));
-    await close();
+    try {
+        await stopServer();
+        if (installed && !browser) await start(true);
+        if (installed) await cdp?.send("PWA.uninstall",{manifestId}).catch(e=>console.error(e.message));
+        await close();
+    } finally {
+        await guard?.close();
+    }
 }

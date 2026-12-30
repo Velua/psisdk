@@ -39,7 +39,7 @@ def icon(size):
             + chunk(b'IDAT', compress(bytes(raw), 9)) + chunk(b'IEND', b''))
 
 
-def page(original):
+def page(original, network=None):
     html = original.decode('utf-8')
     for marker in ['</head>', '</body>']:
         if html.count(marker) != 1:
@@ -55,10 +55,16 @@ def page(original):
     for key in ('default-src', 'connect-src', 'base-uri', 'form-action'):
         if policy.get(key) != ["'none'"]:
             raise ValueError('Expected a network-isolated page with ' + key + " 'none'")
+    if network:
+        policy['connect-src'] = ["'self'"]
     policy['manifest-src'] = ["'self'"]
     policy['img-src'] = ["'self'"]
     policy['worker-src'] = ["'self'", 'blob:']
     html = html[:csp.start(1)] + '; '.join(' '.join([k] + v) for k, v in policy.items()) + html[csp.end(1):]
+    if network:
+        if html.count('/*NETWORK*/null') != 1:
+            raise ValueError('Missing network configuration slot')
+        html = html.replace('/*NETWORK*/null',json.dumps(network,sort_keys=True))
     head = '''<link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
 <link rel="apple-touch-icon" href="./icon-192.png">
@@ -69,10 +75,10 @@ def page(original):
     return html.replace('</body>', (HERE / 'install.html').read_text() + '\n</body>').encode()
 
 
-def build(source, out):
+def build(source, out, network=None):
     if source.resolve() == (out / 'index.html').resolve():
         raise ValueError('Choose a separate output directory')
-    assets = {'index.html': page(source.read_bytes())}
+    assets = {'index.html': page(source.read_bytes(), network)}
     icons = []
     for size in (192, 512):
         name = f'icon-{size}.png'
@@ -85,6 +91,8 @@ def build(source, out):
     assets['manifest.webmanifest'] = (json.dumps(manifest, indent=2) + '\n').encode()
     hashes = {name: sha256(data).hexdigest() for name, data in assets.items()}
     worker = (HERE / 'sw.js').read_text().replace('/*CONTENT*/', json.dumps(hashes, sort_keys=True))
+    if network:
+        worker = worker.replace('/*LIVE*/false','true')
     version = sha256(worker.encode()).hexdigest()
     assets['sw.js'] = worker.replace('/*VERSION*/', version).encode()
     out.mkdir(exist_ok=True, parents=True)
@@ -97,5 +105,13 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('html', type=Path)
     parser.add_argument('output', type=Path)
+    parser.add_argument('--network',type=Path,help='Independently obtained trusted chainId and policy JSON')
     args = parser.parse_args()
-    build(args.html, args.output)
+    network = None
+    if args.network:
+        pins = json.loads(args.network.read_text())
+        network = {key:pins[key] for key in ('chainId','policy')}
+        if not all(re.fullmatch('[a-f0-9]{64}', v) for v in network.values()) or not (
+                network['chainId'].startswith('00000002') and int(network['policy'],16)):
+            parser.error('Expected a genesis block ID and nonzero producer policy hash')
+    build(args.html, args.output, network)

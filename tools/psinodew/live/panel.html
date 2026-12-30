@@ -1,0 +1,42 @@
+<section id="live-panel" hidden>
+<h1>Psinet</h1>
+<p>Follow a signed Psinet chain. Reopen this app to continue from the last verified block.</p>
+<div class="layout">
+<aside class="panel">
+<label class="label">Validation mode
+<select id="live-mode">
+<option value="delta">Delta sync</option>
+<option value="full">Full replay</option>
+<option value="transition">Replay without claims</option>
+</select></label>
+<small id="live-rule"></small>
+<button id="live-toggle" class="run">Pause sync</button>
+<details><summary>About this connection</summary>
+<p>This device checks producer signatures, scheduled key changes and CFT commit heights against the pinned genesis and producer policy. A provider can delay or withhold newer blocks.</p>
+<p>Each mode has its own saved history in IndexedDB. Closing the window pauses work. Browser storage can be evicted.</p>
+</details>
+</aside>
+<section class="panel">
+<div class="row"><h2>Local state</h2><span class="badge" role="status" id="live-state">Opening</span></div>
+<p id="live-message">Checking this device for a saved checkpoint…</p>
+<dl class="stats">
+<div><dt>Applied block</dt><dd id="live-height">—</dd></div>
+<div><dt>Finalized block</dt><dd id="live-finalized">—</dd></div>
+<div><dt>Witness block</dt><dd id="live-witness">—</dd></div>
+<div><dt>State saved</dt><dd id="live-stored">—</dd></div>
+</dl>
+<div class="inspect"><h2>Verification</h2>
+<dl class="digests">
+<dt>Producer</dt><dd id="live-producer">—</dd>
+<dt>Applied ID</dt><dd id="live-id">—</dd>
+<dt>Finalized ID</dt><dd id="live-finalId">—</dd>
+<dt>Service root</dt><dd id="live-serviceRoot">—</dd>
+<dt>Native root</dt><dd id="live-nativeRoot">—</dd>
+</dl></div>
+<details><summary>Trusted identifiers</summary>
+<dl class="digests"><dt>Chain ID</dt><dd id="live-chain"></dd>
+<dt>Genesis policy</dt><dd id="live-policy"></dd></dl></details>
+</section>
+</div>
+</section>
+<button id="switch-view" hidden>Replay local files and examples</button>

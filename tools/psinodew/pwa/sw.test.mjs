@@ -39,7 +39,7 @@ function fixture() {
         if (!online) throw Error("origin offline");
         return response(origin.get(url));
     }
-    function make(version) {
+    function make(version,live=false) {
         const files={"index.html":version,"icon-192.png":"icon-"+version};
         const hashes={};
         for (const [name,body] of Object.entries(files)) {
@@ -48,7 +48,7 @@ function fixture() {
         }
         const hooks={};
         const self={registration:{scope:base},addEventListener:(name,f)=>{hooks[name]=f;},clients:{claim(){}}};
-        const code=template.replace("/*CONTENT*/",JSON.stringify(hashes));
+        const code=template.replace("/*CONTENT*/",JSON.stringify(hashes)).replace("/*LIVE*/false",String(live));
         const digest=hash(code);
         runInNewContext(code.replace("/*VERSION*/",digest),{self,caches,fetch,URL,Response,crypto:webcrypto});
         function run(kind,request) {
@@ -115,4 +115,30 @@ test("only packaged GET routes may resolve, regardless of connectivity",async()=
         assert.equal(r.type,"error");
     }
     assert.equal(env.requests.length,count);
+});
+
+test("only live installs can read the feed and never cache it",async()=>{
+    const env=fixture();
+    const status=base+"sync/status";
+    const locked=env.make("closed");
+    await locked.install();
+    assert.equal((await locked.read(status)).type,"error");
+    const open=env.make("live",true);
+    await open.install();
+    await open.activate();
+    const first=env.requests.length;
+    for (const path of ["sync/status","sync/headers/2/20","sync/blocks/5/1","sync/delta/8/2"]) {
+        env.origin.set(base+path,path);
+        assert.equal(await (await open.read(base+path)).text(),path);
+        assert(!open.cache().has(base+path));
+    }
+    assert.equal(env.requests.length,first+4);
+    for (const path of ["native/admin/rs/status","sync/status?query=1","sync/blocks","sync/headers/2/1/extra"])
+        assert.equal((await open.read(base+path)).type,"error");
+    assert.equal((await open.read(status,"POST")).type,"error");
+    assert.equal((await open.read("https://remote.invalid/sync/status")).type,"error");
+    assert.equal(env.requests.length,first+4);
+    env.setOnline(false);
+    await assert.rejects(open.read(status),/origin offline/);
+    assert.equal(await (await open.read()).text(),"live");
 });

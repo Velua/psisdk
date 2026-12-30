@@ -1,8 +1,12 @@
-# psinodew · Offline block replay and durable delta sync
+# psinodew · Live delta sync and offline block replay
+
+Use the [live Psinet PWA](live/README.md) to follow a signed CFT chain. The browser verifies finality and advances a local IndexedDB checkpoint. It can reopen while disconnected and resume when the node returns. A trusted install supplies the chain and genesis policy pins. No signing keys or document access are required.
+
+## Local file replay
 
 Use the [installable PWA](#close-and-resume-the-pwa) for a persistent chain. For an in-memory test open **psinodew.html** directly on a disconnected computer. It starts a fresh worker and replays the signed service upgrade example. Select a block to inspect its state roots, row digest and delta identifier. The last executed block’s own delta ID is computed locally and awaits commitment by its successor. To replay another chain, choose **Open local files** and supply the chain ID and a trusted head ID independently of the files. A green **Native match** is available only for the built-in examples.
 
-This is an experimental, non-voting linear replay engine for [Psibase 7bcb9f23](https://github.com/gofractally/psibase/tree/7bcb9f233ad3e6ac648e6627c89936587731245c). A trusted head fixes the exact history to replay. It does not prove that a head is current or irreversible. Each run frees its worker when it finishes, stops or fails. An IndexedDB session retains committed progress across worker and browser restarts. No account, wallet, backend, network connection or app simulator is needed.
+This is an experimental, non-voting linear replay engine for [Psibase 7bcb9f23](https://github.com/gofractally/psibase/tree/7bcb9f233ad3e6ac648e6627c89936587731245c). In file replay, a trusted head fixes the exact history to replay. It does not prove that a head is current or irreversible. Each run frees its worker when it finishes, stops or fails. An IndexedDB session retains committed progress across worker and browser restarts. No account, wallet, backend, network connection or app simulator is needed.
 
 ## Close and resume the PWA
 
@@ -12,7 +16,7 @@ For a local install, use the following command and open [psinodew](http://127.0.
 python3 pwa/serve.py "$OUT/pwa"
 ```
 
-Alternatively, serve the five generated files under `$OUT/pwa` from a dedicated HTTPS origin. Use the same origin and browser profile each time. The service worker checks and saves the shell, manifest and icons. After **Ready offline** appears, install the app from the browser. The local server may then be stopped. Only the five packaged resources and their root route are available through the worker. The installed app does not fetch blocks over the network.
+Alternatively, serve the five generated files under `$OUT/pwa` from a dedicated HTTPS origin. Use the same origin and browser profile each time. The service worker checks and saves the shell, manifest and icons. After **Ready offline** appears, install the app from the browser. The local server may then be stopped. Only the five packaged resources and their root route are available through the worker. This file-only package never fetches blocks. A separate live build explicitly enables the read-only validation feed.
 
 **In memory** is the default for tests and for the self-contained file. Each run starts empty and writes no chain records. For a resumable node select **IndexedDB**, choose a replay mode and run it once. Wait for the import to finish before closing. Queued frames remain on the device and the PWA resumes automatically on launch. The app can request persistent website storage. The browser controls whether it is granted, and clearing site data removes saved state. No access to a folder, keychain or wallet is needed. Selection of individual input files is optional.
 
@@ -26,7 +30,7 @@ Suppose the trusted head was 32. Delta sync persisted block 31 and the ID of hea
 
 - [store.mjs](store.mjs) keeps a separate head for each chain and history. All frame imports are untrusted until the validator checks them. Only a completed strict IndexedDB transaction publishes a commit. The head update, removal of consumed input and replacement of old state are atomic. A stale window cannot overwrite a newer revision.
 - [src/state.rs](src/state.rs) encodes the native database, service state and covered event tables as a state-delta base. The footer binds the format version, chain, head, native state checksum, head delta reference and outgoing consensus code needed during transitions. Checkpoint chunks are at most 4 MiB each. Full block logs, external file content, node-local rows and derived history indexes are outside this state.
-- The first and last deltas of an initial batch produce checkpoints. Between them the verified delta and its authenticating header form a bounded journal. Compaction happens before a 32nd entry or 8 MiB of journal data would accumulate. On an interrupted run the validator reloads the checkpoint, checks its digest, consensus state, deployment head, limits and checksum, and validates up to 31 journaled deltas against the committed successor ID. The remainder of the queue then goes through ordinary validation. A successful batch drains its queue and journal. A signed suffix commits only upon reaching the trusted tip. Interrupted execution restarts that suffix.
+- For local imports the first and last deltas of an initial batch produce checkpoints. Between them the verified delta and its authenticating header form a bounded journal. Compaction happens before a 32nd entry or 8 MiB of journal data would accumulate. On an interrupted run the validator reloads the checkpoint, checks its digest, consensus state, deployment head, limits and checksum, and validates up to 31 journaled deltas against the committed successor ID. The remainder of the queue then goes through ordinary validation. A successful batch drains its queue and journal. A signed suffix commits only upon reaching the trusted tip. Interrupted execution restarts that suffix.
 - The trust assumption is the same as for a local node database. A trusted origin and local profile must protect the application and stored commitments. Local checks catch corruption. A party able to replace **both** the state and its local trust record could replace the checkpoint. Never accept a checkpoint and its claimed digest together from an untrusted peer.
 - The live validator still needs the active working set in Wasm memory. IndexedDB supplies durable checkpoints and a journal. This implementation has no demand paging or archival history. During import, allow space for the remaining batch as well as the old and new checkpoint during a swap.
 
@@ -37,9 +41,12 @@ Native genesis has height 2. Let H be the height encoded by the trusted block ID
 | Mode | Files from the chosen directory | Final state |
 | --- | --- | --- |
 | Full replay | 2 through H as `.pssz` signed blocks | Execute and check all blocks through H |
+| Replay without claims | 2 through H as signed blocks | Same execution and header checks, trust producers for transaction claim proofs |
 | Delta sync | 3 through H as `.header` and 2 through H−1 as `.delta` | Apply verified changes through H−1 |
 | Catch up | Delta inputs plus the signed block at H | Apply through H−1, resume execution at H |
 | Earlier handoff via the module | Headers through H, deltas through K, signed blocks from K+1 through H | Execute the entire suffix after K |
+
+The module accepts `"transition"` for replay without claims. This uses the native producer-trust switch. Its saved history stays separate from full validation, joined histories and live sessions. Use full replay when transaction claim validity must be checked independently.
 
 Names have at least eight decimal digits, e.g. `00000003.header`. Supply raw canonical PSSZ `SignedBlock` and `BlockHeader` values and native state delta files. Compressed server responses need decoding first. Snapshot recovery is restricted to checkpoints created locally.
 
@@ -80,9 +87,9 @@ The HTML demonstration embeds the three [native examples](corpus/README.md), the
 - The port checks the full verifier code hash and the producer’s listed authorization services, using the current pin’s native claim logic. It runs indexing inline. It drains the native delta write log at completion and calls the original delta builder on that thread. The browser cannot open the node vault, mount local directories or map files. [link.py](link.py) removes unrelated service exports, replaces the excluded JS bindings with traps and limits the module's imports to two clocks.
 - [storage](storage) reuses native cursor, accounting and memory code with pinned psitri delta stores and merged cursors. The temporary revision backend prunes previous revisions after each accepted block. The diagnostic path scans the native and service databases and hashes the entire ordered set of rows after each block. Its work grows with the state size.
 - [engine](engine) reuses psizam admission, its type-changing tail-call transformation, host calls, guest limits and the claim-cost schedule. Wasmi executes the services inside the outer Wasm. It rejects the memory16 profile. The guest safety cap of two billion Wasmi fuel units per store is separate from consensus gas. Native Cranelift folding of complex index growth expressions may differ. The equivalence evidence applies to the tested chains.
-- The worker defaults to a five-minute deadline and 128 MiB per input frame, configurable with `timeoutMs` and `maxFrameBytes` in the third argument to `createReplayer`. The validator has a 1 GiB linear memory maximum. A resource or unsupported-feature failure is a local replay failure. It cannot establish that the chain is invalid.
+- The file worker defaults to a five-minute deadline and 128 MiB per input frame, configurable with `timeoutMs` and `maxFrameBytes` in the third argument to `createReplayer`. The validator has a 1 GiB linear memory maximum. A resource or unsupported-feature failure is a local replay failure. It cannot establish that the chain is invalid.
 
-This phase does not implement peer discovery, live synchronization, checkpoint-set transfer, branch switching, fork choice, consensus voting or finality. The original PsiDE simulator remains the fast test and debugging tool. Neither these vectors nor the replay engine are added to app releases.
+Live finality verification supports signed CFT only. Peer discovery, remote checkpoint-set transfer, fork choice, consensus voting and BFT certificates remain outside this implementation. The original PsiDE simulator remains the fast test and debugging tool. Neither these vectors nor the replay engine are added to app releases.
 
 ## Reproduce
 

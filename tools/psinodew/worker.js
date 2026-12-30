@@ -1,5 +1,5 @@
 "use strict";
-// One worker per replay. No ambient chain, filesystem, network, or signing host.
+// One worker per replay. Only explicit live sessions can request same-origin frames.
 const decode = new TextDecoder("utf-8", { fatal: true });
 // Ask for one frame at a time. File handles cannot reliably be read in a
 // blob worker on WebKit. Only the page can choose the inputs.
@@ -42,7 +42,7 @@ function validatorAPI(api) {
         const ptr = api.reserve(input.length);
         new Uint8Array(api.memory.buffer,ptr,input.length).set(input);
         let len = api.step(op);
-        if (op===6) {
+        if (op===6 || op===11) {
             if (len) return new Uint8Array(api.memory.buffer,api.result(),len).slice();
             len=api.step(9);
         }
@@ -59,16 +59,20 @@ async function recover(store, invoke, task) {
     if (!head) return 0;
     const {base,row,successor} = head;
     const count = row.number-base.height;
-    if (count<0 || count>=32 || (count && (!base.successor || !successor)))
+    if (count<0 || count>=32 || (count && (!!base.successor !== !!successor)))
         throw Error("Inconsistent checkpoint journal");
     invoke(7,await store.snapshot());
-    if (count) {
+    if (count && !successor) {
+        for (let n=base.height+1;n<=row.number;n++)
+            invoke(16,await store.read("journal",3,n));
+        invoke(4);
+    } else if (count) {
         const restored=invoke(8,pins(null,successor,row.number,base.successor));
         if (restored.id!==base.id) throw Error("Wrong checkpoint base");
         for (let n=base.height+1;n<=row.number;n++)
             invoke(1,await store.read("journal",1,n+1));
         for (let n=base.height+1;n<=row.number;n++)
-            invoke(2,await store.read("journal",2,n));
+            invoke(n===row.number?2:15,await store.read("journal",2,n));
         invoke(5);
     }
     const result=invoke(8,pins(null,task.tip,task.through,successor));
@@ -77,7 +81,9 @@ async function recover(store, invoke, task) {
     return count;
 }
 
-async function run({wasm,chain,tip,through,deltaOnly,storage,session,starts,counts,resume,maxFrameBytes},store) {
+async function run({wasm,chain,tip,through,deltaOnly,transition=false,storage,session,starts,counts,resume,maxFrameBytes},store) {
+    if (typeof transition!=="boolean" || (transition && (through!==1 || deltaOnly)))
+        throw Error("Invalid claim validation mode");
     if (typeof deltaOnly !== "boolean") throw Error("Invalid delta-only setting");
     if (!Number.isInteger(through) || through < 1 || through > 0xffffffff) throw Error("Invalid delta boundary");
     const started = performance.now();
@@ -87,8 +93,8 @@ async function run({wasm,chain,tip,through,deltaOnly,storage,session,starts,coun
     const api = instance.exports;
     const invoke = validatorAPI(api);
     const rows = [];
-    const task = {chain,tip,through,deltaOnly};
-    invoke(0,pins(chain,tip,through));
+    const task = {chain,tip,through,deltaOnly,transition};
+    invoke(transition?14:0,pins(chain,tip,through));
     const saved = store?.status();
     if (!starts && !resume) starts=[3,2,through+1];
     const after = saved?.height ?? 1;
@@ -179,7 +185,8 @@ self.onmessage = async ({data}) => {
     self.onmessage=null;
     let store;
     try {
-        if (data.storage==="durable") store=await NodeStore.open(data.chain,data.through===1);
+        if (data.live) return await follow(data);
+        if (data.storage==="durable") store=await NodeStore.open(data.chain,data.through===1,data.transition?"transition":"");
         await run(data,store);
     } catch (err) { postMessage({error:err.message}); }
     finally { store?.close(); self.close(); }

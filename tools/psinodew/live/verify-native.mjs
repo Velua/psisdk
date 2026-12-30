@@ -1,0 +1,55 @@
+import {readFileSync as read} from 'node:fs';
+import {strict as assert} from 'node:assert';
+import {createHash as hash} from 'node:crypto';
+const [wasmFile,dir]=process.argv.slice(2);
+const wasm=new WebAssembly.Module(read(wasmFile));
+const init=()=>{
+ const v=new WebAssembly.Instance(wasm,{clock:{monotonic_ms:()=>performance.now(),unix_ms:Date.now}}).exports;
+ return (op,...parts)=>{
+   const data=Buffer.concat(parts.map(p=>typeof p==='string'?Buffer.from(p,'hex'):p));
+   const p=v.reserve(data.length);new Uint8Array(v.memory.buffer,p,data.length).set(data);
+   const len=v.step(op),out=Buffer.from(new Uint8Array(v.memory.buffer,v.result(),len||v.step(9)));
+   if((op===6||op===11)&&len)return out;
+   const json=JSON.parse(out);
+   if(json?.error) throw Error(json.error);
+   return json;
+ };
+};
+const file=name=>read(dir+'/'+name);
+const {chainId,policy,verifier,producer,blockKeySpki}=JSON.parse(file('trust.json'));
+const base=init();
+const inspect=base(13,file('00000002.pssz'));
+assert.equal(inspect.chainId,chainId);
+assert.equal(inspect.policy,policy);
+assert.equal(inspect.consensus,'cft');
+assert.deepEqual(inspect.producers,[{name:producer,verifier,rawData:blockKeySpki}]);
+const range=file('range.pssz');
+const headers=[];
+for(let i=0;i<range.length;){
+ const len=range.readUInt32LE(i);i+=4;
+ const next=range.subarray(i,i+len);i+=len;
+ assert.equal(next.length,len);
+ assert.deepEqual(next,file(String(headers.length+2).padStart(8,'0')+'.signed-header'));
+ headers.push(next);
+}
+assert.equal(headers.length,5);
+base(10,chainId,policy,chainId);
+const raw=headers.map(b=>base(11,b));
+const checked=base(12);
+assert.equal(checked.height,6);
+assert.equal(checked.witnessHeight,checked.height);
+assert.equal(checked.witnessId,checked.id);
+assert.equal(checked.producer,producer);
+const state=init();
+state(0,chainId,checked.id,'01000000');
+for (let n=2;n<=3;n++)state(3,file(String(n).padStart(8,'0')+'.pssz'));
+const snapshot=state(6);
+const anchor=init();anchor(10,chainId,policy,chainId);
+headers.slice(0,3).forEach(h=>anchor(11,h));
+const restored=init();
+restored(0,chainId,checked.id,'01000000');
+restored(7,hash('sha256').update(snapshot).digest(),snapshot);
+restored(10,chainId,policy,anchor(12).id);
+headers.slice(2).forEach(h=>restored(11,h));
+assert.deepEqual(restored(12),checked);
+console.log('Header trust verified',chainId,checked.height,'fresh single-producer CFT and restored checkpoint 3 pinning 4');

@@ -38,7 +38,7 @@ for (const engine of [chromium,webkit]) {
             const runs = [], rejections = [];
             for (const [name,sample] of Object.entries(bundle.samples)) {
                 const last = sample.reference.blocks.at(-1).number;
-                const modes = [["full"],["delta"]];
+                const modes = [["full"],["transition"],["delta"]];
                 for (let n=2; n<last; n++) modes.push(["hybrid",n]);
                 for (const [mode,through] of modes) {
                     const plan = samplePlan(name,mode,through);
@@ -47,6 +47,8 @@ for (const engine of [chromium,webkit]) {
                     if (data.rows.filter(r=>r.kind==="delta").length!==plan.deltas.length ||
                         data.rows.filter(r=>r.kind==="executed").length!==plan.blocks.length)
                         throw Error("Replay path mismatch");
+                    if (mode==="transition" && data.rows.some(row=>row.claimsChecked || row.proofTraces.length))
+                        throw Error("Unexpected claim verification");
                     runs.push({name,mode,through:plan.through,...data});
                 }
             }
@@ -64,6 +66,15 @@ for (const engine of [chromium,webkit]) {
                     if (!b[key]) continue;
                     const expected = new RegExp("^block "+b.number+" .*signature invalid","i");
                     await reject(key,"full",p=>p.blocks[b.number-2]=unbase64(files[b[key]]),expected);
+                    if (key!=="badProof") {
+                        await reject(key+" without claims","transition",p=>p.blocks[b.number-2]=unbase64(files[b[key]]),expected);
+                    } else {
+                        // This fixture is a validly signed alternative block 3.
+                        // Skipping its claim proof must reach block 4, where
+                        // the original history still references the old ID.
+                        await reject("skip claim but enforce successor link","transition",
+                            p=>p.blocks[b.number-2]=unbase64(files[b[key]]),/^block 4 .*does not follow/);
+                    }
                     await reject(key+" after delta","hybrid",p=>p.blocks[0]=unbase64(files[b[key]]),expected,b.number-1);
                 }
             }
@@ -79,6 +90,8 @@ for (const engine of [chromium,webkit]) {
             await reject("missing tip","hybrid",p=>p.blocks.pop(),/Incomplete replay/);
             await reject("out of order","full",p=>p.blocks.splice(1,1),/height/);
             await reject("trailing bytes","full",p=>p.blocks[0]=new Uint8Array([...p.blocks[0],0]),/^block 2/);
+            await reject("bad claim mode","full",p=>p.transition="false",/Invalid claim validation/);
+            await reject("skip claims during delta","delta",p=>p.transition=true,/Invalid claim validation/);
             await reject("bad mode type","hybrid",p=>p.deltaOnly="false",/Invalid delta-only/);
             if (rejections.length < 18) throw Error("Missing negative control");
             return {online:navigator.onLine,imports,wasmBytes:validator.length,runs,rejections};
@@ -106,7 +119,7 @@ for (const engine of [chromium,webkit]) {
             await page.fill("#chain",expected.chainId);
             await page.fill("#tip",expected.blocks.at(-1).id);
             run.imported=[];
-            for (const mode of ["full","delta","hybrid"]) {
+            for (const mode of ["full","transition","delta","hybrid"]) {
                 await page.check('input[value="'+mode+'"]');
                 await page.click("#run");
                 assert.equal(await waitUI(),"Anchor checked");

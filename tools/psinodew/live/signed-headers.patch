@@ -1,0 +1,56 @@
+--- a/rust/node/psinode/src/http.rs
++++ b/rust/node/psinode/src/http.rs
+@@ -78,6 +78,11 @@
+ /// (PSSZ, without `authCode`); `<N>/block` block N itself as the block log
+ /// has it (PSSZ `Block`: for measuring a delta against its block). 404 for
+ /// a block this node has no delta or no next block of.
++/// For CFT light clients, `<N>/signed-header` and `<N>/signed-block`
++/// also include the producer signature. The range form
++/// `<N>/signed-headers/<count>` serves up to 256 length-prefixed
++/// SignedBlock headers from one read revision, each length LE u32.
++/// These endpoints do not provide BFT commit certificates.
+ pub const STATE_DELTA_TARGET: &str = "/native/admin/rs/state-delta/";
+ /// `GET`: the delta set of the node's last finished checkpoint
+ /// (doc/consensus/state-deltas.md, section 12), from the merge thread's
+@@ -1298,6 +1303,41 @@
+ fn serve_state_delta(node: &HttpNode, rest: &[u8]) -> Option<Vec<u8>> {
+     use psinode_native::db::Database;
+     let rest = std::str::from_utf8(rest).ok()?;
++    if let Some((n, suffix)) = rest.split_once('/') {
++        if matches!(suffix, "signed-header" | "signed-block") || suffix.starts_with("signed-headers/") {
++            let first: u32 = n.parse().ok()?;
++            let range = suffix.strip_prefix("signed-headers/");
++            let count: u32 = range.unwrap_or("1").parse().ok()?;
++            if first < 2 || !(1..=256).contains(&count) {
++                return None;
++            }
++            let shared = &node.system.shared_database;
++            let db = Database::new(shared.clone(), shared.get_head());
++            let _reading = db.start_read().ok()?;
++            let mut output = Vec::new();
++            for num in first..first.checked_add(count)? {
++                let block = if suffix == "signed-block" {
++                    db.get_block(num).ok()??
++                } else {
++                    psibase::Block::header_only(db.get_block_header(num).ok()??)
++                };
++                let signature = db.kv_get::<Vec<u8>, _>(psibase::DbId::BlockProof, &num)
++                    .ok()?.unwrap_or_default();
++                let bytes = psio::to_pssz(&psibase::SignedBlock {
++                    block, signature, auxConsensusData: None,
++                });
++                if range.is_none() {
++                    return Some(bytes);
++                }
++                if output.len() + 4 + bytes.len() > 32 * 1024 * 1024 {
++                    return None;
++                }
++                output.extend_from_slice(&(bytes.len() as u32).to_le_bytes());
++                output.extend_from_slice(&bytes);
++            }
++            return Some(output);
++        }
++    }
+     let (number, header) = match rest.strip_suffix("/next-header") {
+         Some(number) => (number, true),
+         None => (rest, false),

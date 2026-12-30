@@ -44,7 +44,7 @@ function inspectBlock(row, button) {
     const count = row.traces?.length;
     label("operation",row.kind==="delta" ? "Changes authenticated by header "+(row.number+1)+" · No transactions executed"
         : "Executed "+count+" transaction"+(count===1?"":"s")+" · "+row.rowCount+" state rows"+
-            (row.signatureBytes?" · Producer signature checked":""));
+            (row.signatureBytes?" · Producer signature checked":"")+(row.claimsChecked===false?" · Claim proofs skipped":""));
     const list=element("details");
     list.replaceChildren();
     const field=(name,value)=>{
@@ -131,7 +131,7 @@ async function start(reopen=false) {
         } else if (element("storage").dataset.changed) await NodeStore.session(true);
         const sample=bundle.samples[source];
         const task=saved?.pending || saved?.target;
-        const savedMode=task?.deltaOnly ? "delta" : task?.through===1 ? "full" : "hybrid";
+        const savedMode=task?.deltaOnly ? "delta" : task?.transition ? "transition" : task?.through===1 ? "full" : "hybrid";
         const useSaved=durable() && (reopen || (!sample && !element("files").files.length &&
             task?.tip===tip.toLowerCase() && mode===savedMode));
         const options={session:settings,signal:active.signal,storage:element("storage").value,progress:e=>{
@@ -210,7 +210,7 @@ async function launch() {
         previous=null;
     }
     if (previous && ["custom","proofs","signed","vectors"].includes(previous.source) &&
-            ["delta","hybrid","full"].includes(previous.mode)) {
+            ["delta","hybrid","full","transition"].includes(previous.mode)) {
         element("storage").value="durable";
         element("source").value=previous.source;
         element("chain").value=previous.chain;
@@ -222,4 +222,3 @@ async function launch() {
     chooseSource();
     return start();
 }
-launch();

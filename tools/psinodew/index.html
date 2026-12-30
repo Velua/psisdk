@@ -39,15 +39,19 @@ dt{font-size:13px} .stats dd{font-weight:650;font-size:clamp(19px,2vw,25px);lett
 .tile.delta{color:var(--green);border-color:#bfe4d6;background:#e6f7f1}.tile[aria-pressed=true]{background:var(--purple);color:white;border-color:transparent}
 .tile.delta[aria-pressed=true]{background:var(--green)}button:focus-visible{outline:2px solid #15274c;outline-offset:2px}
 .inspect{border-top:1px solid var(--line);padding-top:14px}
-.inspect p{font-size:13px}.inspect h2{font-size:16px}#details{margin-top:10px;display:grid;grid-template-columns:117px 1fr;gap:9px}
-#details dd{font:12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere;min-width:0}
+.inspect p{font-size:13px}.inspect h2{font-size:16px}:is(#details,.digests){margin-top:10px;display:grid;grid-template-columns:117px 1fr;gap:9px}
+:is(#details,.digests) dd{font:12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere;min-width:0}
 #local{margin-top:16px;padding:12px 15px;background:#f4f6fb;border-radius:10px;font-size:13px}
 #forget{padding:4px 0;background:none;color:#a12d43;font-size:13px}
 #forget:disabled{opacity:.5}#usage{margin:3px 0 0}
 summary{cursor:pointer;font-weight:550}details{margin-top:15px;font-size:13px;color:var(--muted)}
 details p{margin:8px 0}footer{font-size:13px;max-width:84ch}
+#switch-view{margin:5px 0 18px;padding:6px 0;background:none;color:var(--purple)}
+#live-message{margin-top:8px;font-size:14px;overflow-wrap:anywhere}
+#live-panel .stats dd{font-size:clamp(17px,2vw,22px);font-variant-numeric:tabular-nums}
+#live-panel .stats{grid-template-columns:repeat(auto-fit,minmax(122px,1fr))}
 [hidden]{display:none!important}
-@media(max-width:850px){.layout{grid-template-columns:1fr}.panel{padding:18px}.modes{display:grid;gap:6px;grid-template-columns:repeat(3,1fr)}.mode{padding:9px 6px;gap:3px}.mode small{display:none}.mode b{font-size:13px}.mode input{margin-left:0}.stats{grid-template-columns:repeat(2,1fr)}#details{grid-template-columns:1fr;gap:5px}.inputs{margin-bottom:10px}#details dd{margin-bottom:6px}#line{display:grid;grid-template-columns:repeat(auto-fit,minmax(40px,1fr))}}
+@media(max-width:850px){.layout{grid-template-columns:1fr}.panel{padding:18px}.modes{display:grid;gap:6px;grid-template-columns:repeat(2,1fr)}.mode{padding:9px 6px;gap:3px}.mode small{display:none}.mode b{font-size:13px}.mode input{margin-left:0}.stats{grid-template-columns:repeat(2,1fr)}:is(#details,.digests){grid-template-columns:1fr;gap:5px}.inputs{margin-bottom:10px}:is(#details,.digests) dd{margin-bottom:6px}#line{display:grid;grid-template-columns:repeat(auto-fit,minmax(40px,1fr))}}
 @media(max-width:410px){.modes{grid-template-columns:1fr}header>div{height:57px}.tag{font-size:12px}}
 </style>
 </head>
@@ -56,6 +60,8 @@ details p{margin:8px 0}footer{font-size:13px;max-width:84ch}
 <svg width="32" height="32" aria-hidden="true" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#4a47c7"/><path d="M7 8v4q0 8 9 8t9-8V8M16 6v20" fill="none" stroke="white" stroke-width="2.8" stroke-linecap="round"/></svg>
 psinodew</div><span class="tag"><i class="dot live"></i>Offline worker</span></div></header>
 <main>
+<!--live-panel-->
+<div id="local-replay">
 <h1>Block replay</h1>
 <p>Execute signed blocks or catch up from a trusted head. Your chain stays on this device.</p>
 <div class="layout">
@@ -84,6 +90,7 @@ psinodew</div><span class="tag"><i class="dot live"></i>Offline worker</span></d
 <span class="label">Replay mode</span>
 <div class="modes">
 <label class="mode"><input type="radio" name="mode" value="full" checked><span><b>Full replay</b><small>Execute every block and check its proofs.</small></span></label>
+<label class="mode"><input type="radio" name="mode" value="transition"><span><b>Replay without claims</b><small>Check signed headers and state transitions. Trust producers for claim proofs.</small></span></label>
 <label class="mode"><input type="radio" name="mode" value="delta"><span><b>Delta sync</b><small>Apply the changes committed by the next header. Stop one block short.</small></span></label>
 <label class="mode"><input type="radio" name="mode" value="hybrid"><span><b>Catch up</b><small>Sync by delta, then execute the last block.</small></span></label>
 </div>
@@ -109,10 +116,11 @@ psinodew</div><span class="tag"><i class="dot live"></i>Offline worker</span></d
 </div>
 </div>
 <details><summary>What was checked?</summary>
-<p>Full replay runs the pinned node’s block execution code. Delta sync checks linked headers against a trusted head and verifies each change set before applying it. It skips transaction execution for those blocks.</p>
+<p>Full replay runs the pinned node’s block execution code. Replay without claims omits only transaction claim proof checks. Delta sync checks linked headers against a trusted head and verifies each change set before applying it. It skips transaction execution for those blocks.</p>
 <p>For built-in examples the page compares block IDs, state roots, row digests, committed deltas and executed traces with an independent native run. Imported files use the IDs you provide and have no comparison report.</p>
 </details>
 </section>
+</div>
 </div>
 <footer>Psibase 7bcb9f23 · Local validation against a trusted head. This tool does not vote, choose forks, or establish finality.</footer>
 </main>
@@ -121,5 +129,6 @@ const bundle=/*replay-data*/;
 /*client*/
 /*replay.js*/
 /*view.js*/
+/*live-view*/
 </script>
 </body></html>
