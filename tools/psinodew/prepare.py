@@ -71,6 +71,7 @@ lock = HERE / 'Cargo.lock'
 shutil.copyfile(lock, out/'Cargo.lock')
 manifest('psinodew', base + 'psinode-native={path="../psinode-native"}\npsinode-storage={path="../psinode-storage"}', '[lib]\ncrate-type=["cdylib"]')
 shutil.copytree(HERE / 'src', out / 'psinodew/src', dirs_exist_ok=True)
+subprocess.run([sys.executable,HERE/"extract_bft.py",source,out/"psinodew/src"], check=True)
 manifest('psizam', '', '[features]\ndefault=[]\nengine=[]\ntesting=[]')
 for path in ['lib.rs','admission']:
     src = node / 'psizam/src' / path

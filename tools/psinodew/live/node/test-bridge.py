@@ -91,6 +91,16 @@ class Live(unittest.TestCase):
                     offset += length
                 self.assertEqual(offset, len(raw))
 
+    def test_distinguishes_missing_deltas(self):
+        with patch.object(bridge, "Local") as local:
+            response = local.return_value.getresponse.return_value
+            response.status = 404
+            self.assertEqual(self.byte_get("/sync/delta/2/1")[0], 410)
+            for stream in ("headers", "blocks"):
+                self.assertEqual(self.byte_get(f"/sync/{stream}/2/1")[0], 502)
+            response.status = 503
+            self.assertEqual(self.byte_get("/sync/delta/2/1")[0], 502)
+
     def test_rejected_without_request_to_node(self):
         with patch.object(bridge, "get", side_effect=AssertionError("unexpected native request")) as native:
             for path, method, headers in [

@@ -3,51 +3,112 @@
 import {once} from "node:events";
 import {setTimeout as pause} from "node:timers/promises";
 import assert from "node:assert/strict";
+import {checkCommittee,sameNames,checkHandoff} from "./committee.mjs";
 
 let seq=0;
-async function inspect(height=null) {
-    const answer=once(process,"message",{signal:AbortSignal.timeout(20_000)});
-    process.send({type:"inspect",seq:++seq,height});
+async function request(message,timeout) {
+    const answer=once(process,"message",{signal:AbortSignal.timeout(timeout)});
+    process.send({...message,seq:++seq});
     const [response]=await answer;
     assert.equal(response.seq,seq);
     assert(!response.error,response.error);
     return response.value;
 }
 
+async function inspect(height=null) {
+    return request({type:"inspect",height},20_000);
+}
+
 async function head(origin,minimum=2) {
     const start=Date.now();
     do {
         const response=await fetch(origin+"sync/status",{redirect:"error",signal:AbortSignal.timeout(12_000)});
+        if (response.status===502 || response.status===503) {
+            await pause(500);
+            continue;
+        }
         assert.equal(response.status,200);
         const {height}=await response.json();
         assert(Number.isSafeInteger(height) && height>=2);
         if (height>=minimum) return height;
         await pause(250);
-    } while (Date.now()-start<45_000);
+    } while (Date.now()-start<90_000);
     throw Error("Timed out waiting for native height "+minimum);
 }
 
-async function capture(page,state,minimum) {
+// A status number is a scheduling hint. The checksum is sampled by a
+// separate controller that has direct read access to the native database.
+async function sample(origin,minimum) {
+    await head(origin,minimum);
+    const deadline=Date.now()+45_000;
+    while (Date.now()<deadline) {
+        const snapshot=await inspect();
+        if (snapshot.height>=minimum) {
+            for (const key of ["nativeRoot","serviceRoot"]) assert.match(snapshot[key],digest);
+            return snapshot;
+        }
+        await pause(500);
+    }
+    throw Error("Native state remained behind the requested sample");
+}
+
+async function capture(page,state,minimum,producers) {
     try {
-        await page.waitForFunction(({state,minimum})=>{
+        await page.waitForFunction(({state,minimum,producers})=>{
             const progress=window.__observed?.at(-1);
-            return progress?.state==="error" || (progress?.state===state && progress.height>=minimum);
-        },{state,minimum},{timeout:180_000});
+            if (progress?.state==="error") return true;
+            const ready=progress?.state===state || (state==="synced" && progress?.state==="waiting");
+            return ready && progress.height>=minimum &&
+                (!producers || (progress.producers?.length===producers.length &&
+                    producers.every(n=>progress.producers.includes(n)) && !progress.nextProducers?.length));
+        },{state,minimum,producers},{timeout:180_000});
         return await page.evaluate(async ({state,minimum})=>{
             const ui=window.__observed.at(-1);
             const panel=document.getElementById("live-panel");
-            if (ui.state!==state || ui.height<minimum) throw Error(panel.innerText.slice(0,500));
+            const ready=ui.state===state || (state==="synced" && ui.state==="waiting");
+            if (!ready || ui.height<minimum) throw Error(panel.innerText.slice(0,500));
             const dom={
                 state:panel.dataset.state,
                 height:Number(document.getElementById("live-height").innerText.replace(/[^0-9]/g,"")),
                 finalized:Number(document.getElementById("live-finalized").innerText.replace(/[^0-9]/g,"")),
+                consensus:document.getElementById("live-consensus").innerText,
+                signers:document.getElementById("live-signers").innerText,
                 online:navigator.onLine,
             };
             if (panel.hidden || document.getElementById("live-mode").value!==ui.mode)
                 throw Error("Hidden or incorrect live panel");
-            for (const key of ["chain","policy","serviceRoot","nativeRoot","id","finalId","witness","producer"]) {
+            for (const key of ["chain","policy","serviceRoot","nativeRoot","id","finalId","witness","witnessId","producer"]) {
                 if (document.getElementById("live-"+key).textContent!==String(ui[key]))
                     throw Error("Displayed "+key+" differs from verified data");
+            }
+            function committee(id,producers,signers) {
+                const members=[...document.getElementById(id).children];
+                if (members.length!==producers.length) throw Error("Incorrect producer list");
+                for (const [i,name] of producers.entries()) {
+                    const signed=signers.includes(name);
+                    if (members[i].textContent.trim()!==(signed?"✓ ":"")+name ||
+                        !members[i].classList.contains(signed?"good":"absent"))
+                        throw Error("Incorrect badge for producer "+name);
+                }
+            }
+            if (document.getElementById("members").hidden) throw Error("Committee hidden");
+            committee("live-members",ui.producers,ui.signers);
+            if (ui.nextProducers?.length) committee("live-incoming",ui.nextProducers,ui.nextSigners);
+            if (ui.consensus==="bft" && document.getElementById("live-required").textContent!==ui.required+" required")
+                throw Error("Incorrect quorum shown");
+            if (ui.handoff) {
+                const proof=ui.handoff;
+                if (document.getElementById("handoff").hidden ||
+                    !document.getElementById("live-change").textContent.includes("block "+proof.end) ||
+                    !document.getElementById("change-height").textContent.includes("block "+proof.commit+"."))
+                    throw Error("Verified handoff missing from the UI");
+                for (const [id,key] of [["change-out","outgoing"],["change-in","incoming"]]) {
+                    const voters=proof[key+"Voters"];
+                    const summary=document.getElementById(id).textContent;
+                    if (!summary.includes(voters.length+" of "+proof[key].length+" signed") ||
+                        !summary.includes(proof[key+"Required"]+" required") || !summary.endsWith(voters.join(", ")))
+                        throw Error("Incorrect "+key+" quorum shown");
+                }
             }
             const open=indexedDB.open("psinodew-7bcb9f23");
             const db=await new Promise((resolve,reject)=>{
@@ -65,6 +126,10 @@ async function capture(page,state,minimum) {
                 const {row,successor,task,base,journalBytes}=record.head;
                 const stored={height:row.number,id:row.id,finalId:successor,
                     finalized:task.proof.height,proofId:task.proof.id,witness:task.proof.witnessHeight,
+                    witnessId:task.proof.witnessId,consensus:task.proof.consensus,
+                    producers:task.proof.producers,signers:task.proof.signers,required:task.proof.required,
+                    nextProducers:task.proof.nextProducers,nextSigners:task.proof.nextSigners,
+                    nextRequired:task.proof.nextRequired,nextConsensus:task.proof.nextConsensus,handoff:task.handoff,
                     base:base.height,checkpointBytes:base.bytes,checkpointHash:base.hash,journalBytes,
                     nativeRoot:row.nativeRoot,serviceRoot:row.serviceRoot};
                 // In the offline phase no write races are possible. Independently
@@ -113,7 +178,7 @@ async function confirm(entry) {
     const {ui,dom,stored}=entry;
     assert.equal(ui.mode,"delta");
     assert.equal(dom.state,ui.state);
-    assert.equal(dom.online,ui.state==="synced");
+    assert.equal(dom.online,ui.state==="synced" || ui.state==="waiting");
     assert.equal(dom.height,ui.height);
     assert.equal(dom.finalized,ui.finalized);
     assert.match(ui.chain,digest);
@@ -123,12 +188,19 @@ async function confirm(entry) {
     assert(stored.height>=ui.height && stored.base>=2 && stored.base<=stored.height);
     assert.equal(stored.finalized,stored.height+1);
     assert.equal(stored.proofId,stored.finalId);
-    assert(stored.witness>=stored.finalized);
+    checkCommittee(ui);
+    checkCommittee(stored);
+    assert.equal(dom.consensus,ui.consensus.toUpperCase());
+    assert(dom.signers.includes(ui.signers.length+" of "+ui.producers.length),"Displayed signer count");
     assert.match(stored.checkpointHash,digest);
     if (ui.state==="offline") assert.equal(stored.readbackHash,stored.checkpointHash);
     if (stored.height===ui.height) {
-        for (const name of ["serviceRoot","nativeRoot","finalId","id"]) assert.equal(stored[name],ui[name],name);
+        for (const name of ["serviceRoot","nativeRoot","finalId","id","witness","witnessId","consensus",
+            "producers","signers","required","nextProducers","nextSigners","nextRequired"])
+            assert.deepEqual(stored[name],ui[name],name);
     }
+    // Compare finalized history only. A higher, unfinalized witness can be
+    // replaced on a fork and need not match the operator's current head.
     const canonical={};
     for (const {height,id,finalized,finalId} of [ui,stored]) {
         for (const [n,want] of [[height,id],[finalized,finalId]]) {
@@ -137,7 +209,8 @@ async function confirm(entry) {
         }
     }
     entry.nativeHeaders=canonical;
-    console.error(ui.state,"verified",ui.height,"finalized",ui.finalized,"stored",stored.height);
+    console.error(ui.state,"verified",ui.height,"finalized",ui.finalized,"witness",ui.witness,
+        ui.consensus,ui.producers.join(","),dom.signers);
 }
 
 function after(entry,previous) {
@@ -179,48 +252,83 @@ export async function checkLive({openInstalled,close,guard,result,origin,setOffl
         } catch {return true;}
     });
     assert(live.syncDenied,"The offline page could read the live endpoint");
-    // Retain one independent state checksum for comparison when the PWA
-    // catches up. No block data is provided to the app by this oracle.
-    live.witness=await inspect();
-    for (const key of ["nativeRoot","serviceRoot"]) assert.match(live.witness[key],digest);
-    assert(live.witness.height>live.offline.ui.height);
+    // Optional operator fixture changes producers only after the offline
+    // snapshot was checked. This controller cannot run a fixture command.
+    const change=await request({type:"offline",state:live.offline.ui},920_000);
+    if (change) {
+        live.change=change;
+        assert.equal(live.offline.ui.consensus,"bft");
+        assert(!sameNames(live.offline.ui.producers,change.producers),"No committee change");
+    }
+    const minimum=Math.max(live.offline.ui.height+1,change?.height||0);
+    live.witness=await sample(origin,minimum);
     live.advancedOffline=await head(origin,live.witness.height+3);
     assert.equal(guard.phases.at(-1).forwarded,0);
 
     // Change connectivity, without pressing any button or invoking any app method.
     guard.begin("reconnected",true);
     await setOffline(false);
-    live.reconnected=await capture(offline.page,"synced",live.witness.height);
-    const observed=height=>offline.page.evaluate(n=>window.__liveRows.find(r=>r.height===n),height);
     let witness=live.witness;
-    let matched=await observed(witness.height);
-    if (!matched) {
-        // Large catch-ups can intentionally omit intermediate diagnostic hashes.
-        // Sample a fresh head and cross it on a normal polling interval.
-        live.followWitness=witness=await inspect();
-        assert(witness.height>live.reconnected.ui.height);
-        live.follow=await capture(offline.page,"synced",witness.height);
-        matched=await observed(witness.height);
+    let last;
+    live.samples=[];
+    for (let i=0;i<5;i++) {
+        const entry=await capture(offline.page,"synced",witness.height,change?.producers);
+        if (!i) live.reconnected=entry;
+        await confirm(entry);
+        after(entry,last || live.offline);
+        if (change) {
+            assert.equal(entry.ui.consensus,"bft");
+            assert(sameNames(entry.ui.producers,change.producers),"Unexpected activated BFT committee");
+            checkHandoff(entry.ui.handoff,live.offline.ui,entry.ui,change.proposalBlock);
+            assert.deepEqual(entry.stored.handoff,entry.ui.handoff,"Receipt differs from the persisted handoff");
+        }
+        last=entry;
+        const match=await offline.page.evaluate(height=>window.__liveRows.find(r=>r.height===height),witness.height);
+        const canonical=(await inspect(witness.height)).id;
+        // The sampled head might have been on a fork. Only a row now in
+        // verified, finalized history is eligible for a root comparison.
+        if (match) assert.equal(match.id,canonical,"Verified row is not on the canonical branch");
+        if (canonical===witness.id && match) {
+            assert.deepEqual(match,witness,"Native row differs from independently sampled producer state");
+            live.nativeSample=witness;
+            live.matched=match;
+            live.samples.push({height:witness.height,result:"matched",finalized:entry.ui.finalized});
+            break;
+        }
+        // A large batch may legitimately emit only the final diagnostic row.
+        // Never retry a root mismatch for a known canonical block.
+        live.samples.push({height:witness.height,result:canonical!==witness.id?"fork":"no diagnostics"});
+        witness=await sample(origin,entry.ui.height+1);
     }
+    assert(live.matched,"No independently matched finalized sample");
+    if (change) {
+        const receipt=live.reconnected.ui.handoff;
+        live.certifiedCommit=await inspect(receipt.commit);
+        assert.equal(live.certifiedCommit.id,receipt.id,"Joint certificate does not name the canonical block");
+    }
+    if (change?.proposalBlock) {
+        assert(last.ui.finalized>=change.height && change.height>=change.proposalBlock);
+        live.proposal=await inspect(change.proposalBlock);
+        assert.equal(live.proposal.id,change.proposalId,"Producer change proposal left the canonical branch");
+    }
+    if (last!==live.reconnected) live.follow=last;
     await close();
     assert(guard.phases.at(-1).sync>0);
-    await confirm(live.reconnected);
-    after(live.reconnected,live.offline);
-    if (live.follow) {
-        await confirm(live.follow);
-        after(live.follow,live.reconnected);
-    }
-    assert.deepEqual(matched,witness,"Native row differs from independently sampled producer state");
-    live.matched=matched;
 
     const secondStop=await head(origin);
     live.secondClosed={from:secondStop,to:await head(origin,secondStop+3)};
     guard.begin("reopened",true);
     const reopened=await openInstalled(false);
     live.onlineLaunch=reopened.launch;
-    live.reopened=await capture(reopened.page,"synced",live.secondClosed.from);
+    const minimumReopen=Math.max(last.stored.height+1,live.secondClosed.from);
+    live.reopened=await capture(reopened.page,"synced",minimumReopen,change?.producers);
     await confirm(live.reopened);
-    const last=live.follow || live.reconnected;
+    if (change) {
+        assert.equal(live.reopened.ui.consensus,"bft");
+        assert(sameNames(live.reopened.ui.producers,change.producers));
+        assert.deepEqual(live.reopened.stored.handoff,live.reconnected.ui.handoff);
+        assert.deepEqual(live.reopened.ui.handoff,live.reconnected.ui.handoff);
+    }
     after(live.reopened,last);
     assert(live.reopened.ui.restored>=last.stored.height);
     assert(live.reopened.ui.height>live.reopened.ui.restored);

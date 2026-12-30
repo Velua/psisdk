@@ -43,7 +43,11 @@ class App(BaseHTTPRequestHandler):
         self.send_header("Referrer-Policy", "no-referrer")
         self.end_headers()
         if not head:
-            self.wfile.write(data)
+            try:
+                self.wfile.write(data)
+            except (BrokenPipeError, ConnectionResetError):
+                # A closed tab can cancel a download during installation.
+                pass
 
 
 if __name__ == "__main__":

@@ -19,7 +19,8 @@ export async function localNetwork(origin) {
     const delivered=new Map();
     let current;
     function begin(name,online) {
-        current={name,online,forwarded:0,sync:0,receivedBytes:0,blockedOffline:0,blockedOther:0};
+        current={name,online,forwarded:0,sync:0,receivedBytes:0,syncBytes:0,
+            statusBytes:0,headersBytes:0,deltaBytes:0,blocksBytes:0,blockedOffline:0,blockedOther:0};
         phases.push(current);
     }
     begin("install",true);
@@ -41,7 +42,9 @@ export async function localNetwork(origin) {
         // Keep the destination fixed. Never forward credentials, redirects, proxy
         // headers or client cookies. Supply the identity representation to Chrome.
         phase.forwarded++;
-        if (url.pathname.startsWith("/sync/")) phase.sync++;
+        const sync=url.pathname.startsWith("/sync/");
+        const kind=/^\/sync\/(status|headers|delta|blocks)(?:\/|$)/.exec(url.pathname)?.[1];
+        if (sync) phase.sync++;
         const headers={"accept-encoding":"identity"};
         for (const name of ["accept","sec-fetch-site","sec-fetch-mode","sec-fetch-dest","service-worker"]) {
             if (req.headers[name]) headers[name]=req.headers[name];
@@ -58,7 +61,12 @@ export async function localNetwork(origin) {
             for (const name of ["set-cookie","connection","keep-alive","transfer-encoding","upgrade"]) delete headers[name];
             res.writeHead(response.statusCode,headers);
             const hash=response.statusCode===200 && ["/","/sw.js"].includes(url.pathname) ? createHash("sha256") : null;
-            response.on("data",data=>{phase.receivedBytes+=data.length;hash?.update(data);});
+            response.on("data",data=>{
+                phase.receivedBytes+=data.length;
+                if (sync) phase.syncBytes+=data.length;
+                if (kind) phase[kind+"Bytes"]+=data.length;
+                hash?.update(data);
+            });
             if (hash) response.on("end",()=>delivered.set(url.pathname,hash.digest("hex")));
             response.on("error",()=>res.destroy());
             response.pipe(res);

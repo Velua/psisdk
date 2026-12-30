@@ -72,8 +72,12 @@ async function start(offline) {
             if (window.__liveRows.length>4096) window.__liveRows.splice(0,window.__liveRows.length-4096);
         });
         addEventListener("live-progress",event=>{
-            const {state,id,height,finalized,finalId,serviceRoot,nativeRoot,chain,mode,restored,policy,producer,witness}=event.detail;
-            window.__observed.push({state,id,height,finalized,finalId,serviceRoot,nativeRoot,chain,mode,restored,policy,producer,witness});
+            const {state,id,height,finalized,finalId,serviceRoot,nativeRoot,chain,mode,restored,
+                policy,producer,witness,witnessId,consensus,producers,signers,required,
+                nextProducers,nextSigners,nextRequired,nextConsensus,handoff}=event.detail;
+            window.__observed.push({state,id,height,finalized,finalId,serviceRoot,nativeRoot,chain,
+                mode,restored,policy,producer,witness,witnessId,consensus,producers,signers,required,
+                nextProducers,nextSigners,nextRequired,nextConsensus,handoff});
             if (window.__observed.length>80) window.__observed.shift();
         });
     });

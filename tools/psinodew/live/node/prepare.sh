@@ -32,17 +32,28 @@ cd "$3"
 work=$(pwd -P)
 python3 - <<'PY'
 from pathlib import Path
-if len(str(Path.cwd()/'run/sock').encode()) >= 104:
+import os
+path = "run/charlie/sock" if os.getenv("PSINODEW_MESH") == "1" else "run/sock"
+if len(str(Path.cwd()/path).encode()) >= 104:
     raise SystemExit("Use a shorter absolute path for the Unix socket")
 PY
 mkdir -p tools scratch src kit/share/psibase/packages
-cp "$here"/{setup,boot,start,check,get,stop}.sh "$here"/test-bridge.py tools/
+node_bins=(--bin psinode-rs --bin psinodew-check)
+if [[ ${PSINODEW_MESH:-0} == 1 ]]; then
+    node_bins+=(--bin mesh-headers)
+    cp "$here"/{mesh,change,record}.py tools/
+else
+    cp "$here"/{setup,boot,start,check,get,stop}.sh "$here"/test-bridge.py tools/
+fi
 export TMPDIR="$work/scratch"
 git -C "$base" archive "$pin" | tar -xf - -C src
 mkdir -p src/external/psio
 git -C "$psio_base" archive "$psio" | tar -xf - -C src/external/psio
 (cd src && git apply "$patch")
 cp "$here/psinodew-check.rs" src/rust/node/psinode/src/bin/
+if [[ ${PSINODEW_MESH:-0} == 1 ]]; then
+    cp "$here/mesh-headers.rs" src/rust/node/psinode/src/bin/
+fi
 cp "$packages/index.json" "$packages"/*.psi kit/share/psibase/packages/
 export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-3}
 if [[ -n ${cli:-} ]]; then
@@ -54,10 +65,17 @@ else
 fi
 target=${target:-"$work/scratch/target"}
 (cd src/rust/node && cargo build --offline --locked --target-dir "$target" \
-    -p psinode --bin psinode-rs --bin psinodew-check)
+    -p psinode "${node_bins[@]}")
 if [[ $target != "$work/scratch/target" ]]; then
     mkdir -p scratch/target/debug
     cp "$target"/debug/{psinode-rs,psinodew-check} scratch/target/debug/
+    if [[ ${PSINODEW_MESH:-0} == 1 ]]; then
+        cp "$target"/debug/mesh-headers scratch/target/debug/
+    fi
 fi
-bash tools/setup.sh
+if [[ ${PSINODEW_MESH:-0} == 1 ]]; then
+    python3 -B tools/mesh.py init
+else
+    bash tools/setup.sh
+fi
 printf 'Ready in %s\n' "$work"

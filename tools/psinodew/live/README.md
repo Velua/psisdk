@@ -4,13 +4,14 @@ The live PWA starts in **Delta sync** and saves the selected mode per chain. Cho
 
 ## Build and run
 
-Start with the [ordinary validator build](../README.md) and a trusted Psinet node. The [private producer harness](node/README.md) prepares a disposable native chain and verifies its public genesis settings. The native source at the tested commit needs [the read-only route patch](signed-headers.patch). A stock endpoint giving unsigned headers cannot supply the required producer proof.
+Start with the [ordinary validator build](../README.md) and a trusted Psinet node. Choose the [five-node BFT harness](node/MESH.md) for committee changes or the [single producer](node/README.md) for CFT. Both use disposable native nodes with separate public genesis settings. The native source at the tested commit needs [the read-only route patch](signed-headers.patch). A stock endpoint giving unsigned headers cannot supply the required producer proof.
 
 Run from the psinodew source directory with the validator build in `$OUT` and the native instance in `$INSTANCE`.
 
 ```sh
 python3 pwa/package.py "$OUT/psinodew.html" "$OUT/live" --network "$INSTANCE/run/proof/pin.json"
-python3 -B live/bridge.py serve --socket "$INSTANCE/run/sock" --site "$OUT/live" --port 8774
+SOCKET="$INSTANCE/run/prod/sock"    # For one producer use "$INSTANCE/run/sock"
+python3 -B live/bridge.py serve --socket "$SOCKET" --site "$OUT/live" --port 8774
 ```
 
 Open [the local PWA](http://127.0.0.1:8774/). Wait for **Ready offline** and the first verified block. Install using the browser’s installation control. The service worker stores the five hashed app resources. On startup the app checks IndexedDB before contacting the node. If offline, the saved head remains available. Reconnecting, returning to the page or reopening it triggers a new check. A closed or suspended PWA has no continuous execution guarantee. Stay on the same origin and browser profile and allow browser storage. Eviction or clearing site data removes the local checkpoint.
@@ -27,21 +28,25 @@ window.addEventListener("online", follower.wake);
 
 * Supply a trusted genesis block ID and SHA-256 of the PSSZ genesis Consensus object, both lowercase hex, via the install-time `chainId` and `policy` fields. Verify these through a separate trusted path. The browser never adopts pins from the sync service. A malicious application origin could replace the verifier, and a compromised local profile could replace stored trust records.
 * The worker reads an untrusted height hint, then fetches linked header-only SignedBlocks, including producer changes and their authorization code. Genesis at height 2 is pinned. From block 3 onward the native verifier checks producer eligibility and signatures with the preceding authority. The native header state machine advances the schedule, including joint consensus. The worker checks the consensus commitment, the predecessor link, timestamps, commit bounds and checkpoint continuity.
-* Finality uses the signed CFT producer’s commit height and the corresponding linked ancestor ID. The producer model assumes crash faults. It cannot protect against a producer violating that model. The provider can withhold data or present an old but valid prefix to a fresh install. A previously verified final head becomes the minimum anchor for extensions. The UI shows when the last signed update was accepted. This is a local time, not a network freshness proof.
-* Unsigned policies, BFT, aggregate finality and auxiliary consensus data are rejected. Switching to these requires a compatible verifier. A history gap or a provider that pruned old deltas requires an alternate source or a new trusted bootstrap. The bridge offers no remote checkpoint import. The validator does not produce, vote or pick between forks.
+* Under CFT, the signed producer’s commit height and linked ancestor identify the final block. This assumes crash faults. Under BFT the browser requires a certificate for the exact block ID. The leader’s signature alone cannot establish BFT finality. A signed chain of headers can advance beyond the latest proved block.
+* [The build](../extract_bft.py) takes the pinned native consensus message layouts, signing payload, leader selection and proof checks from psinode. [The Rust verifier](../src/finality.rs) checks the consensus commitment at each height and verifies a BlockConfirm against the authorized sets at the committed block. A four-producer set requires three distinct, ordered, valid signatures. In joint BFT consensus, both sets must meet their own thresholds. A common producer may count for both sets. The outgoing authority must certify the transition before the incoming authority acts alone. The finality panel retains the last finalized handoff on restart.
+* Ordinary historical BFT headers may omit their own proofs. A later certificate covers their ancestry. The required proof at a BFT handoff cannot be skipped. With no new witness, the worker waits for more headers and retains the last trusted state. Unsigned policies and aggregate finality are unsupported.
+* A provider can withhold data or present an old valid prefix to a new install. Previously finalized state anchors future extensions. The UI reports the local time of verification. It cannot prove how fresh a provider’s view is. This follower neither votes nor chooses between forks.
 
 ### Data and recovery
 
 | GET under the app origin | Payload |
 | --- | --- |
 | `sync/status` | A JSON height hint only |
-| `sync/headers/FIRST/COUNT` | Signed header-only blocks with PSSZ signatures |
+| `sync/headers/FIRST/COUNT` | Header-only SignedBlock values with producer signatures and optional PSSZ BlockConfirm in auxConsensusData |
 | `sync/delta/FIRST/COUNT` | Native state deltas |
 | `sync/blocks/FIRST/COUNT` | Complete signed blocks for execution |
 
 Each binary frame starts with a 32-bit little-endian size. Requests take at most 256 records, with a 32 MiB total response limit and a required Content-Length. Use identity encoding. Short responses end at a frame boundary and the next fetch starts at the first missing number. The service worker never caches sync responses. There are no ambient credentials. The default build without `--network` retains its network-denying policy.
 
-Batches cover up to 320 heights, allowing room for the native 256-block finality distance. Only the finalized prefix advances the database. Delta sync authenticates each change through the next header, so the applied state ends at the finalized height minus one. Both replay modes execute up to the final block. Long batches compute display digests only at the end. State transition validation is unchanged. A finality witness can be newer than the block it finalizes.
+The verifier advances in windows of 320 headers, continuing across windows when proof is sparse. It enforces the pinned node’s 256-block commit distance. Delta mode bounds retained header bytes at 32 MiB per attempt. Only the finalized prefix advances the database. Delta sync authenticates each change through the next header, so the applied state ends at the finalized height minus one. Both replay modes execute up to the final block. Long batches compute display digests only at the end. State transition validation is unchanged. A finality witness can be newer than the block it finalizes.
+
+If old deltas have been pruned, a 410 response at the start of the batch permits replay of up to 32 signed blocks at a time. The worker checks execution against the authenticated successor’s delta commitment, retries the delta feed and checkpoints the result. Bad bytes cannot trigger this fallback. Missing headers, mandatory joint certificates or missing blocks for a gap require another source. No provider checkpoint is imported.
 
 The live store key includes the chain, policy and mode. File imports cannot seed these keys. Each strict IndexedDB transaction publishes the verified head, successor, finality record and new checkpoint or journal together. The first successful batch writes a checkpoint. Subsequent journals hold fewer than 32 blocks and less than 8 MiB, including authenticated successors for deltas or signed blocks for execution. A restart checks the checkpoint and replays this tail. A failed fetch discards any partially applied working state. Transport failures retry with bounded backoff. A validation failure stops sync, preserving the last durable state. Inspect the provider before selecting **Resume sync**. A stale writer cannot overwrite a newer transaction.
 
@@ -52,11 +57,17 @@ Use Node with Playwright Core and Chromium and WebKit for the developer tests. T
 ```sh
 node live/verify-native.mjs "$OUT/psinodew.wasm" "$INSTANCE/run/proof"
 node live/verify-corpus.mjs "$OUT/psinodew.wasm" corpus
-node --test pwa/sw.test.mjs pwa/local-network.test.mjs
-PSINODEW_SOCKET="$INSTANCE/run/sock" node pwa/verify.mjs "$OUT/live" installed.json --live http://127.0.0.1:8774/
+node --test pwa/*.test.mjs
+PSINODEW_SOCKET="$SOCKET" node pwa/verify.mjs "$OUT/live" installed.json --live http://127.0.0.1:8774/
 ```
 
-For an independent state comparison, capture two native samples one to sixteen blocks apart around a transaction on your disposable chain. Use the native inspector with `python3 -B live/bridge.py inspect --socket "$INSTANCE/run/sock"` and save its JSON before and after. Wait for four more blocks before running the test. Optionally set `PSINODEW_EXPECT_TX` to the transaction ID to require its inclusion and proof trace.
+For an installed BFT producer-change test use the [offline gate](node/MESH.md) on the fresh five-node chain. Set `PSINODEW_GATE="$INSTANCE/gate-1"` alongside `PSINODEW_SOCKET` on the installed-app command. The gate signals after the app reopens offline. The controller changes the real producer set and waits for all five nodes before allowing the browser to reconnect. The marker is a test assertion and never enters the validator. Once the native recording finishes, check the signed stream and rejection cases offline.
+
+```sh
+node live/verify-bft.mjs "$OUT/psinodew.wasm" "$INSTANCE/run/proof/final" --rotation "$INSTANCE/run/proof/pin.json"
+```
+
+For an independent state comparison, capture two native samples one to sixteen blocks apart around a transaction on your disposable chain. Use the native inspector with `python3 -B live/bridge.py inspect --socket "$SOCKET"` and save its JSON before and after. Wait for four more blocks before running the test. Optionally set `PSINODEW_EXPECT_TX` to the transaction ID to require its inclusion and proof trace.
 
 ```sh
 node live/browser-test.mjs http://127.0.0.1:8774/ before.json after.json chromium.json chromium
@@ -64,3 +75,5 @@ node live/browser-test.mjs http://127.0.0.1:8774/ before.json after.json webkit.
 ```
 
 The comparison harness limits only the discovery height for positive cases, allowing all three modes to compare with the same native state. Its negative cases alter one response or advertise an older head. The installed-app test uses the continuously advancing feed and cuts off the browser’s entire connection while leaving the producer running.
+
+Set `PSINODEW_EXPECT_BFT=1` for the quorum assertions. Also set `PSINODEW_EXPECT_ROTATION=1` for samples before and after replacement, or `PSINODEW_EXPECT_JOINT=1` if the first sample and its successor are both inside the joint interval. Use heights with direct proofs at the sampled block and its successor. The harness restores each mode independently from IndexedDB, then reopens it again after the handoff.

@@ -1,11 +1,17 @@
+#[path = "native_bft.rs"]
+mod native_bft;
+
 use super::{hex, msg, Replay, Result};
 use psibase::{
-    get_block_num, Block, BlockInfo, Checksum256, Consensus, ConsensusData, JointConsensus,
-    PendingConsensus, SignedBlock, StateDeltaRef,
+    get_block_num, AccountNumber, Block, BlockInfo, Checksum256, Consensus, ConsensusData,
+    JointConsensus, PendingConsensus, SignedBlock, StateDeltaRef,
 };
 use psinode_native::{
     db::{SharedDatabase, WriterPtr},
-    fork_db::{validate_block_signature, BlockHeaderState, MAX_FINALITY_DISTANCE},
+    fork_db::{
+        validate_block_signature, BlockHeaderState, ConsensusAlgorithm, ProducerSet,
+        MAX_FINALITY_DISTANCE,
+    },
     header_validation,
     system_context::SystemContext,
     vm_engine::WasmCache,
@@ -15,10 +21,8 @@ use serde_json::{json, Value};
 use std::{collections::VecDeque, path::Path, rc::Rc};
 
 fn check_policy(consensus: &Consensus) -> Result<()> {
-    if !matches!(consensus.data, ConsensusData::CftConsensus(_))
-        || consensus.aggregateFinality.is_some()
-    {
-        return Err("Only signed CFT consensus is supported".into());
+    if consensus.aggregateFinality.is_some() {
+        return Err("Aggregate finality is unsupported".into());
     }
     let mut names = std::collections::BTreeSet::new();
     let producers = consensus.data.producers();
@@ -51,8 +55,53 @@ pub(super) fn inspect(genesis: &[u8]) -> Result<Value> {
     }).collect();
     Ok(json!({
         "chainId": hex(&id), "policy": hex(&policy_hash(policy)),
-        "consensus": "cft", "producers": producers
+        "consensus": match &policy.data { ConsensusData::CftConsensus(_) => "cft", ConsensusData::BftConsensus(_) => "bft" }, "producers": producers
     }))
+}
+
+struct Pending {
+    id: Checksum256,
+    state_hash: Checksum256,
+    producers: Rc<ProducerSet>,
+    next: Option<Rc<ProducerSet>>,
+}
+
+impl From<&BlockHeaderState> for Pending {
+    fn from(state: &BlockHeaderState) -> Self {
+        Self {
+            id: *state.block_id(),
+            state_hash: state.info.header.consensusState,
+            producers: state.producers.clone(),
+            next: state.next_producers.clone(),
+        }
+    }
+}
+
+struct Witness {
+    id: Checksum256,
+    producers: Rc<ProducerSet>,
+    signers: Vec<AccountNumber>,
+    next: Option<(Rc<ProducerSet>, Vec<AccountNumber>)>,
+}
+
+fn names(set: &ProducerSet) -> Vec<String> {
+    set.active_producers
+        .keys()
+        .map(ToString::to_string)
+        .collect()
+}
+
+fn signers(votes: &[native_bft::ProducerConfirm]) -> Result<Vec<AccountNumber>> {
+    votes
+        .iter()
+        .map(|v| {
+            if v.signature.is_empty() {
+                Err("Missing BFT commit signature".into())
+            } else {
+                Ok(v.producer)
+            }
+        })
+        .collect()
 }
 
 pub(super) struct Verifier {
@@ -63,8 +112,10 @@ pub(super) struct Verifier {
     writer: WriterPtr,
     prev: BlockHeaderState,
     expected_delta: Option<StateDeltaRef>,
-    pending: VecDeque<Checksum256>,
-    signed: bool,
+    pending: VecDeque<Pending>,
+    finalized: Option<Witness>,
+    // Publish a handoff only after the carrier itself has become final.
+    handoffs: VecDeque<(u32, Value)>,
     failed: bool,
 }
 
@@ -96,7 +147,8 @@ impl Verifier {
             prev,
             expected_delta: None,
             pending: VecDeque::new(),
-            signed: false,
+            finalized: None,
+            handoffs: VecDeque::new(),
             failed: false,
         })
     }
@@ -138,8 +190,9 @@ impl Verifier {
             writer: r.writer.clone(),
             prev: r.prev.clone(),
             expected_delta: Some(reference),
-            pending: VecDeque::from([id]),
-            signed: false,
+            pending: VecDeque::from([Pending::from(&r.prev)]),
+            finalized: None,
+            handoffs: VecDeque::new(),
             failed: false,
         })
     }
@@ -153,8 +206,8 @@ impl Verifier {
         let packed = psibase::packed_signed_block_header_bytes(bytes).map_err(msg)?;
         let id = psibase::packed_header_block_id(packed).map_err(msg)?;
         let h = &signed.block.header;
-        if signed.block != Block::header_only(h.clone()) || signed.auxConsensusData.is_some() {
-            return Err("Expected header-only CFT SignedBlock".into());
+        if signed.block != Block::header_only(h.clone()) {
+            return Err("Expected header-only SignedBlock".into());
         }
         if self.prev.block_num().checked_add(1) != Some(h.blockNum)
             || self.prev.block_id() != &h.previous
@@ -172,7 +225,7 @@ impl Verifier {
             || h.commitNum < self.prev.info.header.commitNum
             || h.blockNum - h.commitNum > MAX_FINALITY_DISTANCE
         {
-            return Err("Invalid CFT commit height or finality distance".into());
+            return Err("Invalid commit height or finality distance".into());
         }
         if let Some(next) = &h.newConsensus {
             check_policy(next)?;
@@ -197,7 +250,7 @@ impl Verifier {
                 &self.prev.producers
             };
             if !active.is_producer(h.producer) || signed.signature.is_empty() {
-                return Err("Missing signature from an active CFT producer".into());
+                return Err("Missing signature from an active producer".into());
             }
         }
         let info = BlockInfo {
@@ -220,41 +273,173 @@ impl Verifier {
             return Err("Signed header consensus commitment mismatch".into());
         }
         if h.blockNum > 2 && (h.commitNum == h.blockNum) != next.single_producer() {
-            return Err("Invalid CFT self-commit".into());
+            return Err("Invalid producer self-commit".into());
         }
-        self.pending.push_back(id);
+        let bft = next.producers.algorithm == ConsensusAlgorithm::Bft;
+        if bft && !native_bft::is_leader_of(&next.producers, h.term, h.producer) {
+            return Err("Wrong BFT leader".into());
+        }
+        self.pending.push_back(Pending::from(&next));
         while self
             .pending
             .front()
-            .is_some_and(|key| get_block_num(key) < h.commitNum)
+            .is_some_and(|block| get_block_num(&block.id) < h.commitNum)
         {
             self.pending.pop_front();
         }
-        self.signed = h.blockNum > 2;
+        if bft {
+            if let Some(aux) = &signed.auxConsensusData {
+                self.confirm(&next, aux)?;
+            } else if next.needs_irreversible_signature() {
+                return Err("Missing BFT proof at the end of a producer change".into());
+            }
+        } else if signed.auxConsensusData.is_some() {
+            return Err("Unexpected consensus data under CFT".into());
+        } else if h.blockNum > 2 {
+            if let Some(committed) = self
+                .pending
+                .front()
+                .filter(|b| get_block_num(&b.id) == h.commitNum)
+            {
+                self.record(Witness {
+                    id: committed.id,
+                    producers: next.producers.clone(),
+                    signers: vec![h.producer],
+                    next: None,
+                });
+            }
+        }
         self.expected_delta = None;
         self.prev = next;
         self.failed = false;
         Ok(())
     }
 
-    pub(super) fn finish(&self) -> Result<Value> {
-        let h = &self.prev.info.header;
-        if self.failed || !self.signed {
-            return Err("No authenticated CFT finality witness".into());
+    fn record(&mut self, witness: Witness) {
+        if self
+            .finalized
+            .as_ref()
+            .is_none_or(|old| get_block_num(&old.id) <= get_block_num(&witness.id))
+        {
+            while self.handoffs.len() > 1 && self.handoffs[1].0 <= get_block_num(&witness.id) {
+                self.handoffs.pop_front();
+            }
+            self.finalized = Some(witness);
         }
-        if h.commitNum < get_block_num(&self.anchor) {
+    }
+
+    fn confirm(&mut self, carrier: &BlockHeaderState, aux: &[u8]) -> Result<()> {
+        let (num, _, _) = native_bft::confirm_counts(aux).map_err(msg)?;
+        let held = self
+            .pending
+            .iter()
+            .find(|block| get_block_num(&block.id) == num)
+            .ok_or("Missing ancestor for BFT commit")?;
+        let h = &carrier.info.header;
+        if carrier.needs_irreversible_signature() && held.state_hash != h.consensusState {
+            return Err("BFT proof belongs to a different producer change".into());
+        }
+        let checker = native_bft::ProofChecker {
+            system_context: self.system.clone(),
+        };
+        native_bft::verify_block_data(
+            &checker,
+            h.commitNum,
+            h.blockNum,
+            &held.producers,
+            held.next.as_deref(),
+            &|n| {
+                if n == num {
+                    Ok(held.id)
+                } else {
+                    Err(psinode_native::Error::msg("Wrong BFT commit height"))
+                }
+            },
+            aux,
+        )
+        .map_err(msg)?;
+        let proof: native_bft::BlockConfirm = psibase::exact_pssz(aux).map_err(msg)?;
+        if proof.aggregate.is_some() || proof.nextAggregate.is_some() {
+            return Err("Aggregate finality is unsupported".into());
+        }
+        let next = match (&held.next, &proof.nextCommits) {
+            (Some(producers), Some(commits)) => Some((producers.clone(), signers(commits)?)),
+            (None, None) => None,
+            _ => return Err("Inconsistent BFT joint proof".into()),
+        };
+        if carrier.ends_joint_consensus() {
+            let (incoming, votes) = next.as_ref().ok_or("Missing incoming quorum")?;
+            // Keep the last transition and any newer ones still being finalized.
+            self.handoffs.push_back((h.blockNum, json!({
+                "start": carrier.next_producers_block_num, "end": h.blockNum, "commit": num,
+                "id": hex(&held.id), "outgoing": names(&held.producers),
+                "incoming": names(incoming),
+                "outgoingVoters": proof.commits.iter().map(|v| v.producer.to_string()).collect::<Vec<_>>(),
+                "incomingVoters": votes.iter().map(ToString::to_string).collect::<Vec<_>>(),
+                "outgoingRequired": held.producers.threshold(), "incomingRequired": incoming.threshold()
+            })));
+        }
+        self.record(Witness {
+            id: held.id,
+            producers: held.producers.clone(),
+            signers: signers(&proof.commits)?,
+            next,
+        });
+        Ok(())
+    }
+
+    // A network hint may be newer than every available certificate.
+    // Preserve the streaming verifier across ranges that contain no proof.
+    pub(super) fn advanced(&self) -> bool {
+        !self.failed
+            && self
+                .finalized
+                .as_ref()
+                .is_some_and(|proof| get_block_num(&proof.id) > get_block_num(&self.anchor))
+    }
+
+    pub(super) fn finish(&self) -> Result<Value> {
+        if self.failed {
+            return Err("Finality verification failed previously".into());
+        }
+        let Some(proof) = &self.finalized else {
+            return Err(
+                if self.prev.producers.algorithm == ConsensusAlgorithm::Bft {
+                    "No authenticated BFT finality witness"
+                } else {
+                    "No authenticated CFT finality witness"
+                }
+                .into(),
+            );
+        };
+        let height = get_block_num(&proof.id);
+        if height < get_block_num(&self.anchor) {
             return Err("Finality would roll back a verified anchor".into());
         }
-        let id = self
-            .pending
-            .front()
-            .filter(|key| get_block_num(key) == h.commitNum)
-            .ok_or("CFT witness did not commit a supplied ancestor")?;
-        Ok(json!({
+        let h = &self.prev.info.header;
+        let bft = proof.producers.algorithm == ConsensusAlgorithm::Bft;
+        let mut result = json!({
             "chainId": hex(&self.chain), "policy": hex(&self.policy),
-            "consensus": "cft", "height": h.commitNum, "id": hex(id),
+            "consensus": if bft { "bft" } else { "cft" }, "height": height, "id": hex(&proof.id),
             "witnessHeight": h.blockNum, "witnessId": hex(self.prev.block_id()),
-            "producer": h.producer.to_string()
-        }))
+            "producer": h.producer.to_string(), "producers": names(&proof.producers),
+            "signers": proof.signers.iter().map(ToString::to_string).collect::<Vec<_>>(),
+            "required": if bft { proof.producers.threshold() } else { 1 }
+        });
+        if let Some((set, votes)) = &proof.next {
+            result["nextConsensus"] = json!(if set.algorithm == ConsensusAlgorithm::Bft {
+                "bft"
+            } else {
+                "cft"
+            });
+            result["nextProducers"] = json!(names(set));
+            result["nextSigners"] =
+                json!(votes.iter().map(ToString::to_string).collect::<Vec<_>>());
+            result["nextRequired"] = json!(set.threshold());
+        }
+        if let Some((_, handoff)) = self.handoffs.iter().rev().find(|(end, _)| *end <= height) {
+            result["handoff"] = handoff.clone();
+        }
+        Ok(result)
     }
 }

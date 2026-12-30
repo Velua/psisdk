@@ -1,6 +1,6 @@
 # psinodew · Live delta sync and offline block replay
 
-Use the [live Psinet PWA](live/README.md) to follow a signed CFT chain. The browser verifies finality and advances a local IndexedDB checkpoint. It can reopen while disconnected and resume when the node returns. A trusted install supplies the chain and genesis policy pins. No signing keys or document access are required.
+Use the [live Psinet PWA](live/README.md) to follow a signed CFT or BFT chain. The finality panel shows the current committee, verified signers, quorum and most recent producer change. The browser verifies finality and advances a local IndexedDB checkpoint. It can reopen while disconnected and resume when the node returns. A trusted install supplies the chain and genesis policy pins. No signing keys or document access are required.
 
 ## Local file replay
 
@@ -89,7 +89,7 @@ The HTML demonstration embeds the three [native examples](corpus/README.md), the
 - [engine](engine) reuses psizam admission, its type-changing tail-call transformation, host calls, guest limits and the claim-cost schedule. Wasmi executes the services inside the outer Wasm. It rejects the memory16 profile. The guest safety cap of two billion Wasmi fuel units per store is separate from consensus gas. Native Cranelift folding of complex index growth expressions may differ. The equivalence evidence applies to the tested chains.
 - The file worker defaults to a five-minute deadline and 128 MiB per input frame, configurable with `timeoutMs` and `maxFrameBytes` in the third argument to `createReplayer`. The validator has a 1 GiB linear memory maximum. A resource or unsupported-feature failure is a local replay failure. It cannot establish that the chain is invalid.
 
-Live finality verification supports signed CFT only. Peer discovery, remote checkpoint-set transfer, fork choice, consensus voting and BFT certificates remain outside this implementation. The original PsiDE simulator remains the fast test and debugging tool. Neither these vectors nor the replay engine are added to app releases.
+Live verification supports signed CFT and individual-signature BFT. The [five-node test](live/node/MESH.md) covers a change of algorithm and a BFT committee replacement. Aggregate certificates, peer discovery, remote checkpoint-set transfer, fork choice and consensus voting remain outside this implementation. The original PsiDE simulator remains the fast test and debugging tool. Neither these vectors nor the replay engine are added to app releases.
 
 ## Reproduce
 

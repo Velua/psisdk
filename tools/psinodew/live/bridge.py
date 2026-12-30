@@ -22,6 +22,10 @@ MAX_HEIGHT = 0xFFFFFFFF
 ROUTE = re.compile(r"/sync/(headers|delta|blocks)/([1-9][0-9]{0,9})/([1-9][0-9]{0,2})")
 
 
+class DeltaUnavailable(Exception):
+    """Older native deltas may have been pruned while blocks remain available."""
+
+
 class Local(HTTPConnection):
     def __init__(self, node):
         super().__init__(node.host, timeout=12)
@@ -38,6 +42,8 @@ def get(node, path, limit=LIMIT):
     try:
         conn.request("GET", ADMIN + path, headers={"Connection":"close","Accept-Encoding":"identity"})
         response = conn.getresponse()
+        if response.status == 404 and re.fullmatch(r"state-delta/[0-9]+",path):
+            raise DeltaUnavailable()
         if response.status != 200:
             raise ValueError("Unavailable native record")
         data = response.read(limit + 1)
@@ -123,6 +129,8 @@ class Follower(App):
             self.send_header("Cache-Control","no-store")
             self.end_headers()
             self.wfile.write(body)
+        except DeltaUnavailable:
+            self.send_error(410,"Try signed block replay")
         except (BrokenPipeError,ConnectionResetError):
             pass
         except (OSError,ValueError,KeyError,TypeError):

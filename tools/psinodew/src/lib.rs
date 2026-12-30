@@ -1,4 +1,4 @@
-//! Browser CFT header verification, sequential replay and authenticated delta joins.
+//! Browser CFT and BFT header verification, sequential replay and authenticated delta joins.
 mod finality;
 mod state;
 use psibase::{BlockHeader, Checksum256, SignedBlock};
@@ -198,8 +198,10 @@ impl Replay {
         )
     }
 
-    fn execute(&mut self, bytes: &[u8], diagnostics: bool) -> Result<Value> {
-        if self.height < self.through || self.height >= psibase::get_block_num(&self.tip) {
+    fn execute(&mut self, bytes: &[u8], diagnostics: bool, rebuild_delta: bool) -> Result<Value> {
+        if (self.height < self.through) != rebuild_delta
+            || self.height >= psibase::get_block_num(&self.tip)
+        {
             return Err("Unexpected block".into());
         }
         let block: SignedBlock = psibase::exact_pssz(bytes).map_err(msg)?;
@@ -214,6 +216,24 @@ impl Replay {
         if n == psibase::get_block_num(&self.tip) && id != self.tip {
             return Err("Block missed trusted head".into());
         }
+        let expected = if rebuild_delta {
+            if self.last_header != Some(self.tip)
+                || !self.system.verifies_transaction_proofs()
+                || self.prev.block_num() != self.height
+            {
+                return Err("Cannot rebuild an unanchored or partial delta".into());
+            }
+            let next = self
+                .headers
+                .pop_front()
+                .ok_or("No successor for missing delta")?;
+            if next.previous != id || next.blockNum != n.checked_add(1).ok_or("Height overflow")? {
+                return Err("Block differs from authenticated successor".into());
+            }
+            Some(next.previousDelta.ok_or("Missing successor commitment")?)
+        } else {
+            None
+        };
         if !psibase::received_body_matches_header(&block.block, raw) {
             return Err("Invalid block body commitment".into());
         }
@@ -249,6 +269,11 @@ impl Replay {
         self.height = n;
         let deltas = self.system.state_deltas.borrow();
         let delta = deltas.as_ref().unwrap().take_bytes(&id).map_err(msg)?;
+        if let Some(expected) = expected {
+            if psinode_native::state_delta::reference(&delta) != expected {
+                return Err("Rebuilt delta differs from signed commitment".into());
+            }
+        }
         // Taking the delta above also drains the native delta queue. During
         // long catch-up, skip only the expensive UI digest of every state row.
         if !diagnostics {
@@ -375,6 +400,17 @@ impl Session {
             });
             return Ok(Value::Null);
         }
+        if op == 17 {
+            return Ok(json!(self
+                .verifier
+                .as_ref()
+                .ok_or("No header verifier")?
+                .advanced()));
+        }
+        if op == 18 {
+            self.verifier.take().ok_or("No header verifier")?;
+            return Ok(Value::Null);
+        }
         if op == 12 {
             return self.verifier.take().ok_or("No header verifier")?.finish();
         }
@@ -382,7 +418,8 @@ impl Session {
         match op {
             1 => r.header(&self.input),
             2 | 15 => r.apply(&self.input, op == 2),
-            3 | 16 => r.execute(&self.input, op == 3),
+            3 | 16 => r.execute(&self.input, op == 3, false),
+            19 | 20 => r.execute(&self.input, op == 19, true),
             4 | 5 => r.finish(op == 5),
             7 => {
                 if self.input.len() <= 32 {

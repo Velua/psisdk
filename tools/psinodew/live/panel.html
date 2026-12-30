@@ -12,7 +12,7 @@
 <small id="live-rule"></small>
 <button id="live-toggle" class="run">Pause sync</button>
 <details><summary>About this connection</summary>
-<p>This device checks producer signatures, scheduled key changes and CFT commit heights against the pinned genesis and producer policy. A provider can delay or withhold newer blocks.</p>
+<p>This device verifies producer signatures against the pinned chain. Under BFT, a block needs a quorum of signed commits. A change of producers requires approval by both groups. Under CFT the signed commit height supplies finality. A provider can delay or withhold newer blocks.</p>
 <p>Each mode has its own saved history in IndexedDB. Closing the window pauses work. Browser storage can be evicted.</p>
 </details>
 </aside>
@@ -25,9 +25,26 @@
 <div><dt>Witness block</dt><dd id="live-witness">—</dd></div>
 <div><dt>State saved</dt><dd id="live-stored">—</dd></div>
 </dl>
-<div class="inspect"><h2>Verification</h2>
+<div class="inspect" id="authority">
+<div class="row"><h2>Finality proof</h2><span id="live-consensus" class="badge">—</span></div>
+<div id="members" hidden>
+<div class="votes"><strong id="live-signers"></strong><span id="live-required"></span></div>
+<div id="live-members" class="committee"></div>
+<div id="incoming" hidden>
+<div class="votes"><strong id="live-next"></strong><span id="live-next-required"></span></div>
+<div class="committee" id="live-incoming"></div>
+</div>
+</div>
+<details id="handoff" hidden><summary id="live-change"></summary>
+<p id="change-height"></p>
+<p id="change-out"></p>
+<p id="change-in"></p>
+</details>
+</div>
+<div class="inspect"><h2>Verified identifiers</h2>
 <dl class="digests">
-<dt>Producer</dt><dd id="live-producer">—</dd>
+<dt>Header author</dt><dd id="live-producer">—</dd>
+<dt>Witness ID</dt><dd id="live-witnessId">—</dd>
 <dt>Applied ID</dt><dd id="live-id">—</dd>
 <dt>Finalized ID</dt><dd id="live-finalId">—</dd>
 <dt>Service root</dt><dd id="live-serviceRoot">—</dd>

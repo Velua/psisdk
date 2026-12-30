@@ -1,18 +1,21 @@
 --- a/rust/node/psinode/src/http.rs
 +++ b/rust/node/psinode/src/http.rs
-@@ -78,6 +78,11 @@
+@@ -78,6 +78,14 @@
  /// (PSSZ, without `authCode`); `<N>/block` block N itself as the block log
  /// has it (PSSZ `Block`: for measuring a delta against its block). 404 for
  /// a block this node has no delta or no next block of.
-+/// For CFT light clients, `<N>/signed-header` and `<N>/signed-block`
++/// For CFT and BFT followers, `<N>/signed-header` and `<N>/signed-block`
 +/// also include the producer signature. The range form
 +/// `<N>/signed-headers/<count>` serves up to 256 length-prefixed
 +/// SignedBlock headers from one read revision, each length LE u32.
-+/// These endpoints do not provide BFT commit certificates.
++/// Header-only responses carry the stored PSSZ BlockConfirm for
++/// this height in auxConsensusData where available. For the last
++/// header of a producer change the proof may name its commit block.
++/// The reader must verify every proof against the signed chain.
  pub const STATE_DELTA_TARGET: &str = "/native/admin/rs/state-delta/";
  /// `GET`: the delta set of the node's last finished checkpoint
  /// (doc/consensus/state-deltas.md, section 12), from the merge thread's
-@@ -1298,6 +1303,41 @@
+@@ -1298,6 +1306,66 @@
  fn serve_state_delta(node: &HttpNode, rest: &[u8]) -> Option<Vec<u8>> {
      use psinode_native::db::Database;
      let rest = std::str::from_utf8(rest).ok()?;
@@ -27,6 +30,7 @@
 +            let shared = &node.system.shared_database;
 +            let db = Database::new(shared.clone(), shared.get_head());
 +            let _reading = db.start_read().ok()?;
++            let reader = shared.create_writer();
 +            let mut output = Vec::new();
 +            for num in first..first.checked_add(count)? {
 +                let block = if suffix == "signed-block" {
@@ -36,8 +40,32 @@
 +                };
 +                let signature = db.kv_get::<Vec<u8>, _>(psibase::DbId::BlockProof, &num)
 +                    .ok()?.unwrap_or_default();
++                let id = psibase::block_id(&block.header);
++                if db.stored_block_id(num).ok()?? != id {
++                    return None;
++                }
++                let aux = if suffix == "signed-block" {
++                    None
++                } else if let Some(proof) = shared.kv_get_subjective(
++                    &reader, psibase::DbId::BlockConfirm, &psio::to_key(&num),
++                ).ok()? {
++                    Some(proof)
++                } else {
++                    // A transition carrier may have only a joint proof of
++                    // an earlier block. Its block data is keyed by ID.
++                    let data = shared.kv_get_subjective(
++                        &reader, psibase::BlockDataRow::DB,
++                        &psio::to_key(&psibase::block_data_key(&id)),
++                    ).ok()?;
++                    if let Some(data) = data {
++                        let row: psibase::BlockDataRow = psibase::exact_pssz(&data).ok()?;
++                        row.auxConsensusData
++                    } else {
++                        None
++                    }
++                };
 +                let bytes = psio::to_pssz(&psibase::SignedBlock {
-+                    block, signature, auxConsensusData: None,
++                    block, signature, auxConsensusData: aux,
 +                });
 +                if range.is_none() {
 +                    return Some(bytes);

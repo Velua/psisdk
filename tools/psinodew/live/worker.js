@@ -1,6 +1,7 @@
 // Live sessions use only this origin's read-only, length-framed PSSZ feed.
 // Transport errors are retryable. Any validation error stops the session.
 class Unavailable extends Error {}
+class Pruned extends Unavailable {}
 async function receive(url, limit) {
     let response;
     const controller=new AbortController();
@@ -10,6 +11,7 @@ async function receive(url, limit) {
             response=await fetch(url,{credentials:"omit",cache:"no-store",redirect:"error",
                 mode:"same-origin",signal:controller.signal});
         } catch { throw new Unavailable("Waiting for a connection"); }
+        if (response.status===410) throw new Pruned("Requested history unavailable");
         if (!response.ok) throw new Unavailable("Node unavailable ("+response.status+")");
         const length=Number(response.headers.get("content-length"));
         if (!Number.isSafeInteger(length) || length<1 || length>limit) throw Error("Invalid live frame size");
@@ -47,6 +49,27 @@ async function* frames(base,kind,first,end) {
     }
 }
 
+// Only fall back on an explicit retention gap, never on invalid bytes.
+// Work in short spans so recent data can return to inexpensive delta sync.
+async function* stateFrames(base,deltaOnly,first,end) {
+    if (!deltaOnly) return yield* frames(base,"blocks",first,end);
+    let appliedDelta=false;
+    while (first<=end) {
+        try {
+            for await (const [n,data] of frames(base,"delta",first,end)) {
+                appliedDelta=true;
+                yield [n,data,false];
+            }
+            return;
+        } catch (err) {
+            if (!(err instanceof Pruned) || appliedDelta) throw err;
+            const last=Math.min(first+31,end);
+            for await (const [n,data] of frames(base,"blocks",first,last)) yield [n,data,true];
+            first=last+1;
+        }
+    }
+}
+
 async function advance(config,store,invoke,hint,report) {
     const {chain,policy,mode,base}=config;
     const deltaOnly=mode==="delta", transition=mode==="transition";
@@ -57,27 +80,41 @@ async function advance(config,store,invoke,hint,report) {
     if (hint<oldFinal) throw Error("Provider is behind the verified head. Saved state retained.");
     if (hint<=oldFinal || hint<3) return false;
 
-    // Finalize the prefix first. Only the signed CFT witness decides the
-    // execution target. For a delta checkpoint, recheck its successor too.
-    const target=Math.min(hint,after+320);
+    // Under BFT the header's commitNum alone proves nothing. Verify the
+    // full ancestry and all producer transitions even if the provider has
+    // pruned older, nonessential certificates. Only a verified prefix can
+    // become the target for the state engine.
     const trust=new Uint8Array(96);
     trust.set(idBytes(chain)); trust.set(idBytes(policy),32); trust.set(idBytes(anchor),64);
     invoke(10,trust);
     const headers=new Map();
-    let bytes=0;
-    for await (const [n,signed] of frames(base,"headers",after+1,target)) {
-        const stripped=invoke(11,signed);
-        if (deltaOnly && n>after+1) headers.set(n,stripped);
-        bytes+=signed.length;
-        if ((n-after)%32===0) report("checking",{phase:"headers",at:n,hint});
+    let bytes=0,retained=0,target=after;
+    for (;;) {
+        const first=target+1;
+        target=Math.min(hint,target+320);
+        for await (const [n,signed] of frames(base,"headers",first,target)) {
+            const stripped=invoke(11,signed);
+            if (deltaOnly && n>after+1) {
+                retained+=stripped.length;
+                if (retained>(32<<20)) throw Error("No usable checkpoint within 32 MiB of retained headers");
+                headers.set(n,stripped);
+            }
+            bytes+=signed.length;
+            if ((n-after)%32===0) report("checking",{phase:"headers",at:n,hint});
+        }
+        if (invoke(17)) break;
+        if (target===hint) {
+            invoke(18);
+            return false;
+        }
     }
     const proof=invoke(12);
     if (proof.witnessHeight!==target || proof.chainId!==chain || proof.policy!==policy ||
-        proof.height>target || proof.height<oldFinal) throw Error("Unexpected finality witness");
-    if (proof.height===oldFinal || proof.height<3) return false;
+        proof.height>target || proof.height<=oldFinal || proof.height<3) throw Error("Unexpected finality witness");
     const tip=proof.id, through=deltaOnly?proof.height-1:1;
     const end=deltaOnly?through:proof.height;
-    const task={chain,tip,through,deltaOnly,transition,proof};
+    const task={chain,tip,through,deltaOnly,transition,proof,
+        handoff:proof.handoff??previous?.task.handoff};
     if (!previous) invoke(transition?14:0,pins(chain,tip,through));
     else invoke(8,pins(null,tip,through,previous.successor));
     if (deltaOnly) {
@@ -86,11 +123,15 @@ async function advance(config,store,invoke,hint,report) {
     let compact=!previous || end-previous.base.height>=32;
     let journalBytes=previous?.journalBytes ?? 0;
     const journal=[], rows=[];
-    for await (const [n,data] of frames(base,deltaOnly?"delta":"blocks",after+1,end)) {
+    let rebuilt=0;
+    for await (const [n,data,rebuild] of stateFrames(base,deltaOnly,after+1,end)) {
         // Keep all rows for small batches. Long batches execute and validate
         // identically but compute state-wide diagnostic hashes only at the end.
         const inspect=end-after<=16 || n===end;
-        const row=invoke(deltaOnly?(inspect?2:15):(inspect?3:16),data);
+        // Never persist a signed block as a journaled delta.
+        if (rebuild) { compact=true; rebuilt++; }
+        const op=rebuild?(inspect?19:20):deltaOnly?(inspect?2:15):(inspect?3:16);
+        const row=invoke(op,data);
         if (row) rows.push(row);
         bytes+=data.length;
         if (!compact) {
@@ -101,7 +142,7 @@ async function advance(config,store,invoke,hint,report) {
                 journal.push([deltaOnly?2:3,n,data]);
             }
         }
-        if ((n-after)%16===0) report("checking",{phase:"state",at:n,hint});
+        if ((n-after)%16===0) report("checking",{phase:rebuild?"rebuild":"state",at:n,hint});
     }
     const head=invoke(deltaOnly?5:4), row=rows.at(-1);
     if (head.anchor!==tip || head.id!==row.id || head.height!==end || row.number!==end)
@@ -110,7 +151,7 @@ async function advance(config,store,invoke,hint,report) {
     task.verifiedAt=Date.now();
     await store.commit(task,row,deltaOnly?tip:null,snapshot,null,null,true,0,journal);
     report(target===hint?"synced":"checking",
-        {rows,bytes,hint,applied:end-after});
+        {rows,bytes,hint,rebuilt,applied:end-after});
     return target<hint;
 }
 
@@ -126,6 +167,11 @@ async function follow(config) {
         postMessage({state,chain,policy,mode,restored,height:row?.number??1,id:row?.id,
             serviceRoot:row?.serviceRoot,nativeRoot:row?.nativeRoot,
             finalized:proof?.height,finalId:proof?.id,witness:proof?.witnessHeight,
+            witnessId:proof?.witnessId,consensus:proof?.consensus,
+            signers:proof?.signers,required:proof?.required,producers:proof?.producers,
+            nextProducers:proof?.nextProducers,nextSigners:proof?.nextSigners,
+            nextRequired:proof?.nextRequired,nextConsensus:proof?.nextConsensus,
+            handoff:head?.task.handoff,
             verifiedAt:head?.task.verifiedAt,producer:proof?.producer,stored:(head?.base.bytes??0)+(head?.journalBytes??0),...extra});
     }
     try {
@@ -162,7 +208,11 @@ async function follow(config) {
                 const more=await advance(config,store,invoke,height,report);
                 delay=2000;
                 if (more) continue;
-                if (previous===store.state.rev) report(store.state.head?"synced":"checking",{hint:height,unchanged:true});
+                if (previous===store.state.rev) {
+                    const hasHead=store.state.head;
+                    const pending=height>(hasHead?.task.proof.height??1);
+                    report(pending?"waiting":"synced",{hint:height,unchanged:true});
+                }
             } catch (error) {
                 if (!(error instanceof Unavailable)) {
                     report("error",{message:error.message});

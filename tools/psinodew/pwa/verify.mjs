@@ -21,6 +21,8 @@ const socket=process.env.PSINODEW_SOCKET;
 const host=process.env.PSINODEW_HOST || "x-admin.psinodew.localhost";
 const reader=process.env.PSINODEW_INSPECT || join(scriptDir,"../live/bridge.py");
 if (live) assert(socket,"Set PSINODEW_SOCKET to the local node's Unix socket");
+const gate=live && process.env.PSINODEW_GATE
+    ? await (await import("./gate.mjs")).prepareGate(process.env.PSINODEW_GATE) : null;
 const execute=promisify(execFile);
 async function inspect(height) {
     const args=["-B",reader,"inspect","--socket",socket,"--host",host];
@@ -49,7 +51,7 @@ try {
         await copyFile(join(bundle,file),join(scratch,"site",file));
     }
     const scripts=["serve.py","offline-check.mjs","rss.mjs"];
-    if (live) scripts.push("local-network.mjs","live-check.mjs");
+    if (live) scripts.push("local-network.mjs","live-check.mjs","committee.mjs");
     for (const file of scripts) {
         await copyFile(join(scriptDir,file),join(scratch,"runner",file));
     }
@@ -89,13 +91,16 @@ try {
     if (live) stdio.push("ipc");
     const child=spawn(process.execPath,params,{cwd:scratch,env,stdio});
     if (live) child.on("message",async request=>{
-        if (request?.type!=="inspect") return;
+        if (!["inspect","offline"].includes(request?.type)) return;
         if (!Number.isSafeInteger(request.seq)) return;
         const answer={seq:request.seq};
-        try {answer.value=await inspect(request.height);}
+        try {
+            answer.value=request.type==="inspect" ? await inspect(request.height)
+                : gate ? await gate(request.state,()=>child.connected) : null;
+        }
         catch (error) {
-            console.error("Native inspector failed",error.message);
-            answer.error="Native inspection failed";
+            console.error(request.type+" failed",error.message);
+            answer.error=request.type+" failed";
         }
         if (child.connected) child.send(answer,()=>{});
     });
