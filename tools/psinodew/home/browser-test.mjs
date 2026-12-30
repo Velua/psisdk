@@ -264,8 +264,34 @@ async function useAppStore() {
     observations.grid={app:"fuel",reopened:true,accountSpecific:true,restoredFromFiles:true,block:settings.height};
     assert(observations.settings.some(r=>r.app==="home" && r.op==="ks/seal" && r.ok));
     assert(observations.settings.slice(prior).some(r=>r.app==="home" && r.op==="ks/open" && r.ok));
-    observations.grid.restoredFromFiles=true;
-    return committed;
+    // Profiles is deployed through Sites and uses the same plugin host as
+    // apps delivered through Files. Exercise the original page and persist
+    // two changes in one transaction, then require a fresh offline read.
+    const profile=()=>page.frameLocator('iframe[data-app="profiles"]');
+    await onPage("@profiles/");
+    const name="Offline Carol",bio="Checking my profile on this device";
+    await profile().locator("#display-name").fill(name);
+    await profile().locator("#bio").fill(bio);
+    const tx=page.waitForResponse(r=>new URL(r.url()).pathname==="/sandbox/submit");
+    const delivery=page.waitForResponse(async r=>new URL(r.url()).pathname==="/sandbox/events" &&
+        r.ok() && (await r.json()).eventServices.includes("profiles"));
+    await button(profile(),"Save").click();
+    const [receipt,update]=await Promise.all([tx,delivery]);
+    const {blockId,height,answers}=await receipt.json();
+    assert.equal(answers.length,2);
+    assert.equal((await update.json()).blockId,blockId);
+    const final=await saved();
+    assert.equal(final.at(-1).id,blockId);
+    assert.deepEqual(final.slice(0,-1),committed);
+    await launch(true,"@profiles/");
+    await actor("carolbob").waitFor();
+    await profile().getByText(name,{exact:true}).first().waitFor();
+    assert.equal(await profile().locator("#display-name").inputValue(),name);
+    assert.equal(await profile().locator("#bio").inputValue(),bio);
+    await snap("14-profile");
+    observations.profile={app:"profiles",account:"carolbob",height,reopened:true};
+    console.log("Profile saved and restored offline");
+    return final;
 }
 async function saved() {
     return page.evaluate(async()=>{
@@ -337,7 +363,7 @@ try {
             }
         }
     }
-    assert.equal(observations.writes.length,7);
+    assert.equal(observations.writes.length,8);
     assert.deepEqual(observations.writes.map(({blockId})=>blockId),finalLedger.slice(1).map(b=>b.id));
     for(const run of observations.runs) {
         assert(run.localPql>0);

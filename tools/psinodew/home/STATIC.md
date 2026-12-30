@@ -4,7 +4,7 @@ This export boots a **test fork** at one signed checkpoint. Use a separate origi
 
 ## Try it
 
-Visit the Home origin at `/_node/install`. The first run loads the validator, verifies the signed snapshot, caches the deployed files, and registers a service worker on each required origin. Wait for **Ready to use offline**. Choose a test account and **Open Home**. Open Wallet to send test tokens, or App Store to install an app from the verified catalog. The initial 100.0000 test tokens belong to `alicebob`. Try sending some to `carolbob`.
+Visit the Home origin at `/_node/install`. The first run loads the validator, verifies the signed snapshot, caches the deployed files, and registers a service worker on each required origin. Wait for **Ready to use offline**. Choose a test account and **Open Home**. Open Wallet to send test tokens, or App Store to install an app from the verified catalog. The initial 100.0000 test tokens belong to `alicebob`. Try sending some to `carolbob`. Wallet labels this asset `alicebob.test` because its issuer is `alicebob` and its name is `test`. Each account uses AuthSig with a separate local key.
 
 In Chromium, open Home’s account menu and select the other name. The Supervisor window asks for confirmation. If a browser partitions popup storage or blocks offline popup navigation, reopen the launcher on the same Home origin and use its account selector. Use one test network tab at a time in a regular browser profile. Test in the profile that will be used offline. A different browser origin starts a separate test fork. Clearing site data loses that profile’s fork and keys.
 
@@ -27,11 +27,17 @@ The checkpoint already includes the deployed code. Installing records a choice o
 
 ## Discovery and live updates
 
-The exporter reads the network packages to discover service and site candidates. A numbered service belongs to its primary account. Node-local packages stay out of the export. The launcher verifies the candidate sites against the signed checkpoint. It sets up isolated app origins for those with a main document and a site policy. It also keeps the platform boot services mandatory. A plugin provider without a page does not receive a frame session. A different set of deployments requires a matching new export.
+The exporter reads the network packages to discover service and site candidates. A numbered service belongs to its primary account. Node-local packages stay out of the export. The launcher verifies the candidate sites against the signed checkpoint. It sets up isolated app origins for main documents from either Files or Sites. Each deployment’s frame policy still applies. Files sites with only a per-path policy use the native policy for every other route. It also keeps the platform boot services mandatory. A plugin provider without a page does not receive a frame session. A different set of deployments requires a matching new export.
 
-Verified documents retain their origin and policy. The worker serves verified files and calls the registered query service for data routes. This distinction keeps a single-page site's HTML fallback out of image and API responses. For example, App Store itself selects and returns the artwork for a listing. An unanswered data GET can fall through to the chain’s Sites service, including legacy Host modules. A service’s own 404 remains final.
+The launcher discovers older Sites entries from network packages as well. It gets those documents from the authenticated base using the native Sites service. Only a matching content record and policy can supply active content on that origin. Verified documents retain their origin and policy. The worker serves verified files and calls the registered query service for data routes. This distinction keeps a single-page site's HTML fallback out of image and API responses. For example, App Store itself selects and returns the artwork for a listing. An unanswered data GET can fall through to the chain’s Sites service, including legacy Host modules. A service’s own 404 remains final.
 
 Supervisor uses its PSSZ event-socket protocol in process. A saved local block posts its height and ID to the Supervisor origin. Each active adapter obtains the native validator's event bodies for its test actor, filters service, mask and kind, and delivers them to subscribed plugins. This needs neither a network WebSocket nor periodic query polling. Only the latest block's events are retained. Queries that lag by more than one block request a fresh local snapshot. This is event delivery on the local fork, not a WebSocket server for outside clients.
+
+## Coverage at block 30,576
+
+- Profile uses Sites. The browser test saves a display name and bio through the deployed plugin, then closes the browser and reads both from the local fork offline.
+- A tile in Home can refer to a producer-controlled account with no deployment. Bridge and Relay have no site, code or App Store listing at this checkpoint. The browser does not synthesize pages for them or rewrite Home’s settings.
+- The older Sign-in & Security page uses synchronous cross-origin requests in its plugin host. These can fail offline. The test network keeps real Vault and operator authentication separate.
 
 ## Build once
 

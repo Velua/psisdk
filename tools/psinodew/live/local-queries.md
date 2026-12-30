@@ -24,10 +24,13 @@ These operations require a completed head and no pending checkpoint import, expo
 | 48 | Empty | Native diagnostic roots of the private revision |
 | 49 | One raw Files leaf | Its canonical `cid` and byte count |
 | 50 | JSON with `blockId` and optional trusted `user` | Audience-filtered event bodies for the current private block |
+| 51 | JSON with an account, absolute site path and browser network suffix in `root` | Static Sites response framed like operation 43, with the base block identity and expanded page policy |
 
 ## Registered routes
 
 After verified static site resolution, the broker can send a GET with the app account and canonical path plus query string to operation 43. The registered guest chooses which routes exist. For example, App Store handles `/listing/tokens/icon`, selects the file, validates the listing and decides whether to return the icon or a conditional response. Missing verified leaves follow the same operation 49 retry flow as queries.
+
+Operation 44 reports Files roots and an independent `legacy` list of verified Sites origins. Operation 51 reads only the Sites contract at that same base. It checks the owner, content hash, MIME type, encoding and content security policy before returning page bytes. The normal data route remains separate. Neither a registered guest's dynamic response nor another origin's proxy supplies scripts or HTML to a page.
 
 For a GET with no registered handler or no answer from that handler, psinodew asks the chain's Sites service when deployed. An explicit response from the registered service, including a 404, is final. The fallback skips PQL schema probes. Sites can decode its own older compressed assets inside the local node. For example, direct requests for Host components return the same Wasm bytes as the signed capture's packages. The normal restrictions on active content, proxy requests and response headers apply to this path too.
 

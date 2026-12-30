@@ -172,10 +172,14 @@ pub(super) fn catalog(r: &Replay, input: &[u8]) -> Result<Value> {
     };
     let mut sites = Map::new();
     let mut missing = Vec::new();
+    let mut legacy = Vec::new();
     for name in names {
         let account: AccountNumber = name.parse().map_err(msg)?;
         if account.value == 0 || account.to_string() != name {
             return Err(format!("Invalid site account {name}"));
+        }
+        if super::query::legacy_document(&db, account)? {
+            legacy.push(name.clone());
         }
         if let Some(cid) = directory.published(account)? {
             let mut entries = Vec::new();
@@ -185,5 +189,5 @@ pub(super) fn catalog(r: &Replay, input: &[u8]) -> Result<Value> {
             missing.push(name)
         }
     }
-    Ok(json!({"height":r.height,"id":hex(r.prev.block_id()),"sites":sites,"missing":missing}))
+    Ok(json!({"height":r.height,"id":hex(r.prev.block_id()),"sites":sites,"missing":missing,"legacy":legacy}))
 }

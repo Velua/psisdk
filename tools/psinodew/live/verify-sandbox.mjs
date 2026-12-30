@@ -172,6 +172,44 @@ function myApps(w,user="alicebob") {
     return request(w,"appstore","/graphql","{myApps} ",user).data.myApps;
 }
 
+// This checkpoint includes a standalone legacy Sites frontend and Host's
+// restricted module delivery. Neither is an IPFS website.
+function checkDocuments(w,native) {
+    const root="psinode.devchain.localhost:8786";
+    const names=["profiles","host","tokens"];
+    const catalog=w(44,Buffer.from(JSON.stringify(names)));
+    assert.deepEqual([...catalog.legacy].sort(),["host","profiles"]);
+    assert(catalog.sites.tokens);
+    function get(account,path,extra={}) {
+        const frame=w(51,Buffer.from(JSON.stringify({account,path,root,...extra})));
+        const at=frame.readUInt32LE()+4;
+        const meta=JSON.parse(frame.subarray(4,at));
+        assert.equal(meta.id,native.id);
+        assert.equal(meta.height,native.height);
+        assert.equal(meta.source,"sites");
+        return {...meta,body:frame.subarray(at)};
+    }
+    const doc=get("profiles","/");
+    assert.equal(doc.status,200);
+    assert.equal(doc.contentType.split(";")[0],"text/html");
+    assert.equal(createHash("sha256").update(doc.body).digest("hex"),"e39fb30f8900f1946e3ae4bccdc4bf40191cfaa6807e14815a6c87c61f5b7db7");
+    assert.deepEqual(doc.body,get("profiles","/index.html").body);
+    assert(doc.policy.includes("home."+root));
+    assert.equal(doc.headers["Content-Security-Policy"],doc.policy);
+    const external=get("profiles","/welcome.html",{root:"psinode.example.invalid"});
+    assert(external.policy.includes("home.psinode.example.invalid"));
+    assert(!external.policy.includes("localhost"));
+    assert(!get("host","/").policy.includes("home."+root));
+    assert.deepEqual(get("host","/route").body,get("host","/").body);
+    for(const [app,path] of [["profiles","/graphql"],["profiles","/absent"],["tokens","/index.html"],["host","/absent.html"]])
+        assert.equal(get(app,path).status,404);
+    for(const path of ["/proxy/host/index.html","/common/common-lib.js","/_node/link","/sync/status","/sandbox/action","/x?q=1","/a/../b","https://example.org/"])
+        assert.throws(()=>get("profiles",path),/Invalid static Sites request/);
+    for(const extra of [{root:"bad; example"},{root:"host:99999"},{root:"https://example.invalid/"},{via:"home"},{method:"POST"}])
+        assert.throws(()=>get("profiles","/index.html",extra),/Invalid static Sites request/);
+    return {legacy:catalog.legacy,profileBytes:doc.body.length,refused:17};
+}
+
 export async function verifySandbox(w,reopen,native) {
     const a=await newActor(),b=await newActor();
     const keys=Buffer.from(JSON.stringify({alicebob:a.publicHex,carolbob:b.publicHex}));
@@ -242,6 +280,7 @@ export async function verifySandbox(w,reopen,native) {
     assert.equal(grant.data.appFolder.id,"");
     const seeded=w(48);
     const legacySites=checkSites(w);
+    const documents=checkDocuments(w,native);
     fails("unnamed chunk",()=>w(49,Buffer.alloc(16,0xac)),/not the bytes of a chunk/);
     const cacheArg=process.argv.indexOf("--cid-cache");
     const cache=cacheArg<0 ? undefined : hydrate(w,process.argv[cacheArg+1]);
@@ -392,7 +431,7 @@ export async function verifySandbox(w,reopen,native) {
         assert.equal(chunk.info.status,200);
         assert.ok(chunk.bytes.equals(payload));
     }
-    return {token,before,after,cache,legacySites,roots,reloaded:true,continuedAt:saved.height,
+    return {token,before,after,cache,legacySites,documents,roots,reloaded:true,continuedAt:saved.height,
         files:{cid,bytes:payload.length},
         appStore:{initial,installed,restored:myApps(w),answers:changed.answersHex},
         maxBlockSize:changed.maxBlockSize,

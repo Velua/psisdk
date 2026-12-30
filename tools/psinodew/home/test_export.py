@@ -60,6 +60,7 @@ class ExportTests(unittest.TestCase):
                 'exports':[{'name':'external-alias','service':'service-only+2'}]
             }))
             pkg.writestr('site/museum/index.html',b'')
+            pkg.writestr('data/older/index.html',b'')
             pkg.writestr('site/2nd-app/client/client-plugin.wasm',b'')
         with ZipFile(self.root/'local.psi','w') as pkg:
             pkg.writestr('meta.json',json.dumps({'scope':'local','services':['x-admin']}))
@@ -67,7 +68,7 @@ class ExportTests(unittest.TestCase):
         with ZipFile(self.root/'extra.psi','w') as pkg:
             pkg.writestr('site/museum/style.css',b'')
         self.assertEqual(export.discover_apps(self.root),
-                         ['2nd-app','chain-only','library','museum','service-only'])
+                         ['2nd-app','chain-only','library','museum','older','service-only'])
 
     def test_invalid_providers(self):
         for account in ['hi.test','../app','new--app','-bad','new-','UPPER','z'*25,

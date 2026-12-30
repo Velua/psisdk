@@ -3,7 +3,13 @@
 self.homeRequests=function homeRequests() {
     let invoke,head,tree,loading,frames;
     const pending=[],text=new TextEncoder();
-    const pages=new Map(), chunks=new Map();
+    const pages=new Map(), chunks=new Map(), legacy=new Set();
+    // Match the platform default in Ipfs/query-service/src/site.rs. Absence
+    // of a policy never authorizes embedding the app in another origin.
+    const defaultPolicy="default-src 'self';script-src 'self';style-src 'self' 'unsafe-inline';"+
+        "img-src 'self' data: profiles.{{root}}/avatar/ branding.{{root}};font-src 'self';"+
+        "connect-src 'self' profiles.{{root}} tokens.{{root}};frame-src supervisor.{{root}};"+
+        "frame-ancestors 'self';base-uri 'none';form-action 'self';object-src 'none';";
     const root=location.host.slice(location.host.indexOf(".")+1);
     const events=data=>postMessage({nodeEvent:data});
     let sessions,revision,journal,poisoned=false,write=Promise.resolve();
@@ -119,11 +125,16 @@ self.homeRequests=function homeRequests() {
             // A verified site may use the test actor for local reads. This never
             // grants permission to sign or submit actions. Install even
             // when the first navigation is a deep link to another application.
-            frames=names.filter(name=>{
+            for (const name of catalog.legacy??[]) {
+                if (!PIN.apps.includes(name)) throw Error("Unexpected Sites origin");
+                legacy.add(name);
+            }
+            frames=[...new Set([...names,...legacy])].filter(name=>{
                 if (name==="home") return false;
+                if (legacy.has(name)) return true;
                 const paths=new Set(catalog.sites[name].files.map(f=>f.path));
                 const base=paths.has("/psibase.json")?"/site":"";
-                return paths.has(base+"/index.html") && paths.has(base+"/_csp");
+                return paths.has(base+"/index.html");
             });
             revision=head.row;
             sessions=await createSessions({
@@ -144,22 +155,45 @@ self.homeRequests=function homeRequests() {
         if(!pages.has(app)) pages.set(app,siteSettings(tree,app));
         return pages.get(app);
     }
+    // Only static data obtained directly from the Sites contract at the
+    // authenticated base can supply a second source of executable content.
+    // Never interpret an application's query response as a document.
+    function fromSites(account,path) {
+        const out=invoke(51,text.encode(JSON.stringify({account,path,root})));
+        const size=new DataView(out.buffer,out.byteOffset,out.byteLength).getUint32(0,true);
+        if(size>out.length-4) throw Error("Truncated Sites response");
+        const meta=JSON.parse(decode.decode(out.subarray(4,4+size)));
+        if(meta.height!==tree.height || meta.id!==tree.id || meta.source!=="sites")
+            throw Error("Sites response at unexpected revision");
+        if(meta.status===404)return new Response(null,{status:404});
+        if(meta.status!==200 || !meta.contentType)throw Error("Invalid Sites response");
+        const headers=new Headers({"Content-Type":meta.contentType,"Cache-Control":"no-store",
+            "X-Content-Type-Options":"nosniff","X-Psinodew":"sites"});
+        const policy=meta.policy||new Headers(meta.headers).get("Content-Security-Policy");
+        if(policy)headers.set("Content-Security-Policy",policy.replaceAll("{{root}}",root).trim());
+        return new Response(out.subarray(4+size),{headers});
+    }
     async function serve(app,path,mode) {
-        if (!tree.sites[app]) return new Response(null,{status:404});
-        const meta=await settings(app);
         const doc=mode==="navigate";
+        if(legacy.has(app) && !/^\/(common|_node|sandbox|proxy)(?:\/|$)/.test(path)) {
+            const response=fromSites(app,path);
+            if(response.ok) {
+                if(doc||response.headers.get("Content-Type").startsWith("text/html")) {
+                    if(!response.headers.has("Content-Security-Policy"))throw Error("Missing Sites policy");
+                }
+                return response;
+            }
+        }
         const res=await serveSite(tree,app,path,{spa:doc});
         if (!res.ok) return res;
-        const headers=new Headers(res.headers);
-        headers.set("X-Content-Type-Options","nosniff");
-        headers.set("X-Psinodew-Site",tree.sites[app].cid);
-        if (doc || (headers.get("content-type")??"").startsWith("text/html")) {
-            const route=decodeURIComponent(headers.get("X-Psinodew-Path"));
-            const policy=JSON.parse(meta["_csp-paths"]||"{}")[route]||meta._csp;
-            if(!policy) throw Error("Missing app policy for "+app);
-            headers.set("Content-Security-Policy",policy.replaceAll("{{root}}",root).trim());
-        }
-        return new Response(res.body,{headers});
+        if (!doc && !res.headers.get("Content-Type")?.startsWith("text/html")) return res;
+        const source=res.headers.get("X-Psinodew-Account");
+        const meta=await settings(source);
+        const route=decodeURIComponent(res.headers.get("X-Psinodew-Path"));
+        const policy=JSON.parse(meta["_csp-paths"]||"{}")[route]??meta._csp??defaultPolicy;
+        if(typeof policy!=="string"||!policy.trim()) throw Error("Missing app policy for "+app);
+        res.headers.set("Content-Security-Policy",policy.replaceAll("{{root}}",root).trim());
+        return res;
     }
     // A query may read a file referenced by a signed folder. Only rehydrate
     // known deployed chunks. The guest cannot ask the network for new data.
@@ -214,7 +248,7 @@ self.homeRequests=function homeRequests() {
     async function resource(request) {
         const {app,path,mode,method,via}=request;
         if (mode==="navigate") return serve(app,path,mode);
-        const res=await serveSite(tree,app,path,{spa:false});
+        const res=await serve(app,path,mode);
         if (res.status!==404) {
             if (!via) return res;
             // Home probes the route before opening it. Never execute another
@@ -234,7 +268,7 @@ self.homeRequests=function homeRequests() {
         if (path.startsWith("/common/") || path.startsWith("/_node/") ||
             path.startsWith("/sandbox/") || path.startsWith("/proxy/")) return res;
         if (via && method==="HEAD") {
-            const probe=await serveSite(tree,app,path);
+            const probe=await serve(app,path,"navigate");
             return new Response(null,{status:probe.status,headers:{"Cache-Control":"no-store"}});
         }
         const data=await local({...request,method:"GET"});
