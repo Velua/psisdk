@@ -115,6 +115,31 @@ fn code_hash(bytes: &[u8]) -> String {
     format!("{:x}", hash.finalize())
 }
 
+// Deployment metadata is checked against the same verified dependency view
+// as a clean rebuild. Keep the staged files, fingerprint and receipt thin.
+fn review_input(ide: &Path, mut files: Tree) -> Result<Tree> {
+    let source = files
+        .keys()
+        .filter_map(|p| p.strip_prefix("source/").map(str::to_owned))
+        .collect::<Vec<_>>();
+    if source
+        .iter()
+        .any(|p| p == "dependencies.lock" || p.ends_with("/dependencies.lock"))
+    {
+        let snapshot = source
+            .into_iter()
+            .filter_map(|p| Some((p.clone(), files.remove(&format!("source/{p}"))?)))
+            .collect();
+        let hydrated = crate::project::resolve(ide, snapshot, true)?;
+        files.extend(
+            hydrated
+                .into_iter()
+                .map(|(p, b)| (format!("source/{p}"), b)),
+        );
+    }
+    Ok(files)
+}
+
 struct Release<'a> {
     account: &'a str,
     folder: String,
@@ -156,7 +181,7 @@ impl<'a> Release<'a> {
         let (mut plan, _) = Vm::new(ide)?.call(
             "network",
             json!({"op":"inspect","account":account,"list":opts.get("--list").is_some()}),
-            metadata,
+            review_input(ide, metadata)?,
         )?;
         let mut modules: Vec<Value> = serde_json::from_value(plan["modules"].take())?;
         for module in &mut modules {
@@ -264,7 +289,7 @@ fn check_dependencies(ide: &Path, public: &Public, files: &Tree, prior: &Value) 
         ide,
         public,
         json!({"op":"dependencies","prior":prior}),
-        relevant,
+        review_input(ide, relevant)?,
     )?;
     Ok(value["prior"].take())
 }

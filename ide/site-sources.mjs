@@ -90,7 +90,7 @@ export const siteSources = [
   "schema-docs.mjs",
   "cpp-service.mjs",
   "interface-project.mjs",
-  "provider-cid.mjs", "provider-packages.mjs", "provider-github.mjs",
+  "provider-cid.mjs", "provider-packages.mjs", "provider-cache.mjs", "provider-github.mjs",
   "interface-compat.mjs",
   "interface-bindings.mjs",
   "project-libraries.mjs",

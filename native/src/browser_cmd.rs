@@ -218,6 +218,16 @@ fn script(args: &Value) -> Result<&[Value]> {
 /// The coding assistant and CLI share the same snapshot and test boundary.
 /// No model arguments affect executable selection or access native files.
 pub(crate) fn run_json(ide: &Path, command: &str, files: &Tree, args: &Value) -> Result<Value> {
+    let mounted;
+    let files = if files
+        .keys()
+        .any(|p| p == "dependencies.lock" || p.ends_with("/dependencies.lock"))
+    {
+        mounted = crate::project::hydrate(ide, files.clone())?;
+        &mounted
+    } else {
+        files
+    };
     match command {
         "chain" => {
             let script = args.get("script").context("Missing scenario")?;

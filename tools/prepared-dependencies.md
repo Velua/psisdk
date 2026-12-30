@@ -14,16 +14,25 @@ Pin each exported directory by its Files folder CID under `packages` in the cons
 
 Keep consumer tests and custom documentation outside imported folders. Keep each source library in its own root. A library cannot use a relative path to escape into consumer sources. Pin its other source dependencies separately. The planner resolves activated Cargo features, imports and aliases before scheduling compiler jobs. A third-party crate outside the prepared set still needs an appropriate source package or a new prepared compiler profile.
 
-A complete checkout can be built offline. To populate missing directories from a local cache, put each verified export under `CACHE/<folder-CID>/` and run these commands from the parent of the source directory.
+### Import once and build offline
+
+For offline installation, put each export under `CACHE/<folder-CID>/` and run the following from the parent of the project.
 
 ```sh
-psidk deps fetch source --source CACHE --out ready
-psidk deps check ready
-psidk build ready --out release
+psidk deps fetch source --source CACHE
+psidk deps fetch source
+psidk deps check source
+psidk build source --out release
 psidk verify release
 ```
 
-For pinned exports in public GitHub repositories use `--github` instead of `--source CACHE`. For Files use `--network URL`. Fetch into a new directory. Existing imported folders are verified as a whole, so a partial or edited package fails verification. Compiler jobs do not fetch from the network.
+The first command imports the required folders. The second checks that the complete set can be resolved locally. Use `--github` for pinned public GitHub exports or `--network URL` for Files. A fetch leaves the checkout unchanged. The optional `--out NEW_DIR` creates a copy containing only the project and its pins. Compiler jobs never perform a dependency fetch.
+
+The CLI stores one object per distinct file and a folder index under `~/Library/Caches/psidk/providers-v1` on macOS and `$XDG_CACHE_HOME/psidk/providers-v1` on Linux (default `~/.cache/psidk/providers-v1`). Set `PSIDK_DEPENDENCY_CACHE` to an absolute directory to relocate it. The compiler cache is independent. A clean build or Verify still uses verified source dependencies.
+
+In PsiDE use **Dependencies** to select the export directory or a permitted provider. Pinned files appear as read-only entries. One IndexedDB database holds the objects for projects on that browser origin. A different port, browser profile or device requires a separate import. Browser storage can be cleared or evicted. Keep the original exports for recovery.
+
+A mount exists in the build view only. Both hosts verify the folder CID against the lock before use, including embedded starters and provider sidecars. A changed or partial mount fails even when the correct bytes are in the cache. Source snapshots keep their locks. They omit every mounted directory. Release verification fails when a required CID is unavailable or a snapshot tries to supply its own mounted bytes.
 
 ### Site assets
 
@@ -31,7 +40,7 @@ A page can reference a prebuilt WebAssembly dependency with a file such as `site
 
 ### Simulator
 
-Apps using chain scenarios pin a separate `inputs/simulator` package. It can contain the test-chain engine and locally simulated plugins. Projects can pin the debugger separately under `inputs/debugger`. Each plugin digest must agree with the package’s `live.lock`. The hosted IDE uses a separately pinned kit to compile its own simulator. These fixtures belong to the source being tested. Validation of the bytes does not authenticate a live deployment or confer live account permissions.
+Apps using chain scenarios pin a separate `inputs/simulator` package. It can contain the test-chain engine and locally simulated plugins. Projects can pin the debugger separately under `inputs/debugger`. Each plugin digest must agree with the package’s `live.lock`. The hosted IDE and its embedded examples use the same dependency mechanism. Neither the test engine, debugger nor boot kit is bundled into an App Store release. Application services, plugins and explicitly declared runtime assets still ship normally. Validation of the bytes does not authenticate a live deployment or confer live account permissions.
 
 ## Prepare or reproduce the toolchain
 

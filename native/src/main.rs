@@ -59,7 +59,7 @@ const HELP: &str = r#"PsiSDK • pinned WebAssembly toolchains for macOS and Lin
   psidk audit [PROJECT] [--json] [--migrate-deployed]
   psidk audit --standards [--json]
   psidk deps list|fetch|check|bindings|add|update|remove|export|vendor PROJECT [options]
-  psidk deps fetch PROJECT --github --out NEW_DIR  (public pinned exports)
+  psidk deps fetch PROJECT [--source DIR | --github | --network URL] [--out NEW_DIR]
   psidk locate DIR_OR_ZIP --module PATH --offset BYTE
   psidk test PROJECT [options]
   psidk test-ui PROJECT [options]
@@ -69,6 +69,8 @@ const HELP: &str = r#"PsiSDK • pinned WebAssembly toolchains for macOS and Lin
   psidk agent [--project DIR] --output NEW_DIR -- "prompt"
   psidk deploy DIR_OR_ZIP --account NAME [-a URL] [options]
   psidk web [--port PORT] [--network URL] [--github]
+      Defaults to http://127.0.0.1:4184/ for persistent browser storage.
+      Use --port 0 for an ephemeral port and a separate browser origin.
   psidk stage-pages DIR
   psidk doctor [-a URL]
 
@@ -299,7 +301,7 @@ fn check_output(opts: &Options, ide: &Path) -> Result<()> {
     Ok(())
 }
 fn lock(ide: &Path, dir: &Path) -> Result<()> {
-    let src = files::read_source(dir)?;
+    let src = project::hydrate(ide, files::read_source(dir)?)?;
     let (profile, _) = vm::Vm::new(ide)?.call("profile", json!(null), src)?;
     let bytes = if profile == "units" {
         install::ensure_units(ide)?;
@@ -391,6 +393,7 @@ fn run(
             "A development build cannot be published as a release"
         );
     }
+    let src = project::resolve(ide, src, verify)?;
     let mut vm = vm::Vm::for_project(ide, units)?;
     let (meta, _) = vm.call("validate", json!(null), src)?;
     if let Some((account, _)) = &listed {
@@ -586,6 +589,14 @@ fn main() -> Result<()> {
         print!("{HELP}");
         return Ok(());
     }
+    if cmd == "web"
+        && args
+            .peek()
+            .is_some_and(|v| matches!(v.as_str(), "--help" | "-h"))
+    {
+        println!("{}", web::HELP);
+        return Ok(());
+    }
     if matches!(cmd.as_str(), "--version" | "-V") {
         println!(
             concat!(
@@ -660,7 +671,7 @@ fn main() -> Result<()> {
     if cmd == "web" {
         return web::serve(
             &network::sdk::resolve(false)?,
-            opt.get("--port").unwrap_or("0").parse()?,
+            web::editor_port(opt.get("--port"))?,
             opt.get("--network"),
             opt.get("--github").is_some(),
         );

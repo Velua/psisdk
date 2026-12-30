@@ -14,7 +14,7 @@ for (const path of [
   "typecheck.mjs", "typed-interfaces.mjs",
   "sdk/typecheck/compiler.mjs", "sdk/typecheck/declarations.json",
   "interface-project.mjs",
-  "provider-cid.mjs", "provider-packages.mjs",
+  "provider-cid.mjs", "provider-packages.mjs", "provider-cache.mjs",
   "interface-bindings.mjs",
   "interface-compat.mjs",
   "project-libraries.mjs",

@@ -99,3 +99,24 @@ test("a bad last dependency cannot partially install the first",async()=>{
   await assert.rejects(materialize(src,async()=>tree),/CID mismatch/);
   assert.deepEqual([...src],original);
 });
+
+test("only exact locked mounts disappear from portable snapshots, including nested starters", async () => {
+  const {thinProject,checkSnapshot,workingProject}=await import("../ide/provider-packages.mjs");
+  const src=project();
+  for (const base of ["providers","ui/examples/demo","templates/minimal","ui/templates/child"]) {
+    if (base!=="providers") src.set(base+"/app.toml",bytes('account="demo"'));
+    src.set(base+"/dependencies.lock",encode({format:1,packages:{"inputs/test-chain-kit":pin}}));
+    src.set(base+"/notes/test-chain-kit.md",bytes("Preserve me"));
+  }
+  src.set("docs/libraries/fresh/intro.md",bytes("Preserve me"));
+  const compiled=await materialize(src,async()=>tree);
+  const portable=thinProject(compiled);
+  assert.deepEqual(portable,src);
+  assert.equal(checkSnapshot(portable),portable);
+  assert.throws(()=>checkSnapshot(compiled),/Remove bundled/);
+  assert.throws(()=>checkSnapshot(new Map([...portable,["ui/examples/demo/inputs/test-chain-kit/test-chain.wasm",new Uint8Array(8)]])),/Remove bundled/);
+  await assert.rejects(workingProject(portable),/Missing package/);
+  assert.deepEqual(await workingProject(compiled),compiled);
+  compiled.set("libraries/fresh/src/lib.rs",bytes("edited"));
+  await assert.rejects(workingProject(compiled),/CID mismatch/);
+});

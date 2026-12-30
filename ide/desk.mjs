@@ -7,6 +7,8 @@ import { attachDebugger } from "./debug-panel.mjs";
 import { attachCapture } from "./ai-capture.mjs";
 import { attachAssistant } from "./ai-panel.mjs";
 import { missingExports, showDependencies } from "./dependencies.mjs";
+import { openProviders } from "./provider-cache.mjs";
+import { thinProject, packageEntries } from "./provider-packages.mjs";
 import { apiCatalog, showApi, linkedAccounts, builtAccounts, projectService, } from "./account-api.mjs";
 import { publisher } from "./publish.mjs";
 import { deployment, rebindProject } from "./deploy-panel.mjs";
@@ -59,6 +61,39 @@ const node = (tag, value, cls = "") => {
     return el;
 };
 let files = new Map(), active = "", generatedPath, workspace, built = null, revision = 0, job = 0, runner, pending = false, loading = 0, saveJob;
+// Keep a read-only, in-memory dependency view. Save only project-owned
+// files, even while a lock is being edited and temporarily invalid. Use
+// mounts from the last verified resolution, never newly typed mount names.
+let providerRoots = [];
+let providerLocks = new Map();
+function isProvider(path) {
+    return providerRoots.some(prefix => path.startsWith(prefix));
+}
+function sourceCopy() {
+    return new Map([...files].filter(([path]) => !isProvider(path)));
+}
+function noteProviders() {
+    providerRoots = packageEntries(files).map(([path]) => path + "/");
+    providerLocks = new Map([...files].filter(([path]) => /(^|\/)dependencies\.lock$/.test(path) && !isProvider(path)));
+}
+async function refreshProviders() {
+    const local = sourceCopy();
+    const locks = [...local.keys()].filter(path => /(^|\/)dependencies\.lock$/.test(path));
+    if (locks.length === providerLocks.size &&
+        locks.every(key => providerLocks.get(key) === local.get(key)) && !missingExports(files).size)
+        return true;
+    const start = revision;
+    const resolved = await openProviders(local);
+    if (start !== revision)
+        return false;
+    const reread = !generatedPath && (isProvider(active) || files.get(active) !== resolved.get(active));
+    files = resolved;
+    noteProviders();
+    if (reread || (!generatedPath && isProvider(active)))
+        openFile(files.has(active) ? active : "app.toml", false);
+    tree();
+    return true;
+}
 const database = new Promise((resolve, reject) => {
     const request = indexedDB.open("pside-sources", 1);
     request.onupgradeneeded = () => request.result.createObjectStore("projects");
@@ -117,7 +152,7 @@ async function refreshBranch() {
     const current = repo, at = revision;
     if (!current)
         return branch(true);
-    const id = await workingTreeId(current, files);
+    const id = await workingTreeId(current, sourceCopy());
     if (at === revision && current === repo)
         branch(id !== current.tree);
 }
@@ -125,8 +160,9 @@ async function refreshBranch() {
 // repository generation as well before updating objects, refs and working files.
 // A second tab can never silently replace this project's commit history.
 async function saveCommit(key, next, previous, copy, sync, opening) {
-    const db = await database;
     const editing = workspace === key, write = crypto.randomUUID(), currentRevision = revision;
+    const saved = thinProject(await openProviders(copy));
+    const db = await database;
     return new Promise((resolve, reject) => {
         const tx = db.transaction("projects", "readwrite"), store = tx.objectStore("projects");
         const stamp = store.get(generationKey(key)), names = opening && store.get(listKey(opening.owner)), working = sync && store.get(key), remote = sync?.before && store.get(remoteKey(key, sync.before.localBranch)), prior = store.get(repoKey(key));
@@ -146,7 +182,7 @@ async function saveCommit(key, next, previous, copy, sync, opening) {
             if (opening)
                 store.put({ ...names?.result, [key]: opening.name }, listKey(opening.owner));
             store.put(write, generationKey(key));
-            store.put(copy, key);
+            store.put(saved, key);
             if (sync?.after)
                 store.put(sync.after, remoteKey(key, sync.after.localBranch));
             writeRepo(store, repoKey(key), { ...next, writeID: write }, prior.result);
@@ -197,6 +233,8 @@ async function rememberRemote(key, before, next) {
 async function addWorkspace(name, copy, imported, signal, owner) {
     const id = (owner ? privatePrefix + owner + ":" : "user-") + crypto.randomUUID();
     const opening = imported?.gitRepo && { name, signal, owner };
+    copy = thinProject(await openProviders(copy));
+    signal?.throwIfAborted();
     checkOwner(id);
     if (imported?.gitRepo) {
         await saveCommit(id, imported.gitRepo, undefined, copy, undefined, opening);
@@ -301,7 +339,7 @@ function drawHistory() {
         $("commits").append(row);
     }
 }
-const currentGit = () => ({ key: workspace, files, repo, revision });
+const currentGit = () => ({ key: workspace, files: sourceCopy(), repo, revision });
 async function checkLocal(local, signal) {
     signal.throwIfAborted();
     if (!sameRepo(await stored(repoKey(local.key)), local.repo) || workspace !== local.key || repo !== local.repo || revision !== local.revision)
@@ -399,7 +437,7 @@ $("commit").onsubmit = async (e) => {
     e.preventDefault();
     const btn = $("commit-btn");
     btn.disabled = true;
-    const at = revision, key = workspace, previous = repo, copy = new Map(files);
+    const at = revision, key = workspace, previous = repo, copy = sourceCopy();
     try {
         const next = await commit(copy, previous, $("message").value, $("author").value, undefined, await signingOptions());
         if (at !== revision || key !== workspace)
@@ -438,7 +476,7 @@ $("receipt").onclick = async () => {
     try {
         if (!repo || !built?.sdk || built.tree !== repo.tree)
             throw Error("Commit changes and build the locked project first.");
-        const obj = await record(new Map(files), built, repo.head, repo.tree, built.sdk);
+        const obj = await record(sourceCopy(), built, repo.head, repo.tree, built.sdk);
         downloadBlob(new Blob([recordText(obj)], { type: "application/json" }), built.account + ".build.json");
     }
     catch (err) {
@@ -453,7 +491,7 @@ function save() {
     saveJob = undefined;
     if (savedRevision === n)
         return true;
-    const copy = new Map(files), write = crypto.randomUUID();
+    const copy = sourceCopy(), write = crypto.randomUUID();
     $("saved").textContent = "Saving…";
     // A delayed editor save must not undo a branch switch in another tab.
     return database.then(db => new Promise((resolve, reject) => {
@@ -824,6 +862,16 @@ function closeAccountApi() {
     highlightFile();
 }
 async function dependencyPicker() {
+    // A manual lock edit or a cache import in a second tab may have changed
+    // which providers are available since the project was first opened.
+    try {
+        if (!await refreshProviders())
+            return;
+    }
+    catch (error) {
+        say(messageOf(error));
+        return;
+    }
     const start = revision;
     const [catalog, policy] = await Promise.all([
         apiCatalog(files),
@@ -855,6 +903,7 @@ async function dependencyPicker() {
             openApi(lookup(name) || { name, methods: [], sources: [] });
         },
         async changed(path, name) {
+            noteProviders();
             if (!name) {
                 invalidate();
                 tree();
@@ -942,8 +991,10 @@ function openFile(path, switchPane = true, generated = false, at = 0) {
     $("filename").title = path || "";
     $("badge").textContent = path ? language(path) : "";
     $("badge").className = "type " + ext(path || "");
-    $("read-only").hidden = !generated;
-    edit.readOnly = generated || !path || !textFile(path);
+    const protectedPath = generated || isProvider(path);
+    $("read-only").hidden = !protectedPath;
+    $("read-only").textContent = generated ? "Generated" : "Pinned dependency";
+    edit.readOnly = protectedPath || !path || !textFile(path);
     edit.value = !path
         ? "Choose a file or create one."
         : textFile(path)
@@ -963,7 +1014,7 @@ function openFile(path, switchPane = true, generated = false, at = 0) {
         })
             .catch((error) => say(messageOf(error)));
     }
-    $("rename").disabled = $("remove").disabled = !path || generated;
+    $("rename").disabled = $("remove").disabled = !path || protectedPath;
     edit.scrollTop = edit.scrollLeft = 0;
     edit.setSelectionRange(at, at);
     openEditor();
@@ -982,6 +1033,10 @@ const intelligence = attachIntelliSense({
     replace(changes, offset) {
         // The controller validates every span and the editor revision before
         // applying a single local rename. Save through the normal project path.
+        if ([...changes.keys()].some(isProvider)) {
+            say("A pinned dependency is read only. Update it in its provider project.");
+            return;
+        }
         for (const [path, value] of changes)
             files.set(path, new Uint8Array(value));
         invalidate();
@@ -1164,7 +1219,7 @@ function sourceTree(root) {
     }
 }
 function change(action) {
-    if ((!active || generatedPath) && action !== "add")
+    if ((!active || generatedPath || isProvider(active)) && action !== "add")
         return;
     try {
         let path;
@@ -1183,6 +1238,8 @@ function change(action) {
             if (!path || path === active)
                 return;
             safePath(path);
+            if (isProvider(path))
+                throw Error("Choose a path outside the read-only dependencies.");
             if (files.has(path))
                 throw Error("A file with that name already exists.");
             files.set(path, action === "add" ? encode("") : files.get(active));
@@ -1315,7 +1372,7 @@ $("test-run").onclick = async () => {
         return;
     const job = testJob = new AbortController();
     const { signal } = job;
-    const source = new Map(files), release = built;
+    const release = built;
     const manifest = "tests/suite.json";
     let entry = manifest;
     $("test-run").disabled = true;
@@ -1323,6 +1380,9 @@ $("test-run").onclick = async () => {
     testChecks.replaceChildren();
     testStatus("Loading tests…", "running");
     try {
+        if (!await refreshProviders())
+            return;
+        const source = new Map(files);
         const module = "./test-runner.mjs";
         const runtime = await import(module);
         signal.throwIfAborted();
@@ -1337,7 +1397,7 @@ $("test-run").onclick = async () => {
                 entry = suite.entry;
             // Match the worker's source tree before reusing any successful build.
             // Pass only requested outputs. The test compiler builds missing ones.
-            if (release && suite.artifacts?.length && await treeId(source) === release.tree)
+            if (release && suite.artifacts?.length && await treeId(thinProject(source)) === release.tree)
                 for (const path of suite.artifacts) {
                     const bytes = release.files.get(path);
                     if (bytes)
@@ -1559,7 +1619,17 @@ function needsProviders(build = false) {
     $("frame").querySelector(".message").append(fetch);
     return true;
 }
-function run(show = true, ready, checked, options = {}) {
+async function run(show = true, ready, checked, options = {}) {
+    try {
+        if (!await refreshProviders())
+            return;
+    }
+    catch (error) {
+        status("Needs dependencies");
+        say(messageOf(error));
+        box("Check dependencies", messageOf(error));
+        return;
+    }
     if (show)
         debugPanel.close();
     stopCheck();
@@ -1684,6 +1754,8 @@ async function activate(key, sourceFiles, reset = false, updatedRepo, deferBuild
             ? await createProject("myapp", "react")
             : await exampleSource(item);
     const gitRepo = state.repo;
+    const resolved = await openProviders(data);
+    const migrate = !updatedRepo && !pristine && state.files && thinProject(data).size !== data.size;
     // Only a fresh open or an explicit Restore reads the SDK snapshot.
     // Local files and Git history belong to the user, including across SDK upgrades.
     if (turn !== loading)
@@ -1696,7 +1768,8 @@ async function activate(key, sourceFiles, reset = false, updatedRepo, deferBuild
     document.querySelector(".api-writer")?.close();
     workspace = key;
     fileGeneration = state.version;
-    files = data;
+    files = resolved;
+    noteProviders();
     generatedPath = null;
     invalidate();
     select.value = key;
@@ -1716,7 +1789,7 @@ async function activate(key, sourceFiles, reset = false, updatedRepo, deferBuild
     if (!needsProviders())
         box("Ready", "Build to run a sandboxed preview.");
     const opened = revision;
-    if (!updatedRepo && reset)
+    if (!updatedRepo && (reset || migrate))
         await save();
     else
         savedRevision = revision;
@@ -1811,7 +1884,7 @@ function downloadBlob(blob, name) {
     anchor.click();
     setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
-$("save").onclick = () => download(files, projectName() + "-source");
+$("save").onclick = () => download(sourceCopy(), projectName() + "-source");
 $("export").onclick = () => built && download(built.files, built.account + "-" + built.hash.slice(0, 12));
 document.onkeydown = (e) => {
     if ($("developer").open || $("dev-import").open || $("review").open || $("ai-dialog").open || $("repository").open)

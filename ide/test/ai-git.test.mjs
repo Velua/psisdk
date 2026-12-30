@@ -430,3 +430,29 @@ test("CLI saves the reviewed branch and original refs only in a new direct Git c
   native("fsck", "--strict", "--full");
   assert.equal(native("status", "--porcelain"), "M src/main.tsx");
 });
+
+test("agent can inspect provider source while Git tracks only pins and editable files", async () => {
+  const {folderHandle, materialize} = await import("../provider-packages.mjs");
+  const library = new Map([["src/lib.rs",bytes("pub struct Provider;")]]);
+  const handle = await folderHandle(library);
+  const source = initial();
+  source.set("dependencies.lock",bytes(JSON.stringify({
+    format:1,packages:{"libraries/example":{publisher:"example",handle}},
+  })));
+  const repo = await commit(source,null,"Pin library","Sam",1700000000);
+  const tree = await materialize(source,()=>library);
+  const git = draftGit(tree,repo);
+  assert.equal((await git.read(tree,{tool:"git status"})).total,0);
+  assert.equal(text(tree.get("libraries/example/src/lib.rs")),"pub struct Provider;");
+  assert.throws(()=>editProject(tree,[
+    {path:"libraries/example/src/lib.rs",find:"Provider",replace:"Other"},
+  ]),/managed/);
+  const next = editProject(tree,[{path:"ui/main.tsx",find:"initial",replace:"edited"}]);
+  git.record(tree,next);
+  await git.write(next,{tool:"git commit",message:"Edit title"});
+  const saved = await checkout(git.repo);
+  assert.equal(saved.size,source.size);
+  assert.equal(saved.has("libraries/example/src/lib.rs"),false);
+  assert.deepEqual(saved.get("dependencies.lock"), source.get("dependencies.lock"));
+  assert.equal((await git.read(next,{tool:"git status"})).total,0);
+});

@@ -1,4 +1,4 @@
-import { materialize, packageEntries, subtree } from "./provider-packages.mjs";
+import { checkSnapshot, materialize, packageEntries, subtree, verifyPackages } from "./provider-packages.mjs";
 import { projectPlan } from './app-plan.mjs';
 import { checkDependencies, dependencyTool } from "./dependency-reads.mjs";
 import {
@@ -95,24 +95,28 @@ async function execute(values, tree, send, batch) {
     : undefined;
   let report, output, message;
   if (action === "fetch") {
-    if (!values.out) throw Error("Choose --out NEW_DIR for the resolved project.");
+    if (values.snapshot || input.has("source/app.toml")) checkSnapshot(files);
     readLock(files);
-    const load = batch
-      ? (await import("./provider-github.mjs")).githubReader(batch)
-      : async ({handle}) => {
-      if (source) return subtree(source, handle);
-      if (!values.network) throw Error("Choose --source CACHE, --github or --network URL to fetch " + handle);
+    const cached=partition("cached/");
+    const github=batch && (await import("./provider-github.mjs")).githubReader(batch);
+    const load = async (pin,mount,path) => {
+      const {handle}=pin;
+      const found=subtree(cached,handle);
+      if (found.size) return found;
+      if (source) return subtree(source,handle);
+      if (github) return github(pin,mount,path);
+      if (!values.network) throw Error("Missing "+path+" at "+handle+". Run psidk deps fetch PROJECT with --source DIR, --github or --network URL.");
       const { readStore } = await import("./store-read.mjs");
       return (await readStore(values.network, handle)).files;
     };
     output = await materialize(files, load);
-    message = "Verified provider CIDs. Added " + (output.size - files.size) + " files.";
+    message = "Verified "+packageEntries(files).length+" provider mounts in the shared dependency cache.";
   } else if (action === "vendor") {
     if (!source)
       throw Error(
         "Choose a library directory with --source and identify its --publisher.",
       );
-    output = await vendorLibrary(files, source, values.publisher);
+    output = await vendorLibrary(files,source,values.publisher);
     message = "Vendored source library into a new project snapshot.";
   } else if (action === "check") {
     await libraryPlan(files);
@@ -149,11 +153,18 @@ async function execute(values, tree, send, batch) {
     } else message = res.message;
     output = res.files ?? (values.out ? res.bindings : undefined);
   }
+  // Newly authored exports (add/update/vendor) are also cache inputs.
+  // Verify before handing any generated folder to the native store.
+  let mounts;
+  if (output && ["fetch","vendor","add","update","remove"].includes(action)) {
+    if (action!=="fetch") await verifyPackages(output);
+    mounts=packageEntries(output).map(([mount,pin])=>[mount,pin.handle]);
+  }
   if (output) {
     if (!values.out)
       throw Error("Choose --out NEW_DIR for the resulting snapshot.");
     if(send) send(output);
   } else if (values.out)
     throw Error("This command prints a report. Omit --out.");
-  return { report, message, files: send ? undefined : output };
+  return { report, message, mounts, files: send ? undefined : output };
 }

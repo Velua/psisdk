@@ -198,18 +198,8 @@ export async function compileUnits(project, driver, graph, log = () => {}) {
       files.set(clients[role], linked);
     }
   }
-  const chain=plan.find(unit=>unit.kit);
-  if (chain) {
-    const spec=driver.units.get(chain.name);
-    spec.types.push("cdylib");
-    for (const name of ["test-chain","debug-service"]) {
-      spec.cfg=['feature="live"'];
-      if (name==="debug-service") spec.cfg.push('feature="debug-hooks"');
-      const bytes=driver.kitModule ? driver.kitModule(name) : await driver.compile(chain.name,"cdylib");
-      check(bytes && WebAssembly.validate(bytes),"Invalid kit module "+name);
-      files.set("site/sdk/"+name+".wasm",bytes);
-    }
-  }
+  // The test host is an input to the test runner. Its two production
+  // variants have their own CIDs and are not public site assets.
   if (projectPlan(project).manifest.cppUnits?.length) {
     const {compileUnitCpp} = await import("../unit-cpp.mjs");
     await compileUnitCpp(project, driver, files, log);

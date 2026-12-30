@@ -3,6 +3,7 @@ import { projectPlan, readToml } from "./app-plan.mjs";
 import { editDependency } from "./app-edit.mjs";
 import { feedback } from "./efficiency.mjs";
 // Browser-safe tools. A project is an in-memory snapshot, never a path on the host.
+import { packageEntries } from "./provider-packages.mjs";
 import { safePath, textFile, byteCount } from "./files.mjs";
 import { localInput } from "./project.mjs";
 import { exampleSource } from "./example-source.mjs";
@@ -373,10 +374,11 @@ export function editProject(tree, edits, baseline = tree) {
   if (!Array.isArray(edits) || edits.length > 60)
     throw Error("Use up to 60 changes per step.");
   const next = new Map(tree);
+  const mounted = packageEntries(tree).map(([path]) => path + "/");
   for (const edit of edits) {
     const path = safePath(edit.path);
     if (
-      !textFile(path) ||
+      !textFile(path) || mounted.some(prefix => path.startsWith(prefix)) ||
       /^(?:sdk|deps|inputs|release\/site|generated|target|server|schema|node_modules)\/|(?:^|\/)generated\/|(?:^|\/)(?:_csp|_spa|pside\.lock|dependencies\.lock|psibase\.json|pside\.json|build-profiles\.json|credentials|secrets?)$/.test(
         path,
       )
