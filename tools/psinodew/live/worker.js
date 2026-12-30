@@ -2,7 +2,7 @@
 // Transport errors are retryable. Any validation error stops the session.
 class Unavailable extends Error {}
 class Pruned extends Unavailable {}
-async function receive(url, limit) {
+async function receive(url, limit, absent=[]) {
     let response;
     const controller=new AbortController();
     const timer=setTimeout(()=>controller.abort(),20000);
@@ -11,6 +11,7 @@ async function receive(url, limit) {
             response=await fetch(url,{credentials:"omit",cache:"no-store",redirect:"error",
                 mode:"same-origin",signal:controller.signal});
         } catch { throw new Unavailable("Waiting for a connection"); }
+        if (absent.includes(response.status)) return null;
         if (response.status===410) throw new Pruned("Requested history unavailable");
         if (!response.ok) throw new Unavailable("Node unavailable ("+response.status+")");
         const length=Number(response.headers.get("content-length"));
@@ -70,13 +71,57 @@ async function* stateFrames(base,deltaOnly,first,end) {
     }
 }
 
+// Joining a chain is distinct from advancing a saved checkpoint. Never
+// deserialize a provider snapshot. The native verifier starts from pinned
+// genesis, verifies the set attestation and imports the committed files.
+async function bootstrap({chain,policy,base},invoke,hint,report) {
+    let before=hint, bytes=0;
+    for (let attempt=0;attempt<4 && before>2;attempt++) {
+        report("checking",{phase:"proof",hint});
+        const raw=await receive(base+"proof/"+before,32<<20,[404,410,413]);
+        if (!raw) return null;
+        const request=new Uint8Array(68+raw.length);
+        request.set(pins(chain,policy,before));
+        request.set(raw,68);
+        bytes+=raw.length;
+        const info=invoke(22,request);
+        before=info.through;
+        if (info.reveal>=hint || info.proven>hint) {
+            invoke(18);
+            continue;
+        }
+        report("checking",{phase:"set",at:before,hint});
+        const [bundle,first]=await Promise.all([
+            receive(base+"set/"+before,32<<20,[410,413]),
+            receive(base+"headers/"+(before+1)+"/1",32<<20)
+        ]);
+        if (first.length<5 || new DataView(first.buffer).getUint32(0,true)!==first.length-4)
+            throw Error("Expected one checkpoint successor");
+        bytes+=first.length-4;
+        if (!bundle) {
+            invoke(18);
+            continue;
+        }
+        bytes+=bundle.length;
+        const successor=first.subarray(4);
+        invoke(23,successor);
+        const imported=invoke(24,bundle);
+        if (imported.older) continue;
+        return {through:before,first:successor,bytes,handoff:info.handoff,
+            merged:{through:before,id:info.id,files:imported.files,reveal:info.reveal,
+                revealId:info.revealId,proven:info.proven,changes:info.changes}};
+    }
+    return null;
+}
+
 async function advance(config,store,invoke,hint,report) {
     const {chain,policy,mode,base}=config;
     const deltaOnly=mode==="delta", transition=mode==="transition";
     const previous=store.state.head;
-    const after=previous?.row.number ?? 1;
+    const initial=!previous && deltaOnly ? await bootstrap(config,invoke,hint,report) : null;
+    const after=previous?.row.number ?? initial?.through ?? 1;
     const anchor=previous?.task.proof.id ?? chain;
-    const oldFinal=previous?.task.proof.height ?? 1;
+    const oldFinal=previous?.task.proof.height ?? initial?.merged.reveal ?? 1;
     if (hint<oldFinal) throw Error("Provider is behind the verified head. Saved state retained.");
     if (hint<=oldFinal || hint<3) return false;
 
@@ -88,9 +133,13 @@ async function advance(config,store,invoke,hint,report) {
     trust.set(idBytes(chain)); trust.set(idBytes(policy),32); trust.set(idBytes(anchor),64);
     // Range validation still verifies every hash link. Native execution
     // independently checks each block signature in both replay modes.
-    invoke(21,trust);
     const headers=new Map();
-    let bytes=0,retained=0,target=after;
+    let bytes=initial?.bytes??0,retained=0,target=after;
+    if (initial) {
+        // The set loader started a verifier bound to the reveal block.
+        // Authenticate the same successor used to prove the checkpoint.
+        headers.set(++target,invoke(11,initial.first));
+    } else invoke(21,trust);
     for (;;) {
         const first=target+1;
         // Amortize finality and checkpoint costs across multiple wire
@@ -119,11 +168,13 @@ async function advance(config,store,invoke,hint,report) {
     const tip=proof.id, through=deltaOnly?proof.height-1:1;
     const end=deltaOnly?through:proof.height;
     const task={chain,tip,through,deltaOnly,transition,proof,
-        handoff:proof.handoff??previous?.task.handoff};
-    if (!previous) invoke(transition?14:0,pins(chain,tip,through));
+        handoff:proof.handoff??previous?.task.handoff??initial?.handoff,
+        merged:previous?.task.merged??initial?.merged};
+    if (initial) invoke(8,pins(null,tip,through));
+    else if (!previous) invoke(transition?14:0,pins(chain,tip,through));
     else invoke(8,pins(null,tip,through,previous.successor));
     if (deltaOnly) {
-        for (let n=after+2;n<=proof.height;n++) invoke(1,headers.get(n));
+        for (let n=after+(initial?1:2);n<=proof.height;n++) invoke(1,headers.get(n));
     }
     let compact=!previous || end-previous.base.height>=32;
     let journalBytes=previous?.journalBytes ?? 0;
@@ -176,7 +227,7 @@ async function follow(config) {
             signers:proof?.signers,required:proof?.required,producers:proof?.producers,
             nextProducers:proof?.nextProducers,nextSigners:proof?.nextSigners,
             nextRequired:proof?.nextRequired,nextConsensus:proof?.nextConsensus,
-            handoff:head?.task.handoff,
+            handoff:head?.task.handoff,merged:head?.task.merged,
             verifiedAt:head?.task.verifiedAt,producer:proof?.producer,stored:(head?.base.bytes??0)+(head?.journalBytes??0),...extra});
     }
     try {

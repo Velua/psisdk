@@ -1,5 +1,7 @@
 //! Browser CFT and BFT header verification, sequential replay and authenticated delta joins.
 mod finality;
+mod merged;
+mod proof;
 mod state;
 use psibase::{BlockHeader, Checksum256, SignedBlock};
 use psinode_native::{
@@ -47,6 +49,10 @@ impl Replay {
         {
             return Err("Invalid anchor or delta boundary".into());
         }
+        Self::empty(chain, tip, through)
+    }
+
+    fn empty(chain: Checksum256, tip: Checksum256, through: u32) -> Result<Self> {
         let shared = SharedDatabase::open(
             Path::new(""),
             &DatabaseConfig::with_sizes(32 << 20),
@@ -353,6 +359,7 @@ struct Session {
     output: Vec<u8>,
     replay: Option<Replay>,
     verifier: Option<finality::Verifier>,
+    bootstrap: Option<merged::Bootstrap>,
 }
 thread_local! { static SESSION:RefCell<Session>=RefCell::new(Session::default()); }
 
@@ -370,6 +377,47 @@ impl Session {
             .into_owned())
     }
     fn call(&mut self, op: u32) -> Result<Value> {
+        // No signed history, saved state, or existing store can be
+        // replaced by a remote set. Only an empty live session can join.
+        if op == 22 {
+            if self.replay.is_some() || self.verifier.is_some() || self.bootstrap.is_some() {
+                return Err("A merged set requires a fresh session".into());
+            }
+            let bootstrap = merged::Bootstrap::begin(&self.input)?;
+            let info = bootstrap.info();
+            self.bootstrap = Some(bootstrap);
+            return Ok(info);
+        }
+        if op == 18 {
+            if self.bootstrap.take().is_some() {
+                self.replay = None;
+                self.verifier = None;
+            } else {
+                self.verifier.take().ok_or("No header verifier")?;
+            }
+            return Ok(Value::Null);
+        }
+        if let Some(bootstrap) = &mut self.bootstrap {
+            match op {
+                23 if self.replay.is_none() => {
+                    bootstrap.successor(&self.input)?;
+                    return Ok(Value::Null);
+                }
+                24 if self.replay.is_none() => {
+                    let loaded = bootstrap.apply(&self.input)?;
+                    self.input = Vec::new();
+                    let Some((replay, verifier, files)) = loaded else {
+                        self.bootstrap = None;
+                        return Ok(json!({"older":true}));
+                    };
+                    self.replay = Some(replay);
+                    self.verifier = Some(verifier);
+                    return Ok(json!({"files":files}));
+                }
+                12 | 17 if self.verifier.is_some() => {}
+                _ => return Err("Unconfirmed delta set".into()),
+            }
+        }
         // A new instance defaults to full validation. Only an explicit
         // transition-only start may take the producers' word for claims.
         if (op == 0 || op == 14) && self.replay.is_none() {
@@ -413,12 +461,10 @@ impl Session {
                 .ok_or("No header verifier")?
                 .advanced()?));
         }
-        if op == 18 {
-            self.verifier.take().ok_or("No header verifier")?;
-            return Ok(Value::Null);
-        }
         if op == 12 {
-            return self.verifier.take().ok_or("No header verifier")?.finish();
+            let result = self.verifier.take().ok_or("No header verifier")?.finish()?;
+            self.bootstrap = None;
+            return Ok(result);
         }
         let r = self.replay.as_mut().ok_or("Start replay first")?;
         match op {
@@ -461,6 +507,8 @@ pub extern "C" fn step(op: u32) -> usize {
         if op == 6 || op == 11 {
             let result = if op == 11 {
                 s.signed_header()
+            } else if s.bootstrap.is_some() {
+                Err("Unconfirmed delta set".into())
             } else {
                 s.input = Vec::new();
                 s.replay
@@ -477,6 +525,7 @@ pub extern "C" fn step(op: u32) -> usize {
                     s.output = serde_json::to_vec(&json!({"error":error})).unwrap();
                     s.replay = None;
                     s.verifier = None;
+                    s.bootstrap = None;
                     return 0;
                 }
             }
@@ -485,6 +534,7 @@ pub extern "C" fn step(op: u32) -> usize {
         let result = s.call(op);
         if result.is_err() {
             s.verifier = None;
+            s.bootstrap = None;
             s.replay = None;
         }
         let value = result.unwrap_or_else(|error| json!({"error":error}));

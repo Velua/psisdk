@@ -27,7 +27,7 @@ window.addEventListener("online", follower.wake);
 ### What the browser trusts
 
 * Supply a trusted genesis block ID and SHA-256 of the PSSZ genesis Consensus object, both lowercase hex, via the install-time `chainId` and `policy` fields. Verify these through a separate trusted path. The browser never adopts pins from the sync service. A malicious application origin could replace the verifier, and a compromised local profile could replace stored trust records.
-* The worker reads an untrusted height hint, then fetches linked header-only SignedBlocks, including producer changes and their authorization code. Genesis at height 2 is pinned. From block 3 onward the verifier checks producer eligibility on every header and authenticates a contiguous range using its signed endpoint. It checks each announcement under the previous authority before loading new verifier code, and verifies each handoff before using the new committee alone. The native header state machine advances the schedule, including joint consensus. The worker checks the consensus commitment, the predecessor link, timestamps, commit bounds and checkpoint continuity.
+* The worker reads an untrusted height hint. Genesis at height 2 is pinned. With a verified delta set, the linked range starts at its successor. Without a set, it begins at genesis or the locally saved head. In each range the worker checks linked header-only SignedBlocks, including producer changes and their authorization code. After genesis the verifier checks producer eligibility on every header in the range and authenticates the range using its signed endpoint. It checks each announcement under the previous authority before loading new verifier code, and verifies each handoff before using the new committee alone. The native header state machine advances the schedule, including joint consensus. The worker checks the consensus commitment, the predecessor link, timestamps, commit bounds and checkpoint continuity.
 * Under CFT, the signed producer’s commit height and linked ancestor identify the final block. This assumes crash faults. Under BFT the browser requires a certificate for the exact block ID. The leader’s signature alone cannot establish BFT finality. A signed chain of headers can advance beyond the latest proved block.
 * [The build](../extract_bft.py) takes the pinned native consensus message layouts, signing payload, leader selection and proof checks from psinode. [The Rust verifier](../src/finality.rs) checks the consensus commitment at each height and verifies a BlockConfirm against the authorized sets at the committed block. A four-producer set requires three distinct, ordered, valid signatures. In joint BFT consensus, both sets must meet their own thresholds. A common producer may count for both sets. The outgoing authority must certify the transition before the incoming authority acts alone. The finality panel retains the last finalized handoff on restart.
 * Ordinary historical BFT headers may omit their own proofs. A later certificate covers their ancestry. The required proof at a BFT handoff cannot be skipped. With no new witness, the worker waits for more headers and retains the last trusted state. Unsigned policies and aggregate finality are unsupported.
@@ -38,11 +38,13 @@ window.addEventListener("online", follower.wake);
 | GET under the app origin | Payload |
 | --- | --- |
 | `sync/status` | A JSON height hint only |
+| `sync/proof/BEFORE` | One raw PSSZ DeltaSetProof for a checkpoint strictly below BEFORE |
+| `sync/set/THROUGH` | Framed UnixFS directory, checkpoint block’s own delta and merged files in range order |
 | `sync/headers/FIRST/COUNT` | Header-only SignedBlock values with producer signatures and optional PSSZ BlockConfirm in auxConsensusData |
 | `sync/delta/FIRST/COUNT` | Native state deltas |
 | `sync/blocks/FIRST/COUNT` | Complete signed blocks for execution |
 
-Each binary frame starts with a 32-bit little-endian size. Requests take at most 256 records, with a 32 MiB total response limit and a required Content-Length. Use identity encoding. Short responses end at a frame boundary and the next fetch starts at the first missing number. The service worker never caches sync responses. There are no ambient credentials. The default build without `--network` retains its network-denying policy.
+The proof is a single unframed object. Every frame in the other binary responses starts with a 32-bit little-endian byte count. Block, header and delta batches cover at most 256 heights. All binary responses require Content-Length and are bounded at 32 MiB. Use identity encoding. Short responses end at a frame boundary and the next fetch starts at the first missing number. The service worker never caches sync responses. There are no ambient credentials. The default build without `--network` retains its network-denying policy.
 
 The verifier scans up to 2,048 headers per delta window and 320 per execution window. It can continue across windows when proofs are sparse. The local follower limits the commit distance to 256 blocks, using the native light record suffix size as a resource bound. Delta mode bounds retained header bytes at 32 MiB per attempt. Only the finalized prefix advances the database. Delta sync authenticates each change through the next header, so the applied state ends at the finalized height minus one. Both replay modes execute up to the final block. Long batches compute display digests only at the end. State transition validation is unchanged. A finality witness can be newer than the block it finalizes.
 
@@ -52,9 +54,16 @@ Each header ID is computed from the exact packed header. The hash chain covers i
 
 The Wasm entry point uses operation 21 to begin range verification and operation 10 for a strict audit of every supplied signature. Both take the same chain, policy and anchor. Operation 11 checks the next header link. Operation 17 verifies the pending endpoint and reports whether the anchor can advance. Operation 12 verifies any outstanding endpoint before returning the finality result. Until that succeeds, returned header bytes are provisional. A failed verification discards the in-memory session.
 
-### Delta availability
+### Merged delta sync
 
-The browser requests individual deltas in batches. It does not yet import the native merged delta set or its attestation proof. The bridge overlaps two native reads within each batch and returns complete frames in order. If old deltas have been pruned, a 410 response at the start of the batch permits replay of up to 32 signed blocks at a time. The worker checks execution against the authenticated successor’s delta commitment, retries the delta feed and checkpoints the result. Bad bytes cannot trigger this fallback. Missing headers, mandatory joint certificates or missing blocks for a gap require another source. No provider checkpoint is imported.
+A fresh delta session looks up the newest eligible checkpoint. The read-only bridge uses the native delta-set-proof route and the private state-delta-stream WebSocket. Its binary response omits the redundant history and trailing stream. The PWA never opens the admin socket.
+
+1. [The build](../extract_proof.py) takes the pinned node’s `delta_proof::verify` and `snapshot::light_verify` code. The Wasm worker checks the producer history from the pinned genesis in an isolated temporary database. The proof binds the set identifier and its ending height to the authenticated reveal. A height advertised by the provider cannot authorize a checkpoint.
+2. [The importer](../src/merged.rs) checks the directory hash, reads every merged range starting at block 2 and reconstructs the exact UnixFS links from the received bytes. Native `apply_set_with_head_delta` checks the checkpoint block’s own delta against its successor. The importer checks the chain, head and consensus commitments and loads the producer authority for the tail.
+3. The successor starts the linked header range. The range must contain the exact proven reveal ID and establish newer finality. Only then can the worker apply the remaining individual deltas and commit one verified local snapshot. No speculative state is exported. In the Wasm interface operations 22, 23 and 24 take the pins and proof, signed successor and framed set respectively. Operation 18 abandons a pending import.
+4. A set that has already been pruned, exceeds the transport bound or lands during a producer change can be skipped. The worker tries at most four progressively earlier checkpoint candidates. Missing proof support or exhaustion returns to ordinary linked-header sync. Invalid proof, directory, file or header bytes stop verification. The full replay modes always execute from their own saved history or genesis.
+
+A saved delta session always extends its own finalized anchor. The bridge overlaps two native reads within each batch and returns complete frames in order. If individual deltas have been pruned, a 410 at the start of the batch permits replay of up to 32 signed blocks at a time. The worker checks execution against the authenticated successor’s delta commitment, retries the delta feed and checkpoints the result. Missing headers, required joint certificates or missing blocks for a gap require another source.
 
 The live store key includes the chain, policy and mode. File imports cannot seed these keys. Each strict IndexedDB transaction publishes the verified head, successor, finality record and new checkpoint or journal together. The first successful batch writes a checkpoint. Subsequent journals hold fewer than 32 blocks and less than 8 MiB, including authenticated successors for deltas or signed blocks for execution. A restart checks the checkpoint and replays this tail. A failed fetch discards any partially applied working state. Transport failures retry with bounded backoff. A validation failure stops sync, preserving the last durable state. Inspect the provider before selecting **Resume sync**. A stale writer cannot overwrite a newer transaction.
 
@@ -66,7 +75,9 @@ Use Node with Playwright Core and Chromium and WebKit for the developer tests. T
 node live/verify-native.mjs "$OUT/psinodew.wasm" "$INSTANCE/run/proof"
 node live/verify-corpus.mjs "$OUT/psinodew.wasm" corpus
 node --test pwa/*.test.mjs
+python3 -B live/node/test-bridge.py --socket "$SOCKET" --proof "$INSTANCE/run/proof"
 python3 -B live/node/test-batch.py
+python3 -B live/node/test-checkpoint.py
 PSINODEW_SOCKET="$SOCKET" node pwa/verify.mjs "$OUT/live" installed.json --live http://127.0.0.1:8774/
 ```
 
@@ -86,3 +97,14 @@ node live/browser-test.mjs http://127.0.0.1:8774/ before.json after.json webkit.
 The comparison harness limits only the discovery height for positive cases, allowing all three modes to compare with the same native state. Its negative cases alter one response or advertise an older head. The installed-app test uses the continuously advancing feed and cuts off the browser’s entire connection while leaving the producer running.
 
 Set `PSINODEW_EXPECT_BFT=1` for the quorum assertions. Also set `PSINODEW_EXPECT_ROTATION=1` for samples before and after replacement, or `PSINODEW_EXPECT_JOINT=1` if the first sample and its successor are both inside the joint interval. Use heights with direct proofs at the sampled block and its successor. The harness restores each mode independently from IndexedDB, then reopens it again after the handoff.
+
+### Check merged imports
+
+For a chain with at least two retained sets, use a native `bridge.py inspect` sample taken while its producer was live. Wait until the sample's successor has a direct finality proof. The test fixes only the height hint. It exercises a corrupt proof, a corrupt file, a missing set followed by an older valid set, and normal sync. It compares both roots with the sample and ensures a failed import leaves no saved head.
+
+```sh
+node live/browser-merged.mjs http://127.0.0.1:8775/ native.json chromium
+node live/browser-merged.mjs http://127.0.0.1:8775/ native.json webkit
+```
+
+Run `node live/verify-merged.mjs "$OUT/psinodew.wasm" CAPTURE` for offline verification. Supply the trusted `pin.json` and independently read `native.json` with height H, ID and both state roots. Save the raw proof before H+1 as `proof.bin` and the corresponding framed set through C as `set.bin`. Concatenate unmodified header responses for C+1 through H+1 into `headers.bin`, and delta responses for C+1 through H into `delta.bin`. Use a height where H+1 is directly certified and newer than the reveal. The test checks the native state, rejects invalid input and verifies that an abandoned import can start again.

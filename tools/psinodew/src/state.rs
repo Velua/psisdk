@@ -16,7 +16,7 @@ type Metadata = (
     Vec<Vec<u8>>,
 );
 
-fn status(db: &Database) -> Result<StatusRow> {
+pub(super) fn status(db: &Database) -> Result<StatusRow> {
     db.kv_get(StatusRow::DB, &psibase::status_key())
         .map_err(msg)?
         .ok_or_else(|| "Missing status row".into())

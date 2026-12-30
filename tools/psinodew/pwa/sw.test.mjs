@@ -127,17 +127,17 @@ test("only live installs can read the feed and never cache it",async()=>{
     await open.install();
     await open.activate();
     const first=env.requests.length;
-    for (const path of ["sync/status","sync/headers/2/20","sync/blocks/5/1","sync/delta/8/2"]) {
+    for (const path of ["sync/status","sync/headers/2/20","sync/blocks/5/1","sync/delta/8/2","sync/proof/1101","sync/set/1023"]) {
         env.origin.set(base+path,path);
         assert.equal(await (await open.read(base+path)).text(),path);
         assert(!open.cache().has(base+path));
     }
-    assert.equal(env.requests.length,first+4);
-    for (const path of ["native/admin/rs/status","sync/status?query=1","sync/blocks","sync/headers/2/1/extra"])
+    assert.equal(env.requests.length,first+6);
+    for (const path of ["native/admin/rs/status","sync/status?query=1","sync/blocks","sync/headers/2/1/extra","sync/proof/0","sync/set/1/x","sync/proof/23?q=1"])
         assert.equal((await open.read(base+path)).type,"error");
     assert.equal((await open.read(status,"POST")).type,"error");
     assert.equal((await open.read("https://remote.invalid/sync/status")).type,"error");
-    assert.equal(env.requests.length,first+4);
+    assert.equal(env.requests.length,first+6);
     env.setOnline(false);
     await assert.rejects(open.read(status),/origin offline/);
     assert.equal(await (await open.read()).text(),"live");

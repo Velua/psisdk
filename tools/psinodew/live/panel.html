@@ -12,13 +12,14 @@
 <small id="live-rule"></small>
 <button id="live-toggle" class="run">Pause sync</button>
 <details><summary>About this connection</summary>
-<p>This device checks every header link. During catch-up, one verified commit covers earlier blocks in the same chain. Producer changes are checked separately. BFT requires a quorum from each active group. CFT uses the producer’s signed commit height. A provider can delay or withhold newer blocks.</p>
+<p>For a fresh delta sync this device checks the signed checkpoint proof and the contents of every merged file. It checks every header link after that checkpoint. During catch-up, one verified commit covers earlier blocks in the same chain. Producer changes are checked separately. BFT requires a quorum from each active group. CFT uses the producer’s signed commit height. A provider can delay or withhold newer blocks.</p>
 <p>Each mode has its own saved history in IndexedDB. Closing the window pauses work. Browser storage can be evicted.</p>
 </details>
 </aside>
 <section class="panel">
 <div class="row"><h2>Local state</h2><span class="badge" role="status" id="live-state">Opening</span></div>
 <p id="live-message">Checking this device for a saved checkpoint…</p>
+<small id="live-merged" hidden></small>
 <dl class="stats">
 <div><dt>Applied block</dt><dd id="live-height">—</dd></div>
 <div><dt>Finalized block</dt><dd id="live-finalized">—</dd></div>

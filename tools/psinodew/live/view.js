@@ -6,7 +6,7 @@ if (network) {
     label("live-chain",network.chainId);
     label("live-policy",network.policy);
     const rules={
-        delta:"Apply authenticated changes without executing transactions. Each finalized header proves the previous block’s delta.",
+        delta:"Start from a verified merged checkpoint when available, then apply recent changes. Each finalized header proves the previous block’s delta.",
         full:"Execute every signed block, including transaction claim proofs, and check its state transition.",
         transition:"Verify signed headers and execute the same state transitions. Trust producers to check transaction claim proofs."
     };
@@ -36,6 +36,9 @@ if (network) {
     function showProof(data) {
         label("live-consensus",data.consensus?.toUpperCase()??"—");
         element("members").hidden=!data.signers;
+        element("live-merged").hidden=!data.merged;
+        if (data.merged) label("live-merged","Started from block "+data.merged.through.toLocaleString()+
+            " · "+data.merged.files+" merged files verified");
         element("handoff").hidden=!data.handoff;
         if (!data.signers) return;
         label("live-signers",data.signers.length+" of "+data.producers.length+" producers signed");
@@ -68,7 +71,9 @@ if (network) {
         element("live-state").className="badge "+(state==="synced"?"good":state==="error"?"bad":"");
         const time=data.verifiedAt ? new Date(data.verifiedAt).toLocaleString() : "";
         const notes={
-            checking:data.at ? (data.phase==="headers"?"Checking header links · block ":data.phase==="rebuild"?"Rebuilding pruned delta from signed block ":"Applying block ")+data.at+" of "+data.hint+"…":"Checking for finalized blocks…",
+            checking:data.phase==="proof"?"Verifying the checkpoint and producer history…":
+                data.phase==="set"?"Loading merged changes through block "+data.at.toLocaleString()+"…":
+                data.at ? (data.phase==="headers"?"Checking header links · block ":data.phase==="rebuild"?"Rebuilding pruned delta from signed block ":"Applying block ")+data.at+" of "+data.hint+"…":"Checking for finalized blocks…",
             restored:"Local checkpoint restored. Checking for new blocks…",
             offline:(data.id?"Showing saved progress. ":"")+"Sync will resume when the node is reachable.",
             paused:"Saved progress will be available on this device.",

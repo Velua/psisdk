@@ -1,5 +1,5 @@
 #[path = "native_bft.rs"]
-mod native_bft;
+pub(super) mod native_bft;
 
 use super::{hex, msg, Replay, Result};
 use psibase::{
@@ -20,7 +20,7 @@ use psinode_storage::{DatabaseConfig, OpenMode};
 use serde_json::{json, Value};
 use std::{collections::VecDeque, path::Path, rc::Rc};
 
-fn check_policy(consensus: &Consensus) -> Result<()> {
+pub(super) fn check_policy(consensus: &Consensus) -> Result<()> {
     if consensus.aggregateFinality.is_some() {
         return Err("Aggregate finality is unsupported".into());
     }
