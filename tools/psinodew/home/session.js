@@ -1,7 +1,7 @@
 // Local fork only. There is no Vault enrollment, network login or production
 // session. A new fork gets two nonextractable test signing keys. The ledger's
 // initial block contains only the matching public keys.
-async function createSessions({chainId,root,hostApps,bootstrap,submit}) {
+async function createSessions({chainId,root,hostApps,providers=hostApps,bootstrap,submit,readEvents}) {
     const {newActor,signAction}=createTestWallet();
     const accounts=["alicebob","carolbob"];
     // Numbers use the pinned account-codec and PSIO methodToNumber.
@@ -40,9 +40,9 @@ async function createSessions({chainId,root,hostApps,bootstrap,submit}) {
     const json=(data,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"no-store"}});
     const forbidden=()=>new Response("Test account scope refused",{status:403});
     const label=location.protocol+"//";
-    const origins=["home","tokens","fuel","roles","key-roots","common-api","auth-sig","accounts","transact","nft","ipfs","profiles","appstore","supervisor","branding"].map(a=>label+a+"."+root).join(" ");
+    const origins=providers.map(a=>label+a+"."+root).join(" ");
     function page(frame) {
-        const ancestors=frame?label+"home."+root+" "+label+"tokens."+root:"'none'";
+        const ancestors=frame?hostApps.map(app=>label+app+"."+root).join(" "):"'none'";
         const csp="default-src 'none';script-src 'self' 'wasm-unsafe-eval';base-uri 'none';form-action 'none';frame-ancestors "+ancestors+";connect-src 'self' "+origins+";style-src 'unsafe-inline'";
         return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><title>PsiDE test network</title>
             <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -91,11 +91,16 @@ async function createSessions({chainId,root,hostApps,bootstrap,submit}) {
             return page(path==="/host.html");
         if(!path.startsWith("/sandbox/"))return null;
         if(!ctrl(r))return forbidden();
-        if(path==="/sandbox/session"&&method==="GET"&&r.mode!=="navigate") return json({user,accounts,token,height:head.height});
+        if(path==="/sandbox/session"&&method==="GET"&&r.mode!=="navigate") return json({user,accounts,token,height:head.height,hostApps,providers});
+        if(path==="/sandbox/events" && method==="GET" && !r.search && r.mode!=="navigate" && signed(r)) {
+            // Never put event data in a cross-document notification. The current
+            // actor and committed block are determined here, not by the caller.
+            return json(readEvents({blockId:head.blockId,user}));
+        }
         if(method!=="POST"||r.body.byteLength>65536||!signed(r))return forbidden();
         const done=queue.then(()=>write(r));
         queue=done.catch(()=>{});
         return done;
     }
-    return {handle,visitor,select};
+    return {handle,visitor,select,accounts};
 }

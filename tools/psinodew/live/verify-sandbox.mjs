@@ -3,19 +3,23 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {join} from "node:path";
+import {brotliDecompressSync} from "node:zlib";
 import {newActor,signAction} from "../home/test-wallet.mjs";
 
 const hex=s=>Buffer.from(s,"hex");
-function request(w,account,target,body="",user,status=200) {
-    const method=target==="/graphql"?"POST":"GET";
-    const meta=Buffer.from(JSON.stringify({account,method,target,user,contentType:"application/graphql"}));
+function call(w,metadata,body="") {
+    const meta=Buffer.from(JSON.stringify(metadata));
     const size=Buffer.alloc(4);
     size.writeUInt32LE(meta.length);
     const response=w(43,Buffer.concat([size,meta,Buffer.from(body)]));
     const split=4+response.readUInt32LE();
     const info=JSON.parse(response.subarray(4,split));
+    return {info,bytes:response.subarray(split)};
+}
+function request(w,account,target,body="",user,status=200) {
+    const method=target==="/graphql"?"POST":"GET";
+    const {info,bytes}=call(w,{account,method,target,user,contentType:"application/graphql"},body);
     assert.equal(info.status,status);
-    const bytes=response.subarray(split);
     if(method==="GET") return bytes;
     assert.equal(info.compiled,true);
     assert.equal(info.contentType,"application/json");
@@ -36,24 +40,75 @@ function hydrate(w,root) {
         "alicebob");
     const seen=new Set();
     let bytes=0;
-    for (;;) {
-        let answer;
-        try { answer=cards(); }
-        catch(e) {
-            const cid=e.message.match(/^Missing verified chunk (bafkrei[a-z2-7]{52})$/)?.[1];
-            if(!cid || seen.has(cid)) throw e;
-            seen.add(cid);
-            const leaf=readFileSync(join(root,cid));
-            const mounted=w(49,leaf);
-            assert.deepEqual(mounted,{cid,bytes:leaf.length});
-            bytes+=leaf.length;
-            continue;
+    const run=fn=>{
+        for (;;) {
+            try {return fn();}
+            catch(e) {
+                const cid=e.message.match(/^Missing verified chunk (bafkrei[a-z2-7]{52})$/)?.[1];
+                if(!cid || seen.has(cid)) throw e;
+                seen.add(cid);
+                const leaf=readFileSync(join(root,cid));
+                const mounted=w(49,leaf);
+                assert.deepEqual(mounted,{cid,bytes:leaf.length});
+                bytes+=leaf.length;
+            }
         }
-        assert.equal(answer.errors,undefined);
-        assert.ok(answer.data.apps.edges.length>0);
-        assert.deepEqual(cards(),answer);
-        return {leaves:seen.size,bytes,cards:answer.data.apps.edges.length};
+    };
+    const answer=run(cards);
+    assert.equal(answer.errors,undefined);
+    assert.ok(answer.data.apps.edges.length>0);
+    assert.deepEqual(cards(),answer);
+    const catalog={leaves:seen.size,bytes,cards:answer.data.apps.edges.length};
+    // Compare the store's output to independent Files resolution and
+    // a separate Brotli implementation. Never instantiate the signer.
+    const {sites}=w(44,Buffer.from(JSON.stringify(["tokens","verify-384"])));
+    const listings={};
+    for(const [app,kind,path,type,limit] of [
+        ["tokens","icon","/listing/appstore/img/icon.svg","image/svg+xml",3072],
+        ["tokens","banner","/listing/appstore/img/banner.svg","image/svg+xml",6144],
+        ["verify-384","signer","/signer.wasm","application/wasm",1<<20],
+    ]){
+        const file=sites[app].files.find(f=>f.path===path);
+        assert.equal(file.chunks.length,1);
+        assert.match(file.cid,/^bafkrei[a-z2-7]{52}$/);
+        const raw=readFileSync(join(root,file.cid));
+        const expected=file.encoding==="br"?brotliDecompressSync(raw,{maxOutputLength:limit}):raw;
+        const ask={account:"appstore",method:"GET",target:"/listing/"+app+"/"+kind};
+        const res=run(()=>call(w,ask));
+        assert.equal(res.info.status,200,ask.target);
+        assert.equal(res.info.contentType,type);
+        assert.ok(res.bytes.equals(expected),ask.target);
+        const headers=res.info.headers;
+        assert.equal(headers.ETag,'"'+file.cid+'"');
+        assert.equal(headers["Cache-Control"],"no-cache");
+        assert.equal(headers["X-Content-Type-Options"],"nosniff");
+        assert.match(headers["Content-Security-Policy"],/sandbox; default-src 'none'/);
+        const unchanged=call(w,{...ask,ifNoneMatch:"W/"+headers.ETag});
+        assert.equal(unchanged.info.status,304);
+        assert.equal(unchanged.bytes.length,0);
+        // A proxy has no access to the app's active content. The only SVG
+        // exception comes from a real browser image request.
+        const proxied={...ask,via:"home"};
+        assert.equal(call(w,proxied).info.status,403);
+        const image=call(w,{...proxied,picture:true});
+        if(type==="image/svg+xml"){
+            assert.equal(image.info.status,200);
+            assert.equal(image.info.headers.Vary,"Sec-Fetch-Dest");
+            assert.equal(image.info.headers["Content-Security-Policy"],"sandbox; default-src 'none'");
+            assert.equal(image.info.headers["X-Content-Type-Options"],"nosniff");
+            assert.ok(image.bytes.equals(expected));
+        } else assert.equal(image.info.status,403);
+        listings[ask.target]={bytes:res.bytes.length,storedBytes:raw.length,cid:file.cid};
     }
+    for(const path of ["tokens/shot/1","tokens/shot/6","tokens/signer","alicebob/icon",
+                        "tokens/shot/7","tokens/shot/01","tokens/icon/extra","tokens/secret"])
+        run(()=>request(w,"appstore","/listing/"+path,"",undefined,404));
+    // Unknown targets and unsupported site encodings are handled by
+    // each registered guest. Neither path invokes the App Store.
+    run(()=>request(w,"tokens","/invalid","",undefined,406));
+    run(()=>request(w,"tokens","/listing/tokens/icon","",undefined,406));
+    run(()=>request(w,"branding","/network_logo","",undefined,404));
+    return {...catalog,listings};
 }
 
 export async function verifySandbox(w,reopen,native) {
@@ -67,7 +122,21 @@ export async function verifySandbox(w,reopen,native) {
         },name);
     }
     fails("push before fork",()=>w(45),/phase/);
-    fails("unknown route",()=>request(w,"tokens","/invalid"),/route/);
+    const schema=call(w,{account:"transact",method:"GET",target:"/pql-schema",via:"home"});
+    assert.equal(schema.info.status,200);
+    assert.equal(schema.info.headers["Content-Disposition"],"attachment");
+    assert.equal(schema.info.contentType,"application/octet-stream");
+    assert.ok(schema.bytes.length>0);
+    const icon={method:"GET",account:"appstore",target:"/listing/tokens/icon"};
+    fails("node local",()=>call(w,{...icon,account:"x-http"}),/account/);
+    fails("common proxy",()=>call(w,{...icon,target:"/common/chainid",via:"home"}),/proxy/);
+    fails("listing POST",()=>call(w,{...icon,method:"POST"}),/route/);
+    fails("listing header",()=>call(w,{...icon,ifNoneMatch:"x\ny"}),/header/);
+    for(const target of ["/listing/tokens/../icon","/listing/%74okens/icon","//example.test",
+                         "/%2e%2e","/common/set-host-cookie","/_node/info","/native/admin",
+                         "/proxy/home/icon","/.well-known/apps","/push_transaction","/login",
+                         "/sandbox/reset","/test%2fpath","/a\\b","/events","/sync"])
+        fails("invalid "+target,()=>call(w,{...icon,target}),/route/);
     assert.equal(request(w,"tokens","/graphql","{headBlock}").data.headBlock,native.height);
     assert.equal(request(w,"accounts","/common/account-exists?name=alicebob").toString(),"false");
     assert.equal(request(w,"accounts","/common/account-exists?name=carolbob").toString(),"false");
@@ -101,6 +170,10 @@ export async function verifySandbox(w,reopen,native) {
     for(const viewer of [undefined,"carolbob"])
         assert.match(balance(w,token,"alicebob",viewer).errors[0].message,/permission denied/);
 
+    const query='{address(tokenId:'+token+',trustee:"alicebob",beneficiary:"alicebob",kind:0,tag:0){amount}}';
+    const proxied=call(w,{method:"POST",account:"tokens",target:"/graphql",user:"alicebob",via:"home"},query);
+    assert.match(JSON.parse(proxied.bytes).errors[0].message,/permission denied/);
+
     const sign=(key,head,overrides={})=>signAction(key,{
         ...head,headId:head.blockId,...seed.sample,data:hex(seed.sample.data),...overrides
     });
@@ -114,6 +187,26 @@ export async function verifySandbox(w,reopen,native) {
     fails("wrong signer",()=>w(45,wrong),/key|sign|auth|claim/i);
     assert.deepEqual(balances(w,token),before);
     const sent=w(45,signed);
+    const events=(w,user,blockId=sent.blockId)=>w(50,Buffer.from(JSON.stringify({user,blockId})));
+    const [anon,alice,carol]=[undefined,"alicebob","carolbob"].map(user=>events(w,user));
+    assert.deepEqual(anon.events,sent.events);
+    assert.deepEqual(anon.eventServices,["transact"]);
+    assert.equal(anon.events.length,1);
+    assert.ok(anon.events[0].includes(sent.blockId));
+    for(const visitor of [anon,alice,carol]){
+        assert.equal(visitor.blockId,sent.blockId);
+        assert.equal(visitor.height,sent.height);
+        assert.equal(visitor.headTime,sent.headTime);
+        assert.equal(visitor.events.at(-1),anon.events[0]);
+    }
+    assert.deepEqual(alice.eventServices,["tokens","transact"]);
+    assert.deepEqual(carol.eventServices,alice.eventServices);
+    assert.equal(alice.events.length,3);
+    assert.equal(carol.events.length,2);
+    assert.equal(alice.events[0],carol.events[0]);
+    assert.ok(!carol.events.includes(alice.events[1]));
+    fails("stale event cursor",()=>events(w,"alicebob",seed.blockId),/Stale event/);
+    fails("unknown visitor",()=>events(w,"prod"),/Unknown test visitor/);
     const journal=hex(sent.journalHex);
     fails("old reference",()=>w(45,signed),/private head/);
     fails("journal as new request",()=>w(45,journal),/one signed test/);
@@ -131,11 +224,16 @@ export async function verifySandbox(w,reopen,native) {
     assert.equal(replay.id,sent.id);
     assert.equal(replay.blockId,sent.blockId);
     assert.deepEqual(restored(48),roots);
+    assert.deepEqual(events(restored),anon);
+    assert.deepEqual(events(restored,"alicebob"),alice);
+    assert.deepEqual(events(restored,"carolbob"),carol);
     assert.deepEqual(balances(restored,token),after);
     // Signing for the restored private head still works.
     const continuation=restored(45,await sign(a,replay));
     assert.equal(continuation.height,roots.height+1);
+    fails("expired event cursor",()=>events(restored,"alicebob"),/Stale event/);
     assert.deepEqual(balances(restored,token),["980000","20000"]);
     return {token,before,after,cache,roots,reloaded:true,continuedAt:continuation.height,
+        eventCounts:{public:anon.events.length,from:alice.events.length,to:carol.events.length},
         transactionBytes:signed.length,journalBytes:journal.length,rejected};
 }

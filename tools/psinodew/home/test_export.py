@@ -51,10 +51,43 @@ class ExportTests(unittest.TestCase):
         self.assertEqual(dict(SiteChunks(self.root).items()),
                          {raw_cid(b):b for b in [first,b'last',b'']})
 
+    def test_endpoint_discovery(self):
+        with ZipFile(self.root/'network.psi','w') as pkg:
+            pkg.writestr('meta.json',json.dumps({
+                'scope':'network',
+                'accounts':['reserved','museum','library'],
+                'services':['library+1','library','chain-only+255'],
+                'exports':[{'name':'external-alias','service':'service-only+2'}]
+            }))
+            pkg.writestr('site/museum/index.html',b'')
+            pkg.writestr('site/2nd-app/client/client-plugin.wasm',b'')
+        with ZipFile(self.root/'local.psi','w') as pkg:
+            pkg.writestr('meta.json',json.dumps({'scope':'local','services':['x-admin']}))
+            pkg.writestr('data/x-admin/index.html',b'')
+        with ZipFile(self.root/'extra.psi','w') as pkg:
+            pkg.writestr('site/museum/style.css',b'')
+        self.assertEqual(export.discover_apps(self.root),
+                         ['2nd-app','chain-only','library','museum','service-only'])
+
+    def test_invalid_providers(self):
+        for account in ['hi.test','../app','new--app','-bad','new-','UPPER','z'*25,
+                        'one+0','one+01','one+256','one+1+2','one+foo']:
+            with self.subTest(account=account):
+                with ZipFile(self.root/'invalid.psi','w') as pkg:
+                    pkg.writestr('meta.json',json.dumps({'scope':'network','services':[account]}))
+                with self.assertRaises(ValueError):
+                    export.discover_apps(self.root)
+        with ZipFile(self.root/'invalid.psi','w') as pkg:
+            pkg.writestr('meta.json',json.dumps({'scope':'local'}))
+            pkg.writestr('site/x-node/index.html',b'fixture')
+        with self.assertRaisesRegex(ValueError,'Node-local'):
+            export.discover_apps(self.root)
+
     def test_roots_manifest_and_repeat(self):
         root=self.root
         with ZipFile(root/'test.psi','w') as package:
             package.writestr('site/home/index.html',b'fixture')
+            package.writestr('site/new-app/index.html',b'fixture')
         (root/'worker.js').write_bytes(b'')
         (root/'test-host.js').write_bytes(b'fixture')
         (root/'assets.mjs').write_bytes(b'export {serveSite};')
@@ -69,6 +102,14 @@ class ExportTests(unittest.TestCase):
         first=export.export(*args)
         self.assertEqual(first['files'],first['changed'])
         self.assertEqual(export.export(*args)['changed'],0)
+        configuration=[]
+        for script in ['home/_node/start.js','home/sw.js','frame/sw.js','supervisor/sw.js']:
+            prelude=(out/script).read_text().splitlines()[0]
+            config=json.loads(prelude.removeprefix('const PIN=').removesuffix(';'))
+            self.assertEqual(config['apps'],['home','new-app'])
+            self.assertEqual(config['core'],['home','supervisor','vault','common-api'])
+            configuration.append(config)
+        self.assertTrue(all(value==configuration[0] for value in configuration))
         self.assertTrue((out/'supervisor/_node/test-host.js').is_file())
         self.assertFalse((out/'frame/_node/test-host.js').exists())
         self.assertFalse((out/'home/_node/test-host.js').exists())

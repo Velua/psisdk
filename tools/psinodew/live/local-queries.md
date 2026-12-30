@@ -16,13 +16,30 @@ These operations require a completed head and no pending checkpoint import, expo
 
 | Op | Input | Result |
 | --- | --- | --- |
-| 43 | Metadata with `account`, `target`, `method`, optional `contentType` and trusted `user`, plus body | Local HTTP response with `status`, `contentType`, `compiled`, `height`, `id`, `sandbox` and body |
+| 43 | Metadata with `account`, `target`, `method`, optional `contentType`, `ifNoneMatch` and trusted `user`, `via`, `picture`, plus body | Local HTTP response with `status`, `contentType`, `headers`, `compiled`, `height`, `id`, `sandbox` and body |
 | 44 | JSON array of application account names | Site catalog from the signed base |
 | 45 | Packed `SignedTransaction` without subjective data | Accepted private revision, trace and journal bytes |
 | 46 | JSON with `alicebob` and `carolbob` P-256 public keys as hex DER SPKI | Private fixture revision and signing metadata |
 | 47 | The bytes decoded from `journalHex` of an accepted push | Replayed private revision |
 | 48 | Empty | Native diagnostic roots of the private revision |
 | 49 | One raw Files leaf | Its canonical `cid` and byte count |
+| 50 | JSON with `blockId` and optional trusted `user` | Audience-filtered event bodies for the current private block |
+
+## Registered routes
+
+After verified static site resolution, the broker can send a GET with the app account and canonical path plus query string to operation 43. The registered guest chooses which routes exist. For example, App Store handles `/listing/tokens/icon`, selects the file, validates the listing and decides whether to return the icon or a conditional response. Missing verified leaves follow the same operation 49 retry flow as queries.
+
+Operation 43 refuses node and broker routes, nested proxies, path traversal, node-local services and GET bodies. The fixed Common API routes provide the checker list, signing head, chain ID and account existence. POST is limited to `/pql` and `/graphql`. Execution uses the native RPC database mode with sockets disabled. A query cannot advance the head.
+
+Derive `via` from the calling app's origin for cross-app requests. That removes the visitor before dispatch. Set `picture` only when the browser itself reports an image destination. Proxying serves only allowed data types, including SVG for that image destination, and forces download for binary or ZIP responses. Local documents and scripts belong to the verified static site. A direct signer response carries Wasm bytes and requires a separate decision by the caller before execution.
+
+The input field `ifNoneMatch` carries the validator. Forward the returned `headers` with the content type and status. These preserve ETag and Cache-Control, apply the local sandbox and nosniff policies, and set Vary or Content-Disposition where needed. Use an empty HTTP body for 304.
+
+## Local event delivery
+
+After each private block the worker applies the native UI event validator to service emissions in order, then appends the native public block event. Operations 45 through 47 return the public `events` as hex-encoded PSSZ `UiEventBody` records. Operation 50 returns the same public stream plus the service events whose readers include the broker-authenticated visitor. The accompanying `eventServices` is a sorted set of names. Use the event bodies for ordering and type masks.
+
+A broker can push that stream after the journal write succeeds. It must derive `user` from the subscriber's session, never from the subscription payload. The worker retains only the most recent block's events. On a stale cursor reset the subscription and refresh the affected queries. A reload can reproduce those events through private journal replay. Historical network deltas alone do not contain a live event stream.
 
 ## Scope of the private fork
 
@@ -41,4 +58,4 @@ node live/verify-merged.mjs /path/to/psinodew.wasm /path/to/capture --sandbox \
     --cid-cache /path/to/home/sync/cid
 ```
 
-The test verifies the native reference roots, creates ephemeral browser-compatible test keys, exercises queries under different visitors, checks refusal cases, transfers one token, reloads from the signed checkpoint, compares block IDs and state roots, and submits a further signed transfer. With the cache present it also exercises the App Store card query, retries missing leaves and checks that materializing them leaves the objective roots unchanged. Run without either flag for the standard signed snapshot and merged-delta regression.
+The test verifies the native reference roots, creates ephemeral browser-compatible test keys, exercises queries under different visitors, checks refusal cases, transfers one token, reloads from the signed checkpoint, compares block IDs, state roots and audience-filtered events, and submits a further signed transfer. With the cache present it also exercises the App Store card query, retries missing leaves and checks that materializing them leaves the objective roots unchanged. It compares the Tokens icon and banner and the verify-384 signer against independent Files resolution and Brotli decoding and verifies both conditional responses and proxy restrictions. This capture contains no screenshots, so the screenshot cases cover missing images and invalid numbers. Run without either flag for the standard signed snapshot and merged-delta regression.

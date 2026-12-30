@@ -16,7 +16,7 @@ const profile=await mkdtemp(join(tmpdir(),"psinodew-browser-"));
 await mkdir(dest,{recursive:true});
 const server=spawn("python3",["-B",fileURLToPath(new URL("test-static.py",import.meta.url)),
     "--root",folder,"--port","0"],{stdio:["ignore","pipe","inherit"]});
-const observations={browser,base:null,runs:[],writes:[],errors:[]};
+const observations={browser,base:null,runs:[],writes:[],errors:[],subscriptions:[],sockets:0,outsideRequests:0};
 let context,page,stats,host;
 const installedScripts=new Set();
 const wallet=()=>page.frameLocator('iframe[data-app="tokens"]');
@@ -26,6 +26,7 @@ async function snap(name) {
     await page.screenshot({path:join(dest,name+".png")});
 }
 function attach(p) {
+    p.on("websocket",()=>observations.sockets++);
     p.on("pageerror",e=>observations.errors.push(e.message.slice(0,160)));
     p.on("response",async r=>{
         const url=new URL(r.url());
@@ -43,6 +44,10 @@ function attach(p) {
         }
         if(url.pathname.startsWith("/sync/cid/"))stats.leaves++;
         if(url.pathname==="/pql" && r.status()===200 && r.fromServiceWorker())stats.localPql++;
+        if(url.pathname==="/sandbox/events" && r.status()===200 && r.fromServiceWorker()) {
+            const {height,blockId,eventServices,events}=await r.json();
+            observations.subscriptions.push({height,blockId,eventServices,events:events.length});
+        }
         if(url.pathname==="/sandbox/submit") {
             assert.equal(r.status(),200);
             assert(r.fromServiceWorker());
@@ -62,12 +67,25 @@ async function launch(offline,path) {
         viewport:{width:1240,height:830}
     });
     context.setDefaultTimeout(18000);
+    const root=new URL(host);
+    const suffix=root.host.slice(root.host.indexOf("."));
+    context.on("request",req=>{
+        const u=new URL(req.url());
+        if (["http:","https:"].includes(u.protocol) &&
+            (u.protocol!==root.protocol || !u.host.endsWith(suffix))) observations.outsideRequests++;
+    });
     page=context.pages()[0];
     attach(page);
     context.on("page",attach);
     const r=await page.goto(host+path,{waitUntil:"domcontentloaded"});
     assert.equal(r.status(),200);
     if(offline) assert(r.fromServiceWorker());
+    assert.equal(r.headers()["permissions-policy"],"publickey-credentials-get=(), publickey-credentials-create=()");
+    if(browser==="chromium") {
+        const policy=await page.evaluate(()=>["publickey-credentials-get","publickey-credentials-create"].map(
+            key=>document.featurePolicy.allowsFeature(key)));
+        assert.deepEqual(policy,[false,false]);
+    }
 }
 async function verify(name,balance) {
     await actor(name).waitFor();
@@ -95,7 +113,8 @@ async function change(from,to) {
         await page.locator("#user").waitFor();
         assert.equal(await page.locator("#user").inputValue(),from);
         await page.locator("#user").selectOption(to);
-        await button(page,"Open Wallet").click();
+        await button(page,"Open Home").click();
+        await page.locator('button[data-key="tokens"]').first().click();
         return;
     }
     await actor(from).click();
@@ -105,6 +124,36 @@ async function change(from,to) {
     await chooser.waitForURL(url=>url.hostname.startsWith("supervisor.") && url.pathname==="/switch.html");
     await button(chooser,"Switch to @"+to).click();
     await actor(to).waitFor();
+}
+async function catalog(ledger) {
+    const app=page.frameLocator('iframe[data-app="appstore"]');
+    const title=app.getByText("Wallet",{exact:true}).first();
+    await title.waitFor();
+    await actor("alicebob").waitFor();
+    const logo=app.locator('img[src^="/listing/tokens/icon"]').first();
+    await logo.evaluate(img=>img.decode());
+    assert(await logo.evaluate(img=>img.naturalWidth>0));
+    await snap("05-appstore");
+    await title.click();
+    await app.getByText("@tokens",{exact:true}).first().waitFor();
+    await app.getByText("What you can do",{exact:true}).first().waitFor();
+    await page.waitForURL(url=>url.pathname==="/@appstore/app/tokens");
+    await snap("06-listing");
+    observations.listing=await logo.evaluate(async img=>{
+        const banner=new URL(img.src);
+        banner.pathname="/listing/tokens/banner";
+        const r=await fetch(banner);
+        const data=await r.arrayBuffer();
+        return {status:r.status,bytes:data.byteLength,type:r.headers.get("content-type"),
+            origin:r.headers.get("X-Psinodew"),height:Number(r.headers.get("Psibase-Block"))};
+    });
+    assert.equal(observations.listing.status,200);
+    assert.equal(observations.listing.origin,"local");
+    assert(observations.listing.bytes>0);
+    assert.match(observations.listing.type,/^image\//);
+    assert.equal(observations.listing.height,ledger.at(-1).number);
+    assert.deepEqual(await saved(),ledger);
+    console.log("Offline App Store listing at",observations.listing.height);
 }
 async function saved() {
     return page.evaluate(async()=>{
@@ -157,6 +206,19 @@ try {
     await verify("alicebob","96.0000");
     await snap("04-reopened");
     assert.deepEqual(await saved(),second);
+    await launch(true,"@appstore/");
+    await catalog(second);
+    assert.equal(observations.sockets,0);
+    assert.equal(observations.outsideRequests,0);
+    for(const {height,blockId} of observations.writes) {
+        const received=observations.subscriptions.filter(row=>row.blockId===blockId);
+        assert(received.length>0,"Missing event push at "+height);
+        for(const row of received) {
+            assert.equal(row.height,height);
+            assert.equal(row.events,3);
+            assert.deepEqual(row.eventServices.slice().sort(),["tokens","transact"]);
+        }
+    }
     assert.equal(observations.writes.length,2);
     assert.deepEqual(observations.writes.map(({blockId})=>blockId),second.slice(1).map(b=>b.id));
     for(const run of observations.runs) {

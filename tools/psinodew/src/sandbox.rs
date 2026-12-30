@@ -18,6 +18,7 @@ use psinode_native::{
     native_functions::claim_gas_record,
     prover::FixedProver,
     transaction_context::TransactionContext,
+    ui_events::{self, Audience, CheckedEvent},
 };
 use serde_json::{json, Value};
 use std::rc::Rc;
@@ -30,6 +31,7 @@ pub(super) struct Fork {
     pub signing: SigningHead,
     checker: Checksum256,
     token: u32,
+    events: Vec<CheckedEvent>,
 }
 
 // Sandbox setup admits only a fixed, closed list of calls. Every user
@@ -200,21 +202,6 @@ pub(super) fn advance(
             run
         };
         ran.map_err(msg)?;
-        let mut events = Vec::new();
-        for event in bc
-            .events
-            .borrow()
-            .iter()
-            .filter(|e| e.service == account!("tokens"))
-        {
-            use psinode_native::ui_events::{check_event, Audience};
-            if let Some(checked) = check_event(event.service, event.kind, &event.event) {
-                if matches!(checked.audience, Audience::Public) {
-                    events.push(hex(&checked.body));
-                }
-            }
-        }
-        result["events"] = json!(events);
         result["traceHex"] = json!(hex(&psio::to_pssz(&trace)));
         result["trace"] = serde_json::to_value(trace).map_err(msg)?;
         (old.checker, old.token)
@@ -256,18 +243,83 @@ pub(super) fn advance(
     result["refBlockIndex"] = json!(signing.refBlockIndex);
     result["claimBudget"] = json!(signing.signature_budget(1));
     result["taposHeadHex"] = json!(hex(&psio::to_pssz(&signing)));
-    Ok((
-        Fork {
-            head: revision,
-            signing,
-            token,
-            checker,
-        },
-        result,
-    ))
+    // Match the native hub's order. Only validated service emissions
+    // survive, followed by the node's public transact event.
+    let header = &bc.current.borrow().header;
+    let block = ui_events::PublishedBlock {
+        block_num: header.blockNum,
+        block_id: id,
+        previous: header.previous,
+        time_us: psinode_native::block_context::block_micros(time),
+        producer: header.producer,
+        commit_num: header.commitNum,
+        events: std::mem::take(&mut *bc.events.borrow_mut()),
+    };
+    let mut events: Vec<_> = block
+        .events
+        .iter()
+        .filter_map(|e| ui_events::check_event(e.service, e.kind, &e.event))
+        .collect();
+    events.push(ui_events::block_event(&block));
+    let fork = Fork {
+        head: revision,
+        signing,
+        token,
+        checker,
+        events,
+    };
+    fork.add_events(None, &mut result);
+    Ok((fork, result))
 }
 
 impl Fork {
+    fn add_events(&self, user: Option<AccountNumber>, out: &mut Value) {
+        let mut bodies = Vec::new();
+        let mut services = std::collections::BTreeSet::new();
+        for event in &self.events {
+            let allowed = match &event.audience {
+                Audience::Public => true,
+                Audience::Readers(readers) => {
+                    user.is_some_and(|user| readers.contains(&user.value))
+                }
+                Audience::Nobody => false,
+            };
+            if allowed {
+                bodies.push(hex(&event.body));
+                services.insert(AccountNumber::new(event.service).to_string());
+            }
+        }
+        out["events"] = json!(bodies);
+        out["eventServices"] = json!(services);
+    }
+    // The broker supplies an authenticated visitor bound to this fork.
+    // Retain exactly the last block. An older request must reset, never
+    // attach a newer block's events to an old height.
+    pub(super) fn events_for(&self, input: &[u8]) -> Result<Vec<u8>> {
+        if input.len() > 1024 {
+            return Err("Invalid event request".into());
+        }
+        let spec: Value = serde_json::from_slice(input).map_err(msg)?;
+        let id = hex(&self.signing.refBlockId);
+        if spec["blockId"].as_str() != Some(&id) {
+            return Err("Stale event cursor".into());
+        }
+        let user = match &spec["user"] {
+            Value::Null => None,
+            Value::String(name) => {
+                let account = AccountNumber::from_exact(name).map_err(msg)?;
+                if !matches!(account, FROM | TO) {
+                    return Err("Unknown test visitor".into());
+                }
+                Some(account)
+            }
+            _ => return Err("Invalid event visitor".into()),
+        };
+        let mut reply = json!({"blockId":id,"height":self.signing.headNum,"headTime":self.signing.headTime.ticks()});
+        self.add_events(user, &mut reply);
+        serde_json::to_vec(&reply).map_err(msg)
+    }
+
     pub(super) fn roots(&self, r: &Replay) -> Result<Vec<u8>> {
         let _scan = super::Scan::begin();
         let sum =

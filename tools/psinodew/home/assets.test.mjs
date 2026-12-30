@@ -43,6 +43,7 @@ test("verify the content-addressed cache once for hydration and again on offline
     assert.equal(common.headers.get("X-Psinodew-CID"),data);
     assert.equal(await common.text(),"data");
     assert.equal(await (await serveSite(catalog,"home","/@tokens",{cache})).text(),"body");
+    assert.equal((await serveSite(catalog,"home","/application-data",{cache,spa:false})).status,404);
     for(const path of ["/_csp","/_spa","/missing.html"]) {
         assert.equal((await serveSite(catalog,"home",path,{cache})).status,404);
     }

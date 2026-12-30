@@ -28,6 +28,7 @@ test("browser test identities stay local and only the current actor may send thr
                     keys=publicKeys;
                     return head;
                 },
+                readEvents:({blockId,user})=>({blockId,user}),
                 submit:async signed=>{
                     // Verify the host signed this exact transaction for the local block.
                     const view=new DataView(signed.buffer,signed.byteOffset);
@@ -54,6 +55,12 @@ test("browser test identities stay local and only the current actor may send thr
             const send={user:"alicebob",sender:"655185391661350912",service:"2280627857514299392",method:"8637904085296611328",data:[0,2,3]};
             const req=(body,path="/sandbox/submit")=>({...get,path,method:"POST",
                 headers:[["Authorization","Bearer "+session.token]],body:new TextEncoder().encode(JSON.stringify(body)).buffer});
+            const events={...get,path:"/sandbox/events",headers:req(send).headers};
+            check((await sessions.handle({...events,headers:[]})).status===403,"events require an active session");
+            check((await sessions.handle({...events,caller:"home"})).status===403,"event call from app");
+            check((await sessions.handle({...events,search:"?user=carolbob"})).status===403,"no actor selection");
+            const result=await (await sessions.handle(events)).json();
+            check(result.user==="alicebob" && result.blockId===head.blockId,"actor-bound event head");
             for(const refused of [{...req(send),caller:"tokens"},{...req(send),headers:[]},
                 req({...send,user:"carolbob"}),req({...send,sender:"1"}),req({...send,service:"2"}),
                 req({...send,method:"3"}),req({...send,data:[-1]})])
@@ -62,6 +69,7 @@ test("browser test identities stay local and only the current actor may send thr
             check((await sessions.handle(req(send))).ok&&posts===1,"one authorized signature");
             check((await sessions.handle(req({from:"alicebob",to:"carolbob"},"/sandbox/switch"))).ok,"switch");
             check((await sessions.handle(req(send))).status===403&&posts===1,"old capability refused");
+            check((await sessions.handle(events)).status===403,"old event subscription refused");
             const reopened=await createSessions(options);
             check(reopened.visitor({app:"home",caller:"home"})==="carolbob","current actor restored");
             check((await reopened.handle(req(send))).status===403,"old session not restored");

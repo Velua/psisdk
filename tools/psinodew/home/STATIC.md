@@ -4,17 +4,25 @@ This export boots a **test fork** at one signed checkpoint. Use a separate origi
 
 ## Try it
 
-Visit the Home origin at `/_node/install`. The first run loads the validator, verifies the signed snapshot, caches the deployed files, and registers a service worker on each required origin. Wait for **Ready to use offline**. Choose a test account and **Open Wallet**, or select **Open Home** and then Wallet. The initial 100.0000 test tokens belong to `alicebob`. Try sending some to `carolbob`.
+Visit the Home origin at `/_node/install`. The first run loads the validator, verifies the signed snapshot, caches the deployed files, and registers a service worker on each required origin. Wait for **Ready to use offline**. Choose a test account and **Open Home**. Open Wallet to send test tokens, or App Store to browse the verified catalog. The initial 100.0000 test tokens belong to `alicebob`. Try sending some to `carolbob`.
 
 In Chromium, open Home’s account menu and select the other name. The Supervisor window asks for confirmation. If a browser partitions popup storage or blocks offline popup navigation, reopen the launcher on the same Home origin and use its account selector. Use one test network tab at a time in a regular browser profile. Test in the profile that will be used offline. Clearing site data loses that profile’s fork and keys.
 
 ### What runs locally
 
 - A dedicated worker opens the verified base in OPFS. A private, non-voting branch accepts only single transfers of the test token between the two provisioned accounts. The original signed state stays separate. Recorded blocks, including subjective execution inputs, are committed to IndexedDB before reporting success and replayed in order at startup. See [worker operations and limits](../live/local-queries.md).
-- The package files for Home and Tokens and the compiled client plugins come from the chain without source changes. A static launcher writes the verified Home document. Origin-scoped workers relay requests to the local node. Cache Storage holds chunks by CID. The Rust validator supplies verified chunks on demand for queries that read Files.
-- A **test Supervisor** uses the pinned host and event codec with local session, event and submission adapters. Two browser-generated, nonextractable test signing keys replace live Vault enrollment. The isolated fork does not authorize real accounts or publish keys. It runs the actual Transact and Tokens services. The full set of apps in Home is not supported by this test profile.
+- The package files for Home, Wallet and App Store and the compiled client plugins come from the chain without source changes. A static launcher writes the verified Home document. Origin-scoped workers relay requests to the local node. Cache Storage holds chunks by CID. The Rust validator supplies verified chunks on demand for queries that read Files.
+- A **test Supervisor** uses the pinned host and event codec with local session, event and submission adapters. Two browser-generated, nonextractable test signing keys replace live Vault enrollment. The isolated fork does not authorize real accounts or publish keys. It runs the actual Transact and Tokens services. The only write permission in this test profile is the seeded token transfer. App Store browsing is read-only. Installs, reviews, arbitrary action submission and production identities are unavailable.
 - After the device goes offline, the local transport checks the node and signals availability to same-origin app windows. This lets clients resume writes that their query library paused. Physical connectivity reported by the browser is unchanged.
 - Trust the static bootstrap, its operator, and the pinned validator. The signed checkpoint authenticates the base state. The disposable test fork does not have consensus finality.
+
+## Discovery and live updates
+
+The exporter reads the network packages to discover service and site candidates. A numbered service belongs to its primary account. Node-local packages stay out of the export. The launcher verifies the candidate sites against the signed checkpoint. It sets up isolated app origins for those with a main document and a site policy. It also keeps the platform boot services mandatory. A plugin provider without a page does not receive a frame session. A different set of deployments requires a matching new export.
+
+Verified documents retain their origin and policy. The worker serves verified files and calls the registered query service for data routes. This distinction keeps a single-page site's HTML fallback out of image and API responses. For example, App Store itself selects and returns the artwork for a listing.
+
+Supervisor uses its PSSZ event-socket protocol in process. A saved local block posts its height and ID to the Supervisor origin. Each active adapter obtains the native validator's event bodies for its test actor, filters service, mask and kind, and delivers them to subscribed plugins. This needs neither a network WebSocket nor periodic query polling. Only the latest block's events are retained. Queries that lag by more than one block request a fresh local snapshot. This is event delivery on the local fork, not a WebSocket server for outside clients.
 
 ## Build once
 
@@ -38,7 +46,7 @@ The Supervisor adapter uses esbuild at build time. An exported site needs only o
 
 ## Serve over HTTPS
 
-Use a dedicated DNS suffix with TLS coverage for the individual origins, for example `*.test.example.org`. A wildcard one DNS level higher does not cover these names. Preserve the origin boundary when assigning document roots.
+Prefer a separate registrable domain for public tests. Use a dedicated DNS suffix with TLS coverage for the individual origins, for example `*.test.example.org`. Sibling origins isolate IndexedDB but can receive parent-domain cookies. Keep production sessions host-only and production passkeys scoped to the production Vault hostname. The test host disables passkey creation and use via Permissions Policy in supporting browsers. A wildcard one DNS level higher does not cover these names. Preserve the origin boundary when assigning document roots.
 
 | Host | Directory |
 | --- | --- |
@@ -73,10 +81,10 @@ Visit [Home on loopback](http://home.psinodew.localhost:8786/) in a browser supp
 
 ## Repeat the offline check
 
-Use the Playwright module selected by `PW` (an absolute module path), or an installed playwright-core. The test starts a temporary static server, exits that process before sending any tokens, and starts two fresh browser processes with the same offline profile. Its driver never intercepts network traffic or signs a transaction. WebKit uses the launcher selector for switching. The Chromium test uses the Home menu and Supervisor confirmation window.
+Use the Playwright module selected by `PW` (an absolute module path), or an installed playwright-core. The test starts a temporary static server, exits that process before sending any tokens, and starts three fresh browser processes with the same offline profile. It checks the two native event deliveries, opens the App Store offline and reads Wallet’s listing at the last committed block. Its driver never intercepts network traffic or signs a transaction. WebKit uses the launcher selector for switching. The Chromium test uses the Home menu and Supervisor confirmation window.
 
 ```sh
-node --test home/test-session-policy.mjs
+PSIBASE_SOURCE="$PSIBASE_SOURCE" NODE_MODULES="$NODE_MODULES" node --test home/test-session-policy.mjs home/test-events.test.mjs
 node home/browser-test.mjs "$OUTPUT" "$EVIDENCE/chromium"
 PSINODEW_BROWSER=webkit node home/browser-test.mjs "$OUTPUT" "$EVIDENCE/webkit"
 node live/verify-merged.mjs "$SITE/psinodew.wasm" "$CAPTURE" --sandbox --cid-cache "$OUTPUT/home/sync/cid"

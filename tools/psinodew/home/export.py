@@ -10,9 +10,57 @@ import os
 import re
 import tempfile
 from pathlib import Path
+from zipfile import ZipFile
 
 import bundle
 from files import SiteChunks
+
+
+def discover_apps(packages):
+    """Find candidate origins. Only a verified on-chain deployment can serve a site."""
+    names = set()
+
+    def add(name, *, service=False):
+        if not isinstance(name, str):
+            raise ValueError("Invalid package account")
+        base, sep, sub = name.partition('+')
+        # A numbered query service is reached through its primary account.
+        if sep and not (service and re.fullmatch('[1-9][0-9]{0,2}', sub) and int(sub) <= 255):
+            raise ValueError(f"Invalid service subaccount {name!r}")
+        if len(base) > 24 or not re.fullmatch('[a-z0-9]+(?:-[a-z0-9]+)*', base):
+            raise ValueError(f"Invalid app origin {name!r}")
+        names.add(base)
+
+    for path in sorted(Path(packages).glob('*.psi')):
+        with ZipFile(path) as package:
+            files = package.namelist()
+            sites = [f for f in files if f.startswith('site/') and not f.endswith('/')]
+            if 'meta.json' in files:
+                meta = json.loads(package.read('meta.json'))
+                if not isinstance(meta, dict) or meta.get('scope') not in ('network', 'local'):
+                    raise ValueError(f"Invalid package scope in {path.name}")
+                if meta['scope'] == 'local':
+                    if sites:
+                        raise ValueError(f"Node-local package {path.name} cannot publish a Files site")
+                    continue
+                # accounts also contains reservations. Only expose actual
+                # providers, using the target service rather than its alias.
+                services, exports = meta.get('services', []), meta.get('exports', [])
+                if not isinstance(services, list) or not isinstance(exports, list):
+                    raise ValueError(f"Invalid package providers in {path.name}")
+                for account in services:
+                    add(account, service=True)
+                for item in exports:
+                    if not isinstance(item, dict) or 'service' not in item:
+                        raise ValueError(f"Invalid package export in {path.name}")
+                    add(item['service'], service=True)
+            for site in sites:
+                account, _, name = site.partition('/')[2].partition('/')
+                # Entries must contain a file path beneath the account root.
+                if not account or not name:
+                    raise ValueError(f"Missing site path in {path.name}")
+                add(account)
+    return sorted(names)
 
 
 def frames(data, expected):
@@ -67,6 +115,7 @@ def header_file(kind, network):
     docs = ['/','/index.html','/_node/install','/@*'] if kind == 'home' else ['/_node/link']
     return ('''/*
   X-Content-Type-Options: nosniff
+  Permissions-Policy: publickey-credentials-get=(), publickey-credentials-create=()
   Cache-Control: no-cache, no-transform
 /sw.js
   Service-Worker-Allowed: /
@@ -133,7 +182,8 @@ def save(target, entries):
 def export(site,packages,capture,target,network,pin):
     if not re.fullmatch(r'[a-z0-9][a-z0-9-]*(?:\.[a-z0-9][a-z0-9-]*)+',network):
         raise ValueError("Use the shared DNS suffix without protocol, wildcard or port")
-    shell, workers = bundle.build(site,pin,json.loads((capture/"native.json").read_text()))
+    apps = discover_apps(packages)
+    shell, workers = bundle.build(site,pin,json.loads((capture/"native.json").read_text()),apps=apps)
     entries = {'home/index.html': shell['/_node/install']}
     for kind,worker in workers.items():
         for path in bundle.paths(shell,kind):

@@ -23,19 +23,16 @@
     </header>
     <section>
       <h1>Home on this device</h1>
-      <p>This private copy of Psinet runs in your browser. Try sending test tokens between <b>@alicebob</b> and <b>@carolbob</b>. Your changes stay here.</p>
+      <p>Choose a test account to explore this private copy of Psinet. Your changes stay in this browser.</p>
       <div id="stage" aria-live="polite">
         <progress aria-label="Preparing the local test network"></progress>
         <p id="note" role="status">Starting the browser node…</p>
       </div>
       <label hidden id="actor">Test account
-        <select id="user">
-          <option value="alicebob">@alicebob</option>
-          <option value="carolbob">@carolbob</option>
-        </select>
+        <select id="user"></select>
       </label>
       <div id="actions" hidden>
-        <button id="tokens">Open Wallet</button><button id="home">Open Home</button>
+        <button id="home">Open Home</button>
       </div>
       <button hidden id="retry">Try again</button>
     </section>

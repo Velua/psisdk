@@ -73,11 +73,12 @@
         if(synced.id!==PIN.baseId || synced.height!==PIN.height) throw Error("This device has a different checkpoint. Reopen the original test network.");
         document.getElementById("checkpoint").textContent="Psinet block "+synced.height.toLocaleString();
 
-        const {body,headers}=await boot();
+        const {body,headers,frames,accounts}=await boot();
         const html=new TextDecoder().decode(body);
         const policy=new Headers(headers).get("content-security-policy");
         if (!policy) throw Error("Missing verified Home policy");
-        const frames=["supervisor","vault","tokens","accounts","auth-sig"];
+        if (!frames.includes("supervisor") ||
+            !frames.every(app=>app!=="home" && PIN.apps.includes(app))) throw Error("Invalid deployment catalog");
         window.addEventListener("message",listen);
         navigator.serviceWorker.addEventListener("message",home);
         await Promise.all(frames.map(connect));
@@ -86,18 +87,18 @@
             document.querySelector("progress").value=1;
             const selection=document.getElementById("user");
             const current=new Headers(headers).get("X-Test-Actor");
+            for(const name of accounts) selection.add(new Option("@"+name,name));
             selection.value=current;
             document.getElementById("actor").hidden=false;
             document.getElementById("actions").hidden=false;
-            const name=await new Promise(resolve=>{
-                for(const name of ["home","tokens"])
-                    document.getElementById(name).onclick=()=>{
-                        navigator.storage.persist?.().catch(()=>{});
-                        resolve(name);
-                    };
+            await new Promise(resolve=>{
+                document.getElementById("home").onclick=()=>{
+                    navigator.storage.persist?.().catch(()=>{});
+                    resolve();
+                };
             });
             if(selection.value!==current) await boot(selection.value);
-            history.replaceState(null,"",name==="tokens"?"/@tokens/":"/");
+            history.replaceState(null,"","/");
         }
         links.clear();
         // Publish the original document only after all app origins have their

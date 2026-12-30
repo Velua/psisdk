@@ -15,8 +15,6 @@ progress{display:block;height:.35rem;width:100%;border:0;accent-color:#a7f2d8}
 button{background:#a7f2d8;color:#11182b;border:1px solid transparent;border-radius:.65rem;padding:.8rem 1.3rem;font:inherit;font-weight:620;cursor:pointer}
 button:hover{background:#cbfce9}
 button:focus-visible{outline:3px solid white;outline-offset:4px}
-#home{background:transparent;border-color:#687895;color:#f6f8ff}
-#home:hover{background:#263350}
 footer{border-top:1px solid #37425b;padding-top:1rem;justify-content:space-between;color:#aebdd5;font-size:.88rem;font-variant-numeric:tabular-nums}
 
 progress[value]{appearance:none;border-radius:1rem;overflow:hidden}

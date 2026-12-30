@@ -67,7 +67,7 @@ async function route(req) {
     const body=req.method==="POST" ? await req.arrayBuffer() : new ArrayBuffer(0);
     if(body.byteLength>8*1024*1024) return new Response(null,{status:413});
     const result=await requestPort({app,caller:label,path,method:req.method,mode:req.mode,
-        contentType:req.headers.get("content-type") || "",search:url.search,headers,body});
+        destination:req.destination,contentType:req.headers.get("content-type") || "",search:url.search,headers,body});
     if (result.error) return new Response(result.error,{status:502});
     const empty=req.method==="HEAD" || [204,205,304].includes(result.status);
     return new Response(empty?null:result.body,{status:result.status,headers:result.headers});

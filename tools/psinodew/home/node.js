@@ -1,7 +1,7 @@
 // Runs inside the validator worker. Only the committed database can answer
 // a read. The first local revision selects one immutable set of site CIDs.
 self.homeRequests=function homeRequests() {
-    let invoke,head,tree,loading;
+    let invoke,head,tree,loading,frames;
     const pending=[],text=new TextEncoder();
     const pages=new Map(), chunks=new Map();
     const root=location.host.slice(location.host.indexOf(".")+1);
@@ -91,8 +91,23 @@ self.homeRequests=function homeRequests() {
             for (const site of Object.values(catalog.sites))
                 for (const file of site.files) for(const part of file.chunks)
                     chunks.set(part.cid,part);
+            // A verified site may use the test actor for local reads. This never
+            // grants permission to sign or submit actions. Install even
+            // when the first navigation is a deep link to another application.
+            frames=names.filter(name=>{
+                if (name==="home") return false;
+                const paths=new Set(catalog.sites[name].files.map(f=>f.path));
+                const base=paths.has("/psibase.json")?"/site":"";
+                return paths.has(base+"/index.html") && paths.has(base+"/_csp");
+            });
             revision=head.row;
-            sessions=await createSessions({chainId:PIN.chainId,root,hostApps:["home","tokens"],bootstrap,submit});
+            sessions=await createSessions({
+                chainId:PIN.chainId,root,hostApps:["home",...frames.filter(name=>name!=="supervisor")],
+                providers:PIN.apps,bootstrap,submit,readEvents:spec=>{
+                    if(poisoned || spec.blockId!==revision.id) throw Error("Stale local event session");
+                    return invoke(50,text.encode(JSON.stringify(spec)));
+                }
+            });
             tree=catalog;
             events({phase:"cached",height:catalog.height,received,bytes,
                 sites:Object.fromEntries(names.map(a=>[a,catalog.sites[a].cid]))});
@@ -107,16 +122,14 @@ self.homeRequests=function homeRequests() {
     async function serve(app,path,mode) {
         if (!tree.sites[app]) return new Response(null,{status:404});
         const meta=await settings(app);
-        let route=path;
         const doc=mode==="navigate";
-        if (doc && (path==="/" || (meta._spa!==undefined && !tree.sites[app].files.some(f=>f.path===path))))
-            route="/index.html";
-        const res=await serveSite(tree,app,route);
+        const res=await serveSite(tree,app,path,{spa:doc});
         if (!res.ok) return res;
         const headers=new Headers(res.headers);
         headers.set("X-Content-Type-Options","nosniff");
         headers.set("X-Psinodew-Site",tree.sites[app].cid);
         if (doc || (headers.get("content-type")??"").startsWith("text/html")) {
+            const route=decodeURIComponent(headers.get("X-Psinodew-Path"));
             const policy=JSON.parse(meta["_csp-paths"]||"{}")[route]||meta._csp;
             if(!policy) throw Error("Missing app policy for "+app);
             headers.set("Content-Security-Policy",policy.replaceAll("{{root}}",root).trim());
@@ -147,7 +160,13 @@ self.homeRequests=function homeRequests() {
             data=text.encode(JSON.stringify(answer));
             details={status:200,contentType:"application/json",height:revision.number,id:revision.id};
         } else {
-            const spec=text.encode(JSON.stringify({account:app,target:path+(path==="/common/account-exists"?request.search:""),method,contentType,user:sessions?.visitor(request)??null}));
+            const get=method==="GET" && !path.startsWith("/common/") && path!=="/pql-schema";
+            const spec=text.encode(JSON.stringify({
+                account:app,target:path+((get || path==="/common/account-exists")?request.search||"":""),
+                method,contentType,user:request.via?null:sessions?.visitor(request)??null,
+                via:request.via,picture:get && request.destination==="image",
+                ifNoneMatch:get?new Headers(request.headers).get("If-None-Match")??undefined:undefined
+            }));
             const frame=new Uint8Array(4+spec.length+body.byteLength);
             new DataView(frame.buffer).setUint32(0,spec.length,true);
             frame.set(spec,4);
@@ -160,51 +179,87 @@ self.homeRequests=function homeRequests() {
             events({phase:"query",app,path,bytes:data.length,requestBytes:body.byteLength,
                 height:details.height,id:details.id,status:details.status});
         }
-        return new Response(data,{status:details.status,headers:{
+        return new Response([204,205,304].includes(details.status)?null:data,{status:details.status,headers:{
             "Content-Type":details.contentType,"Psibase-Block":String(details.height),
-            "Psibase-Block-Id":details.id,"X-Psinodew":"local","Cache-Control":"no-store"
+            "Psibase-Block-Id":details.id,"X-Psinodew":"local","Cache-Control":"no-store",...details.headers
         }});
+    }
+    // A site owns documents. Requests for application data that aren't
+    // public files go to its deployed query service, never to the SPA shell.
+    async function resource(request) {
+        const {app,path,mode,method,via}=request;
+        if (mode==="navigate") return serve(app,path,mode);
+        const res=await serveSite(tree,app,path,{spa:false});
+        if (res.status!==404) {
+            if (!via) return res;
+            // Home probes the route before opening it. Never execute another
+            // site's documents or scripts in the proxy origin.
+            const type=res.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase();
+            if(type==="text/html") return new Response(null,{status:res.status,headers:{"Cache-Control":"no-store"}});
+            const picture=type==="image/svg+xml" && request.destination==="image";
+            if(!picture && !["application/json","application/octet-stream","application/zip","image/avif",
+                "image/gif","image/jpeg","image/png","image/webp","image/x-icon","text/plain"].includes(type))
+                return new Response(null,{status:403});
+            res.headers.set("Content-Security-Policy","sandbox; default-src 'none'");
+            if(picture)res.headers.set("Vary","Sec-Fetch-Dest");
+            if(type==="application/zip"||type==="application/octet-stream")
+                res.headers.set("Content-Disposition","attachment");
+            return res;
+        }
+        if (path.startsWith("/common/") || path.startsWith("/_node/") ||
+            path.startsWith("/sandbox/") || path.startsWith("/proxy/")) return res;
+        if (via && method==="HEAD") {
+            const probe=await serveSite(tree,app,path);
+            return new Response(null,{status:probe.status,headers:{"Cache-Control":"no-store"}});
+        }
+        const data=await local({...request,method:"GET"});
+        // The native Files fallback refuses Brotli for an unencoded request.
+        // Home only needs the status of its document probes. Confirm the route
+        // using the verified site resolver, which can decode stored pages.
+        if(data.status===406 && via && !request.destination && tree.sites[app]) {
+            const page=await serveSite(tree,app,path);
+            if(page.ok && page.headers.get("Content-Type")?.startsWith("text/html"))
+                return new Response(null,{status:200,headers:{"Cache-Control":"no-store"}});
+        }
+        return data;
     }
     async function dispatch(request,port) {
         try {
-            const proxy=/^\/proxy\/([a-z0-9-]+)(\/(?:graphql|pql|pql-schema|network_logo|client\/client-plugin\.wasm))$/.exec(request.path);
-            if(proxy) request={...request,app:proxy[1],path:proxy[2]};
-            const {app,path,method,mode}=request;
+            const proxy=/^\/proxy\/([a-z0-9-]+)(\/[^?#]*)$/.exec(request.path);
+            if(proxy) {
+                if(request.caller!==request.app || request.mode==="navigate" ||
+                    !["","empty","image"].includes(request.destination??""))
+                    throw Error("Unavailable proxy origin");
+                request={...request,via:request.caller,app:proxy[1],path:proxy[2]};
+            }
+            const {app,path,method,mode,via}=request;
             if (!PIN.apps.includes(app) || !/^\/(?!\/)/.test(path)) throw Error("Invalid app path");
             let response;
-            const listing=/^\/proxy\/appstore\/listing\/([a-z0-9-]+)\/icon$/.exec(path);
             if (request.init) {
                 await install();
                 if (request.select!==undefined) await sessions.select(request.select);
                 response=await serve("home","/index.html","navigate");
                 response.headers.set("X-Test-Actor",sessions.visitor({app:"home",caller:"home"}));
-            } else if (listing && app==="home" && method==="GET") {
-                const file=tree.sites[listing[1]]?.files.find(f=>/^\/(?:listing\/)?appstore\/img\/icon\.(svg|png|webp)$/.test(f.path));
-                response=file?await serveSite(tree,listing[1],file.path):new Response(null,{status:404});
-                response.headers.set("Content-Security-Policy","default-src 'none'; sandbox");
             } else if (poisoned) {
                 throw Error("Reopen the test network");
-            } else if (app==="supervisor" && request.caller==="supervisor" && path==="/signed-in.html" && method==="GET") {
+            } else if (!via && app==="supervisor" && request.caller==="supervisor" && path==="/signed-in.html" && method==="GET") {
                 response=new Response('<!doctype html><script src="/_node/frame.js"></script>',{
                     headers:{"Content-Type":"text/html","Content-Security-Policy":
                     "default-src 'none'; script-src 'self'; connect-src 'self'; frame-ancestors "+location.origin}});
-            } else if (sessions && (response=await sessions.handle(request))) {
+            } else if (!via && sessions && (response=await sessions.handle(request))) {
                 // Local authentication and signed transaction submission.
-            } else if (["/common/checkers","/common/tapos/head","/common/account-exists","/pql","/pql-schema","/graphql","/common/chainid","/common/thisservice","/common/rootdomain"].includes(path)) {
+            } else if (["/pql","/pql-schema","/graphql"].includes(path) || (!via &&
+                ["/common/checkers","/common/tapos/head","/common/account-exists","/common/chainid","/common/thisservice","/common/rootdomain"].includes(path))) {
                 response=await local(request);
-            } else if (path.startsWith("/proxy/")) {
-                // Home probes both forms of a route when re-opening an app.
-                // Return the status only. No app document can run as Home.
-                const probe=/^\/proxy\/([a-z0-9-]+)(\/[^?#]*)$/.exec(path);
-                if (!probe || app!=="home" || request.caller!=="home" || !["GET","HEAD"].includes(method)
-                    || !tree.sites[probe[1]]) throw Error("Unavailable proxy path");
-                const file=await serveSite(tree,probe[1],probe[2]);
-                response=new Response(null,{status:file.status,headers:{"Cache-Control":"no-store"}});
             } else if (["GET","HEAD"].includes(method)) {
-                response=await serve(app,path,mode);
+                response=await resource(request);
             } else response=new Response(null,{status:405});
+            if(request.mode==="navigate" || request.init)
+                response.headers.set("Permissions-Policy","publickey-credentials-get=(), publickey-credentials-create=()");
             const body=await response.arrayBuffer();
-            port.postMessage({status:response.status,headers:[...response.headers],body},[body]);
+            const reply={status:response.status,headers:[...response.headers],body};
+            if (request.init) Object.assign(reply,{frames,accounts:sessions.accounts});
+            port.postMessage(reply,[body]);
         } catch(e) {
             events({phase:"failure",app:request.app,path:request.path,reason:e.message.slice(0,200)});
             port.postMessage({error:e.message});
@@ -220,7 +275,7 @@ self.homeRequests=function homeRequests() {
         close(){for (const [,p] of pending.splice(0)) p.postMessage({error:"Validator closed"});},
         read(request,port) {
             if(!port) return;
-            if (!invoke && (!tree || request.method==="POST" || request.path.startsWith("/pql") || request.path.startsWith("/common/"))) {
+            if (!invoke) {
                 if (pending.length>=128) port.postMessage({error:"Too many pending requests"});
                 else pending.push([request,port]);
             } else dispatch(request,port);

@@ -2,7 +2,8 @@
 //! broker determines the visitor. No arbitrary Action enters this interface.
 use super::{hex, msg, Replay, Result};
 use psibase::{
-    account, AccountNumber, Action, HttpReply, HttpRequest, MethodNumber, SignedTransaction,
+    account, AccountNumber, Action, HttpHeader, HttpReply, HttpRequest, MethodNumber,
+    SignedTransaction,
 };
 use psinode_native::{
     block_context::BlockContext, db_mode::DbMode, transaction_context::TransactionContext,
@@ -71,6 +72,157 @@ fn name(s: &str) -> Result<AccountNumber> {
     Ok(account)
 }
 
+// Read-only data routes. Only the platform's fixed query endpoints accept
+// POST. All other guest endpoints must be paths on the registered account,
+// never a node command or a second proxy. Keep canonical URL-encoded names
+// but reject encoded separators, dot segments and ambiguous double decodes.
+fn data_path(target: &str) -> bool {
+    let path = target.split_once('?').map_or(target, |x| x.0);
+    if !path.starts_with('/')
+        || path.contains("//")
+        || target
+            .bytes()
+            .any(|b| !(33..=126).contains(&b) || matches!(b, b'#' | b'\\'))
+    {
+        return false;
+    }
+    let mut parts = path[1..].split('/');
+    let prefix = parts.next().unwrap_or("");
+    if prefix.is_empty()
+        || matches!(
+            prefix,
+            "common"
+                | "native"
+                | "_node"
+                | "proxy"
+                | "login"
+                | "push_transaction"
+                | "sandbox"
+                | ".well-known"
+                | "events"
+                | "sync"
+        )
+    {
+        return false;
+    }
+    for segment in std::iter::once(prefix).chain(parts) {
+        if matches!(segment, "." | "..") {
+            return false;
+        }
+        let mut raw = segment.as_bytes().iter().copied();
+        while let Some(byte) = raw.next() {
+            if byte != b'%' {
+                continue;
+            }
+            let Some(hi) = raw.next().and_then(|b| (b as char).to_digit(16)) else {
+                return false;
+            };
+            let Some(lo) = raw.next().and_then(|b| (b as char).to_digit(16)) else {
+                return false;
+            };
+            // The standard URL parser need never escape an ASCII letter,
+            // digit or underscore in these names. In particular no encoded
+            // spelling of a reserved route should reach guest code.
+            if !matches!(
+                (hi << 4) | lo,
+                32 | 34 | 39 | 60 | 62 | 96 | 123 | 125 | 128..=255
+            ) {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+// Mirror HttpServerRequest.hpp for proxied bytes. Never apply a guest's
+// cookies, location, cross-origin policy, or active content on another
+// application's origin. Only a browser image request can consume an SVG
+// there. The broker obtains that bit from Request.destination.
+fn safe_data(reply: &mut HttpReply, proxied: bool, picture: bool) -> Result<Value> {
+    if !(200..=599).contains(&reply.status)
+        || reply.contentType.bytes().any(|b| !(32..=126).contains(&b))
+    {
+        return Err("Invalid local reply".into());
+    }
+    let mime = reply
+        .contentType
+        .split(';')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
+    let mime = mime.as_str();
+    let accepted = matches!(
+        mime,
+        "application/json"
+            | "application/octet-stream"
+            | "application/zip"
+            | "image/avif"
+            | "image/gif"
+            | "image/jpeg"
+            | "image/png"
+            | "image/webp"
+            | "image/x-icon"
+            | "text/plain"
+    ) || (mime == "image/svg+xml" && (!proxied || picture))
+        || (!proxied && mime == "application/wasm");
+    let mut headers = json!({});
+    for name in [
+        "ETag",
+        "Cache-Control",
+        "Content-Security-Policy",
+        "X-Content-Type-Options",
+    ] {
+        if let Some(header) = reply.headers.iter().find(|h| h.matches(name)) {
+            let value = header.value.to_str().map_err(msg)?;
+            if value.bytes().any(|b| !(32..=126).contains(&b)) {
+                return Err("Invalid local response header".into());
+            }
+            headers[name] = json!(value);
+        }
+    }
+    // The local broker is a data endpoint. Executable pages and scripts
+    // must go through the verified static-site path and its own CSP.
+    if (300..400).contains(&reply.status) && reply.status != 304
+        || reply
+            .headers
+            .iter()
+            .any(|h| h.matches("X-Psibase-Send-Rows") || h.matches("Content-Encoding"))
+    {
+        *reply = refusal(502);
+        headers = json!({});
+    } else if !accepted && !reply.body.is_empty() {
+        if reply.status >= 400 {
+            reply.contentType = "text/plain".into()
+        } else {
+            *reply = refusal(403);
+            headers = json!({});
+        }
+    } else if matches!(mime, "application/zip" | "application/octet-stream") && proxied {
+        headers["Content-Disposition"] = json!("attachment");
+    } else if mime == "image/svg+xml" && proxied {
+        headers["Vary"] = json!("Sec-Fetch-Dest");
+    }
+    headers["X-Content-Type-Options"] = json!("nosniff");
+    if proxied
+        || !headers["Content-Security-Policy"]
+            .as_str()
+            .is_some_and(|csp| csp.starts_with("sandbox; default-src 'none'"))
+    {
+        headers["Content-Security-Policy"] = json!("sandbox; default-src 'none'");
+    }
+    Ok(headers)
+}
+
+fn refusal(status: u16) -> HttpReply {
+    HttpReply {
+        status,
+        contentType: "application/json".into(),
+        body: br#"{"error":"Only data responses are supported here"}"#.to_vec(),
+        headers: vec![],
+    }
+}
+
 pub(super) fn serve(
     r: &Replay,
     fork: Option<&super::sandbox::Fork>,
@@ -106,11 +258,33 @@ pub(super) fn serve(
             target,
             "/common/checkers" | "/common/tapos/head" | "/common/chainid"
         ) || target.starts_with("/common/account-exists?name="));
-    if !shared
-        && !matches!(
-            (method, target),
-            ("POST", "/pql" | "/graphql") | ("GET", "/pql-schema")
-        )
+    let via = match &spec["via"] {
+        Value::Null => None,
+        Value::String(v) => {
+            name(v)?;
+            Some(v.as_str())
+        }
+        _ => return Err("Invalid proxy account".into()),
+    };
+    let get = method == "GET";
+    let mut headers = Vec::new();
+    if let Some(origin) = via {
+        if shared {
+            return Err("Unsupported proxy route".into());
+        }
+        headers.push(HttpHeader::new("X-Psibase-Via", origin));
+    }
+    if get {
+        if let Some(tag) = spec["ifNoneMatch"].as_str() {
+            if tag.bytes().any(|b| !(32..=126).contains(&b)) {
+                return Err("Invalid If-None-Match header".into());
+            }
+            headers.push(HttpHeader::new("If-None-Match", tag));
+        }
+    }
+    if !(shared
+        || (get && data_path(target))
+        || (method == "POST" && matches!(target, "/pql" | "/graphql")))
     {
         return Err("Unsupported local query route".into());
     }
@@ -133,7 +307,7 @@ pub(super) fn serve(
     bc.start(None, AccountNumber::default(), 0, 0)
         .map_err(msg)?;
     let mut compiled = false;
-    let reply = if shared {
+    let mut reply = if shared {
         if let Some(fork) = fork.filter(|_| target == "/common/tapos/head") {
             // The most recent finalized reference may precede this fork.
             // Sandbox signatures must name the private block itself.
@@ -148,15 +322,25 @@ pub(super) fn serve(
         }
     } else {
         let result = read(&bc, XHTTP, HTTP, "getServer", psio::to_pssz(&(account,)))?;
-        let server = psio::from_pssz::<Option<AccountNumber>>(&result)
-            .map_err(msg)?
-            .ok_or("No registered query service")?;
+        let server = psio::from_pssz::<Option<AccountNumber>>(&result).map_err(msg)?;
         let fetch = |path: &str, bytes: Vec<u8>| -> Result<Option<HttpReply>> {
+            let Some(server) = server else {
+                return Ok(None);
+            };
+            if server.to_string().starts_with("x-") {
+                return Err("Invalid query service".into());
+            }
             let request = HttpRequest {
                 host: format!("{raw}.localhost"),
-                method: if path == "/pql-schema" { "GET" } else { "POST" }.into(),
+                method: if path == "/pql-schema" || get {
+                    "GET"
+                } else {
+                    "POST"
+                }
+                .into(),
                 target: path.into(),
                 contentType: match path {
+                    _ if get => "",
                     "/pql-schema" => "",
                     "/pql" => "application/octet-stream",
                     _ => spec["contentType"]
@@ -164,19 +348,20 @@ pub(super) fn serve(
                         .unwrap_or("application/graphql"),
                 }
                 .to_string(),
-                headers: Vec::new(),
+                headers: headers.clone(),
                 body: bytes,
             };
+            let visitor = if via.is_some() { None } else { user };
             let ret = read(
                 &bc,
                 HTTP,
                 server,
                 "serveSys",
-                psio::to_pssz(&(request, None::<i32>, user)),
+                psio::to_pssz(&(request, None::<i32>, visitor)),
             )?;
             psio::from_pssz::<Option<HttpReply>>(&ret).map_err(msg)
         };
-        if target == "/graphql" {
+        if method == "POST" && target == "/graphql" {
             // Text clients use the same schema published by this revision and
             // run the resulting PQL in the very same guest as binary clients.
             match fetch("/pql-schema", vec![])? {
@@ -212,11 +397,15 @@ pub(super) fn serve(
             fetch(target, body.to_vec())?.unwrap_or_else(not_found)
         }
     };
-    let metadata = serde_json::to_vec(
-        &json!({"status":reply.status,"contentType":reply.contentType,
-        "compiled":compiled,"height":height,"id":hex(id), "sandbox":fork.is_some()}),
-    )
-    .map_err(msg)?;
+    let headers = safe_data(
+        &mut reply,
+        via.is_some(),
+        spec["picture"].as_bool() == Some(true),
+    )?;
+    let mut metadata = json!({"status":reply.status,"contentType":reply.contentType,
+        "compiled":compiled,"height":height,"id":hex(id), "sandbox":fork.is_some()});
+    metadata["headers"] = headers;
+    let metadata = serde_json::to_vec(&metadata).map_err(msg)?;
     let mut result = Vec::with_capacity(4 + metadata.len() + reply.body.len());
     result.extend((metadata.len() as u32).to_le_bytes());
     result.extend(metadata);

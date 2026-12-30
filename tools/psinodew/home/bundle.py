@@ -6,13 +6,9 @@ from pathlib import Path
 
 HERE=Path(__file__).resolve().parent
 
-# Only these origins can install a frame host. An entry here never authorizes a
-# session or a query. The active revision selects all app and plugin bytes.
-APPS = ('home supervisor vault common-api tokens accounts auth-sig auth-dyn auth-delg auth-multi '
-        'auth-none transact key-roots credential perms roles invite appstore nft ipfs fuel registry '
-        'packages producers config profiles branding clientdata aes base64 kdf verify-384 vserver '
-        'staged-tx setcode docs explorer verify-sig platform keys').split()
-CORE = ['home','supervisor','vault','common-api','tokens']
+# Mandatory boot dependencies. Other origins are discovered from the kit.
+# Being present in PIN.apps never authorizes a session or a transaction.
+CORE = ['home','supervisor','vault','common-api']
 SHELL = (HERE/"shell.html").read_text()
 FRAME='<!doctype html><meta charset="utf-8"><script src="/_node/frame.js"></script>'
 
@@ -33,14 +29,14 @@ def paths(entries,kind):
     raise ValueError('Unknown bootstrap kind')
 
 
-def build(site,pin,checkpoint):
+def build(site,pin,checkpoint,*,apps):
     pin=json.loads(pin.read_text())
     if not all(re.fullmatch('[a-f0-9]{64}',pin[x]) for x in ('policy','chainId')):
         raise ValueError('Invalid trust pin')
     config={k:pin[k] for k in ('policy','chainId')}
     if not re.fullmatch('[a-f0-9]{64}',checkpoint['id']) or not isinstance(checkpoint['height'],int):
         raise ValueError("Invalid test network checkpoint")
-    config.update(apps=APPS,core=CORE,baseId=checkpoint['id'],height=checkpoint['height'])
+    config.update(apps=apps,core=CORE,baseId=checkpoint['id'],height=checkpoint['height'])
     prelude='const PIN='+json.dumps(config,separators=(',',':'))+';\n'
     worker=(site/'worker.js').read_text()
     assets=(site/'assets.mjs').read_text()
@@ -79,6 +75,6 @@ def build(site,pin,checkpoint):
     entries[TEST_HOST]=(site/'test-host.js').read_bytes()
     for kind in kinds:
         bundle={k:sha(entries[k]) for k in paths(entries,kind)}
-        version=sha(json.dumps(bundle,sort_keys=True).encode()+(HERE/'sw.js').read_bytes())
+        version=sha(prelude.encode()+json.dumps(bundle,sort_keys=True).encode()+(HERE/'sw.js').read_bytes())
         workers[kind]=(prelude+'const BUILD='+json.dumps(dict(files=bundle,version=version))+';\n'+(HERE/'sw.js').read_text()).encode()
     return entries,workers

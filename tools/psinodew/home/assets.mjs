@@ -193,7 +193,7 @@ const {readCatalog,hydrateSites,serveSite,siteSettings,verifiedChunk}=(()=>{
         if (!fromTop && names.length===1 && settings.includes(names[0])) return missing();
         let file=files.get(prefix+path);
         if (!file) file=files.get(prefix+(names.length?path:"")+"/index.html");
-        if (!file && !fromTop && files.has(base+"/_spa") &&
+        if (!file && options.spa!==false && !fromTop && files.has(base+"/_spa") &&
             (!names.at(-1)?.includes(".") || await covers(files.get(base+"/_routes"),path,options)))
             file=files.get(base+"/index.html");
         if (!file) return missing();

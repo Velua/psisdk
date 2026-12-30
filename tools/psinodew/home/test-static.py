@@ -11,7 +11,7 @@ class Static(BaseHTTPRequestHandler):
     def do_GET(self):
         host=self.headers.get('Host','')
         port=self.server.server_port
-        pattern=rf'([a-z][a-z0-9-]*)\.psinodew\.localhost:{port}'
+        pattern=rf'([a-z0-9][a-z0-9-]*)\.psinodew\.localhost:{port}'
         match=re.fullmatch(pattern,host)
         if not match:
             return self.send_error(421)
@@ -51,6 +51,8 @@ class Static(BaseHTTPRequestHandler):
         self.send_header('Cache-Control','no-cache, no-transform')
         if path=='/sw.js':
             self.send_header('Service-Worker-Allowed','/')
+        if not editor:
+            self.send_header('Permissions-Policy','publickey-credentials-get=(), publickey-credentials-create=()')
         if editor:
             self.send_header('X-Frame-Options','DENY')
         elif kind.startswith('text/html'):

@@ -655,7 +655,7 @@ pub extern "C" fn step(op: u32) -> usize {
         }
         // Read-only requests use a completed revision. A rejected browser
         // request cannot reset a verified head or a separate in-flight sync.
-        if s.fork.is_some() && !matches!(op, 36 | 37 | 43..=49) {
+        if s.fork.is_some() && !matches!(op, 36 | 37 | 43..=50) {
             s.output = br#"{"error":"Cannot sync or seal a private test fork"}"#.to_vec();
             return if matches!(op, 6 | 11 | 30 | 39 | 42) {
                 0
@@ -663,7 +663,7 @@ pub extern "C" fn step(op: u32) -> usize {
                 s.output.len()
             };
         }
-        if matches!(op, 43..=49) {
+        if matches!(op, 43..=50) {
             let result = pager::check().and_then(|()| {
                 if s.verifier.is_some()
                     || s.bootstrap.is_some()
@@ -676,6 +676,11 @@ pub extern "C" fn step(op: u32) -> usize {
                 r.finish(r.through == r.height)?;
                 match op {
                     43 => query::serve(r, s.fork.as_ref(), s.leaf_cache.as_ref(), &s.input),
+                    50 => s
+                        .fork
+                        .as_ref()
+                        .ok_or("No private fork".to_owned())?
+                        .events_for(&s.input),
                     49 => {
                         let head = s.fork.as_ref().map(|f| &f.head).or(s.leaf_cache.as_ref());
                         let (revision, reply) = query::mount_chunk(r, head, &s.input)?;
