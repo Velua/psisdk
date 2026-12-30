@@ -554,6 +554,10 @@ function box(title, info) {
     $("frame").replaceChildren(d);
 }
 function invalidate() {
+    stopAudit();
+    auditChecks.replaceChildren();
+    if (auditCenter.open)
+        auditCenter.close();
     stopTests();
     testChecks.replaceChildren();
     testStatus("Run all browser tests and local chain scenarios in this project.");
@@ -1323,6 +1327,89 @@ $("ui-test").onclick = () => {
         say(messageOf(e));
     }
 };
+const auditCenter = $("audit-center"), auditChecks = $("audit-checks"), auditStatus = $("audit-summary");
+let auditJob;
+function stopAudit() {
+    if (!auditJob)
+        return;
+    auditJob.abort();
+    auditJob = undefined;
+    $("audit-run").disabled = false;
+    $("audit-stop").disabled = true;
+    auditStatus.textContent = "Stopped";
+}
+function showFindings(items, release) {
+    let next = 0;
+    const more = node("button", "Show more");
+    more.onclick = append;
+    function append() {
+        more.remove();
+        for (const item of items.slice(next, next + 100)) {
+            const { path, line, severity, rule } = item;
+            const button = node("button", "", "audit-finding");
+            button.dataset.path = path;
+            button.append(node("strong", severity + " · " + rule + " · " + path + ":" + line), node("span", item.message), node("small", item.why));
+            button.onclick = () => {
+                const bytes = (item.generated ? release : files)?.get(path);
+                if (!bytes || (item.generated && release !== built?.files))
+                    return;
+                const offset = line > 1 && textFile(path)
+                    ? text(bytes).split("\n").slice(0, line - 1).reduce((n, s) => n + s.length + 1, 0) : 0;
+                auditCenter.close();
+                openFile(path, true, !!item.generated, offset);
+                if (matchMedia("(pointer: fine)").matches)
+                    (vimEditor || edit).focus();
+            };
+            auditChecks.append(button);
+            ++next;
+        }
+        if (next < items.length)
+            auditChecks.append(more);
+    }
+    append();
+}
+async function runAudit() {
+    if (auditJob)
+        return;
+    const job = auditJob = new AbortController();
+    $("audit-run").disabled = true;
+    $("audit-stop").disabled = false;
+    auditChecks.replaceChildren();
+    auditStatus.textContent = "Checking project and dependencies…";
+    try {
+        if (!await refreshProviders())
+            return;
+        const source = new Map(files), build = built, module = "./audit-project.mjs";
+        const runtime = await import(module);
+        const release = build && await treeId(thinProject(source)) === build.tree ? build.files : undefined;
+        const result = await runtime.auditProject(source, { signal: job.signal, release });
+        if (job.signal.aborted)
+            return;
+        auditStatus.textContent = (release ? "Project and release" : "Project") + " · " +
+            result.blocking + " blocking · " + result.warnings + (result.warnings === 1 ? " warning · " : " warnings · ") + result.skipped + " skipped" +
+            (result.omitted ? " · " + result.omitted + " omitted" : "");
+        showFindings(result.findings, release);
+    }
+    catch (error) {
+        if (!job.signal.aborted)
+            auditStatus.textContent = error instanceof Error ? error.message : String(error);
+    }
+    finally {
+        if (auditJob === job) {
+            auditJob = undefined;
+            $("audit-run").disabled = false;
+            $("audit-stop").disabled = true;
+        }
+    }
+}
+$("audit").onclick = $("mobile-audit").onclick = () => {
+    $("audit-project").textContent = projectName();
+    auditCenter.showModal();
+    void runAudit();
+};
+$("audit-close").onclick = () => auditCenter.close();
+auditCenter.onclose = $("audit-stop").onclick = stopAudit;
+$("audit-run").onclick = runAudit;
 const testCenter = $("test-center"), testChecks = $("test-checks");
 let testJob;
 const testStatus = (message, state = "") => {

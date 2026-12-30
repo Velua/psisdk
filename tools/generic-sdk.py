@@ -109,7 +109,7 @@ def materialize(base, cpp, kit):
     graph,blobs = graph_inputs(load)
     for name,data in blobs.items():
         put(ide,name,data)
-    runtime = {n for n in ('provider-github.mjs',) if (REPO/'ide'/n).is_file()}
+    runtime = {n for n in ('provider-github.mjs','ai-audit.mjs','audit-project.mjs','audit-worker.mjs') if (REPO/'ide'/n).is_file()}
     for key in sorted(pins.keys() | PROVIDERS | PLATFORM | runtime):
         if key in EMPTY:
             data = pretty(EMPTY[key])

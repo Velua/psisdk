@@ -75,6 +75,10 @@ Use `--source CACHE` to read `CACHE/<CID>/` offline or `--network URL` for Files
 
 The resolver checks the root lock, provider directory and embedded starters together. It rejects changed, partial or unpinned packages before accepting a new dependency set. It never follows a lock supplied by a downloaded dependency. A CID verifies bytes. Review the publisher and the chosen pin before trusting a new dependency. Use `psidk deps check source --network URL` to compare with the actual deployment.
 
+Projects may mount source folders at `ui/common`, `ui/psio`, `ui/shared`, `ui/vendor`, `tests/psio`, `tests/vendor` and `rust/vectors`. These mounts keep import paths stable. Each folder is a complete, reviewed export. Do not place editable files inside a mount or overlay a partial tree. Keep test entry points, permissions and build configuration in the project. To customize a dependency, change its provider, review the complete new export and update the CID and location together.
+
+The release keeps each service schema next to its server Wasm. A small record under `interfaces/<account>/` identifies the module and schema digests. Exporting an interface checks these against the Wasm and reconstructs the portable provider files on demand. A release can be inspected without fetching every source dependency.
+
 Before going offline, install the required compiler packs and import the pinned dependencies once per host. The CLI shares its disk cache across projects. PsiDE shares IndexedDB across projects at the same origin. The browser has no implicit access to the CLI cache. Both accept the same directory of CID exports. Normal builds can reuse compiler output. Verify ignores compiled output and rechecks the pinned inputs.
 
 The source ZIP, Git tree and App Store release keep the pins and project-owned files. To verify a downloaded release on another machine, unpack it and run `psidk deps fetch release/source --source CACHE` or choose another supported provider, then run `psidk verify release`. Keep an offline copy of the exports if the project must survive loss of the provider or eviction of local caches.
@@ -176,6 +180,8 @@ These commands assume a resolved Tickets checkout in `tickets/` alongside the SD
 
 ```sh
 ./sdk/psidk audit tickets --json
+./sdk/psidk build tickets --profile release --out ./tickets-build
+./sdk/psidk audit --release ./tickets-build --json
 ./sdk/psidk deps check tickets --report json
 ./sdk/psidk deps bindings tickets --account tokens --out tokens-api
 ./sdk/psidk test tickets --json
@@ -185,6 +191,8 @@ These commands assume a resolved Tickets checkout in `tickets/` alongside the SD
 ./sdk/psidk agent --project tickets --tool verify
 ```
 
+- Open **Audit** beside **Tests** to inspect a project. Run **Build** first to include the matching release in the same check. Selecting a source finding opens its file and line. A generated-file finding points to the output and explains what to change in the project.
+- Restore the project's CID exports before auditing. The CLI and editor share their rules. A possible provider crate is a review prompt. The exact-copy check compares verified inputs with local sources. The release check looks for redundant contract, documentation and live-schema files, including equivalent wrapper formats. It does not inspect arbitrary data embedded in Wasm or certify that an app has no other repeated files.
 - `audit --standards` describes the source checks. Audit returns 0 for a complete scan without blocking findings, 1 for violations and 2 for incomplete coverage or command errors.
 - `deps --help` covers typed interface changes, compatible updates, binding generation and vendored libraries. Use a new output folder for changes. An explicit `deps ... --network https://…` uses the matching clpsi session. Local dependency operations stay offline.
 - [Psi](https://github.com/gofractally/psi) runs its Rust core and service cases alongside the UI with `psidk test psi` or **Tests → Run all**. Use `--list` to discover cases and `--suite "Rust · psi"` to run just the issuer. The [Rust chain test guide](tools/simulator/test-host/README.md) explains the fixture and its limits.

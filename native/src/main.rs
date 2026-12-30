@@ -60,6 +60,7 @@ const HELP: &str = r#"PsiSDK • pinned WebAssembly toolchains for macOS and Lin
   psidk verify DIR_OR_ZIP [--profile release|debug] [--report json] [--record FILE] [-j N]
   psidk verify @ACCOUNT [-a URL] [--ca FILE] [--proxy URL] [--report json] [-j N]
   psidk audit [PROJECT] [--json] [--migrate-deployed]
+  psidk audit --release DIR [--json]
   psidk audit --standards [--json]
   psidk deps list|fetch|check|bindings|add|update|remove|export|vendor PROJECT [options]
   psidk deps fetch PROJECT [--source DIR | --github | --network URL] [--out NEW_DIR]

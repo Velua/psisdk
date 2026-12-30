@@ -46,10 +46,9 @@ export async function emitUnitInterfaces(project, files, {target, log = () => {}
     const {schema} = json(embedded);
     check(schema?.service === account, "Wrong service identity in " + path);
     const sidecar = path.replace(/\.wasm$/, ".schema.json");
-    if (files.has(sidecar)) {
-      const obj = json(files.get(sidecar));
-      check(JSON.stringify(obj.schema ?? obj) === JSON.stringify(schema), "Schema differs from " + path);
-    }
+    const deployed = files.get(sidecar);
+    check(deployed, "Missing deployment schema " + sidecar);
+    check(JSON.stringify(json(deployed)) === JSON.stringify(schema), "Schema differs from " + path);
     const prefix = "interfaces/" + account + "/";
     const stem = account.replace(/\+1$/, "-rpc");
     const notes = "docs/" + stem + ".rs";
@@ -69,18 +68,11 @@ export async function emitUnitInterfaces(project, files, {target, log = () => {}
             "Document " + account + "." + name + " including authorization and return value.");
         }
       }
-      // The deployment schema may be unwrapped. The exact parsed schema,
-      // including field order, was compared above. Bind each document to
-      // the original bytes its reader will see, never to reserialized JSON.
-      const deployed = files.get(sidecar);
-      const published = deployed
-        ? pack({...json(docs), schemaSha256: await sha256(deployed)})
-        : docs;
-      add("schema/" + stem + ".docs.json", published);
-      add(prefix + "service.docs.json", docs);
+      // The server sidecar is the only published schema. A standalone
+      // interface export rebinds these notes to the linked Wasm envelope.
+      add("schema/" + stem + ".docs.json", pack({...json(docs), schemaSha256: await sha256(deployed)}));
       log("Docs  " + account + " · verified against the compiled service");
     }
-    add(prefix + "service.schema.json", embedded);
     add(prefix + "interface.json", pack({
       format:1, account, module:path, wasm:modules[path],
       schema:await sha256(embedded),

@@ -163,11 +163,6 @@ impl Vm {
             ),
             ("native-agent.mjs", include_str!("agent/tool.mjs")),
             ("network-native.mjs", include_str!("network/codec.mjs")),
-            ("ai-audit.mjs", include_str!("project/ai-audit.mjs")),
-            (
-                "audit-project.mjs",
-                include_str!("project/audit-project.mjs"),
-            ),
             ("audit-cli.mjs", include_str!("project/audit-cli.mjs")),
             ("native-deps.mjs", include_str!("project/deps.mjs")),
         ] {

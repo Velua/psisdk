@@ -19,7 +19,7 @@ const services = {
   [account]: await read("server/" + account + ".wasm"),
   [account + "+1"]: await read("server/" + account + "-query.wasm"),
 };
-const schema = loadSchema(await read("client-plugin/api/schema.bin"));
+const schema = loadSchema(await read("schema/schema.bin"));
 const live = compileQuery(
   schema,
   "{ desk { user precision campaigns { id title owner raised goal closed } receipts { id donor amount campaign } } }",
