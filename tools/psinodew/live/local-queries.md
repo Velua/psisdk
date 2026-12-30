@@ -24,15 +24,12 @@ These operations require a completed head and no pending checkpoint import, expo
 | 48 | Empty | Native diagnostic roots of the private revision |
 | 49 | One raw Files leaf | Its canonical `cid` and byte count |
 | 50 | JSON with `blockId` and optional trusted `user` | Audience-filtered event bodies for the current private block |
-| 51 | JSON with an account, absolute site path and browser network suffix in `root` | Static Sites response framed like operation 43, with the base block identity and expanded page policy |
 
 ## Registered routes
 
 After verified static site resolution, the broker can send a GET with the app account and canonical path plus query string to operation 43. The registered guest chooses which routes exist. For example, App Store handles `/listing/tokens/icon`, selects the file, validates the listing and decides whether to return the icon or a conditional response. Missing verified leaves follow the same operation 49 retry flow as queries.
 
-Operation 44 reports Files roots and an independent `legacy` list of verified Sites origins. Operation 51 reads only the Sites contract at that same base. It checks the owner, content hash, MIME type, encoding and content security policy before returning page bytes. The normal data route remains separate. Neither a registered guest's dynamic response nor another origin's proxy supplies scripts or HTML to a page.
-
-For a GET with no registered handler or no answer from that handler, psinodew asks the chain's Sites service when deployed. An explicit response from the registered service, including a 404, is final. The fallback skips PQL schema probes. Sites can decode its own older compressed assets inside the local node. For example, direct requests for Host components return the same Wasm bytes as the signed capture's packages. The normal restrictions on active content, proxy requests and response headers apply to this path too.
+Operation 44 reads the deployed Files directories at the authenticated base. The static resolver checks their CIDs and individual chunks before serving pages. An account with no Files deployment cannot supply a document. A data request with no registered handler or no answer from that handler returns 404. The browser never turns a dynamic response into an app document.
 
 Operation 43 refuses node and broker routes, nested proxies, path traversal, node-local services and GET bodies. The fixed Common API routes provide the checker list, signing head, chain ID and account existence. POST is limited to `/pql` and `/graphql`. Execution uses the native RPC database mode with sockets disabled. A query cannot advance the head.
 
@@ -73,6 +70,6 @@ node live/verify-merged.mjs /path/to/psinodew.wasm /path/to/capture --sandbox \
 
 The test verifies the native reference roots, creates ephemeral browser-compatible test keys and transfers one token. It installs a listed app, hides a preinstalled app, then reverses both changes in the same transaction as another token transfer. It checks action results, per-account visibility, audience-filtered events, block IDs and state roots after journal replay. It writes a synthetic Home preferences payload using the deployed Files service, then verifies the PQL folder grant, GraphQL path and tier, and exact chunk bytes after replay. Negative cases include unauthorized claims and senders, a duplicate installation, and rolling back a successful transfer when a later action fails.
 
-The test checks all eleven Host component digests against the captured network's Host and HostLoginPrompt packages. It exercises ETags, refusal through a proxy and missing paths on the older Sites route. These checks require no network or external content cache.
+The cache test reads the signed Files deployments of Host and Profile. It verifies the eleven Host component digests, the page policies and the Profile entry points and client plugin.
 
-With the cache present it also exercises the App Store card query, retries missing leaves and checks that materializing them leaves the objective roots unchanged. It compares the Tokens icon and banner and the verify-384 signer against independent Files resolution and Brotli decoding and verifies both conditional responses and proxy restrictions. This capture contains no screenshots, so the screenshot cases cover missing images and invalid numbers. Run without either flag for the standard signed snapshot and merged-delta regression.
+With the cache present it also exercises the App Store card query, retries missing leaves and checks that materializing them leaves the objective roots unchanged. It compares the Profile icon, the Tokens icon and banner and the verify-384 signer against independent Files resolution and Brotli decoding and verifies both conditional responses and proxy restrictions. This capture contains no screenshots, so the screenshot cases cover missing images and invalid numbers. Run without either flag for the standard signed snapshot and merged-delta regression.

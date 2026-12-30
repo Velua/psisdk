@@ -2,9 +2,7 @@
 //! broker determines the visitor. No arbitrary Action enters this interface.
 use super::{hex, msg, Replay, Result};
 use psibase::{
-    account,
-    services::sites::service::{SiteConfigRow, SitesContentRow},
-    AccountNumber, Action, DbId, HttpHeader, HttpReply, HttpRequest, MethodNumber,
+    account, AccountNumber, Action, HttpHeader, HttpReply, HttpRequest, MethodNumber,
     SignedTransaction,
 };
 use psinode_native::{
@@ -15,7 +13,6 @@ use serde_json::{json, Value};
 use std::rc::Rc;
 
 const MAX_GRAPHQL: usize = 64 << 10;
-const SITES: AccountNumber = account!("sites");
 const HTTP: AccountNumber = account!("http");
 const XHTTP: AccountNumber = account!("x-http");
 
@@ -129,7 +126,7 @@ fn data_path(target: &str) -> bool {
             // spelling of a reserved route should reach guest code.
             if !matches!(
                 (hi << 4) | lo,
-                32 | 34 | 39 | 60 | 62 | 96 | 123 | 125 | 128..=255
+                32 | 34 | 35 | 39 | 60 | 62 | 96 | 123 | 125 | 128..=255
             ) {
                 return false;
             }
@@ -327,69 +324,43 @@ pub(super) fn serve(
     } else {
         let result = read(&bc, XHTTP, HTTP, "getServer", psio::to_pssz(&(account,)))?;
         let server = psio::from_pssz::<Option<AccountNumber>>(&result).map_err(msg)?;
-        let send =
-            |server: AccountNumber, path: &str, bytes: Vec<u8>| -> Result<Option<HttpReply>> {
-                if server.to_string().starts_with("x-") {
-                    return Err("Invalid query service".into());
-                }
-                let mut headers = headers.clone();
-                // Ask Sites to decode verified content with the chain's
-                // decompressor. Encoded replies remain disallowed here.
-                if server == SITES && get {
-                    headers.push(HttpHeader::new("Accept-Encoding", "identity"));
-                }
-                let request = HttpRequest {
-                    host: format!("{raw}.localhost"),
-                    method: if path == "/pql-schema" || get {
-                        "GET"
-                    } else {
-                        "POST"
-                    }
-                    .into(),
-                    target: path.into(),
-                    contentType: match path {
-                        _ if get => "",
-                        "/pql-schema" => "",
-                        "/pql" => "application/octet-stream",
-                        _ => spec["contentType"]
-                            .as_str()
-                            .unwrap_or("application/graphql"),
-                    }
-                    .to_string(),
-                    headers,
-                    body: bytes,
-                };
-                let visitor = if via.is_some() { None } else { user };
-                let ret = read(
-                    &bc,
-                    HTTP,
-                    server,
-                    "serveSys",
-                    psio::to_pssz(&(request, None::<i32>, visitor)),
-                )?;
-                psio::from_pssz::<Option<HttpReply>>(&ret).map_err(msg)
-            };
         let fetch = |path: &str, bytes: Vec<u8>| -> Result<Option<HttpReply>> {
-            if let Some(registered) = server {
-                let answer = send(registered, path, bytes)?;
-                if answer.is_some() || registered == SITES {
-                    return Ok(answer);
+            let Some(server) = server else {
+                return Ok(None);
+            };
+            if server.to_string().starts_with("x-") {
+                return Err("Invalid query service".into());
+            }
+            let request = HttpRequest {
+                host: format!("{raw}.localhost"),
+                method: if path == "/pql-schema" || get {
+                    "GET"
+                } else {
+                    "POST"
                 }
-            }
-            // HttpServer falls through to Sites only if the registered
-            // service did not answer. Its own 404 is final. Keep this
-            // fallback for GET data, never for a query schema probe.
-            if get
-                && path != "/pql-schema"
-                && bc
-                    .db
-                    .kv_get::<psibase::CodeRow, _>(psibase::CodeRow::DB, &psibase::code_key(SITES))
-                    .map_err(msg)?
-                    .is_some_and(|code| code.codeHash != [0; 32])
-            {
-                return send(SITES, path, Vec::new());
-            }
-            Ok(None)
+                .into(),
+                target: path.into(),
+                contentType: match path {
+                    _ if get => "",
+                    "/pql-schema" => "",
+                    "/pql" => "application/octet-stream",
+                    _ => spec["contentType"]
+                        .as_str()
+                        .unwrap_or("application/graphql"),
+                }
+                .to_string(),
+                headers: headers.clone(),
+                body: bytes,
+            };
+            let visitor = if via.is_some() { None } else { user };
+            let ret = read(
+                &bc,
+                HTTP,
+                server,
+                "serveSys",
+                psio::to_pssz(&(request, None::<i32>, visitor)),
+            )?;
+            psio::from_pssz::<Option<HttpReply>>(&ret).map_err(msg)
         };
         // Some services also use this URL with their own media types.
         // Those requests must reach serveSys unchanged.
@@ -535,176 +506,4 @@ pub(super) fn mount_chunk(
     let reply = serde_json::to_vec(&json!({"cid":Cid::raw(hash).to_string(),"bytes":bytes.len()}))
         .map_err(msg)?;
     Ok((cached, reply))
-}
-// A registered app server may return data, never executable source here.
-// The legacy path is anchored in Sites' own authenticated content table.
-pub(super) fn legacy_document(
-    db: &psinode_native::db::Database,
-    account: AccountNumber,
-) -> Result<bool> {
-    let row: Option<SitesContentRow> = db
-        .kv_get(DbId::Service, &(SITES, 0u16, 0u8, account, "/index.html"))
-        .map_err(msg)?;
-    Ok(row.is_some_and(|r| {
-        r.account == account
-            && r.path.0 == b"/index.html"
-            && r.contentType
-                .split(';')
-                .next()
-                .is_some_and(|s| s.trim().eq_ignore_ascii_case("text/html"))
-    }))
-}
-
-// The browser host supplies a DNS suffix (plus an optional development
-// port), never a URL or a CSP fragment.
-fn site_root(root: &str) -> bool {
-    let host = match root.split_once(':') {
-        None => root,
-        Some((host, port))
-            if port.bytes().all(|b| b.is_ascii_digit())
-                && port.parse::<u16>().is_ok_and(|n| n > 0) =>
-        {
-            host
-        }
-        Some(_) => return false,
-    };
-    host.len() <= 253
-        && host.split('.').all(|part| {
-            (1..=63).contains(&part.len())
-                && !part.starts_with('-')
-                && !part.ends_with('-')
-                && part
-                    .bytes()
-                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-        })
-}
-
-// Read only the verified base revision, like op 44. Do not dispatch this
-// through getServer, use the visitor's credentials, or follow a Sites proxy.
-// A site's configuration and its content belong to the same revision.
-pub(super) fn legacy_site(r: &Replay, input: &[u8]) -> Result<Vec<u8>> {
-    if input.len() > 4096 {
-        return Err("Site request too large".into());
-    }
-    let spec: Value = serde_json::from_slice(input).map_err(msg)?;
-    let raw = spec["account"].as_str().ok_or("Missing site account")?;
-    let account = name(raw)?;
-    let path = spec["path"].as_str().ok_or("Missing site path")?;
-    let root = spec["root"].as_str().ok_or("Missing site root")?;
-    if spec.as_object().map(|obj| obj.len()) != Some(3)
-        || !site_root(root)
-        || path.contains('?')
-        || !(path == "/" || data_path(path))
-    {
-        return Err("Invalid static Sites request".into());
-    }
-    let response = |status: u16, mime: &str, policy: &str, body: Vec<u8>| -> Result<Vec<u8>> {
-        let mut headers = json!({"X-Content-Type-Options":"nosniff","Cache-Control":"no-store"});
-        if !policy.is_empty() {
-            headers["Content-Security-Policy"] = json!(policy);
-        }
-        let meta = serde_json::to_vec(&json!({
-            "source":"sites","status":status,"contentType":mime,"policy":policy,
-            "headers":headers,"height":r.height,"id":hex(r.prev.block_id())
-        }))
-        .map_err(msg)?;
-        let mut out = Vec::with_capacity(4 + meta.len() + body.len());
-        out.extend((meta.len() as u32).to_le_bytes());
-        out.extend(meta);
-        out.extend(body);
-        Ok(out)
-    };
-    let missing = || response(404, "text/plain", "", Vec::new());
-    let head = r.system.shared_database.get_head();
-    let bc = BlockContext::new(&r.system, head, r.writer.clone(), true).map_err(msg)?;
-    bc.start(None, AccountNumber::default(), 0, 0)
-        .map_err(msg)?;
-    if !legacy_document(&bc.db, account)? {
-        return missing();
-    }
-
-    // getProps resolves index and SPA paths. Only a row owned by this
-    // account can supply active bytes on its origin. This also excludes
-    // the Sites service's own dynamic endpoints and default error page.
-    let raw_props = read(
-        &bc,
-        HTTP,
-        SITES,
-        "getProps",
-        psio::to_pssz(&(account, path.to_owned())),
-    )?;
-    let Some(props) = psio::from_pssz::<Option<SitesContentRow>>(&raw_props)
-        .map_err(msg)?
-        .filter(|row| row.account == account)
-    else {
-        return missing();
-    };
-    let request = HttpRequest {
-        host: format!("{raw}.localhost"),
-        method: "GET".into(),
-        target: path.into(),
-        contentType: String::new(),
-        headers: vec![HttpHeader::new("Accept-Encoding", "br, identity")],
-        body: Vec::new(),
-    };
-    let ret = read(
-        &bc,
-        HTTP,
-        SITES,
-        "serveSys",
-        psio::to_pssz(&(request, None::<i32>)),
-    )?;
-    let Some(reply) = psio::from_pssz::<Option<HttpReply>>(&ret).map_err(msg)? else {
-        return missing();
-    };
-    let header = |name: &str| {
-        reply
-            .headers
-            .iter()
-            .find(|h| h.matches(name))
-            .and_then(|h| h.value.to_str().ok())
-    };
-    if reply.status != 200
-        || reply.contentType != props.contentType
-        || !reply.contentType.bytes().all(|b| (32..=126).contains(&b))
-        || header("Content-Encoding") != props.contentEncoding.as_deref()
-        || psibase::sha256(&reply.body) != props.contentHash
-    {
-        return Err("Sites content does not match its deployment".into());
-    }
-
-    // XHttp on this read-only node reports localhost. Preserve the original
-    // policy (including literal localhost sources) and expand only {{root}}.
-    let native = header("Content-Security-Policy").ok_or("Missing Sites policy")?;
-    let config: Option<SiteConfigRow> = bc
-        .db
-        .kv_get(DbId::Service, &(SITES, 1u16, 0u8, account))
-        .map_err(msg)?;
-    let policy = match props.csp.or_else(|| config.and_then(|c| c.globalCsp)) {
-        Some(template) if template.replace("{{root}}", "localhost") == native => {
-            template.replace("{{root}}", root)
-        }
-        Some(_) => return Err("Sites policy disagrees with deployment".into()),
-        // The platform default restricts frame-ancestors to self. Never
-        // make a default-denied page embeddable to get it to render.
-        None => native.replace(".localhost", &format!(".{root}")),
-    };
-    if policy.trim().is_empty() || !policy.bytes().all(|b| (32..=126).contains(&b)) {
-        return Err("Invalid Sites policy".into());
-    }
-    let body = match props.contentEncoding.as_deref() {
-        None => reply.body,
-        Some("br") => {
-            let data = read(
-                &bc,
-                HTTP,
-                SITES,
-                "getData",
-                psio::to_pssz(&(account, path.to_owned(), true)),
-            )?;
-            psio::from_pssz::<Vec<u8>>(&data).map_err(msg)?
-        }
-        _ => return Err("Unsupported Sites encoding".into()),
-    };
-    response(200, &reply.contentType, &policy, body)
 }

@@ -38,7 +38,7 @@ function worker() {
         const ptr=w.reserve(data.length);
         new Uint8Array(w.memory.buffer,ptr,data.length).set(data);
         let n=w.step(op);
-        if (op===6 || op===11 || op===30 || op===39 || op===43 || op===51) {
+        if (op===6 || op===11 || op===30 || op===39 || op===43) {
             if (n) return Buffer.from(new Uint8Array(w.memory.buffer,w.result(),n));
             n=w.step(9);
         }

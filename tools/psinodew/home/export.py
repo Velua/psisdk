@@ -54,11 +54,7 @@ def discover_apps(packages):
                     if not isinstance(item, dict) or 'service' not in item:
                         raise ValueError(f"Invalid package export in {path.name}")
                     add(item['service'], service=True)
-            # The original Sites deployment format puts static files under
-            # data/<account>/. Only use these names for discovery. Content and
-            # policy come from the verified Sites service on the checkpoint.
-            legacy = [f for f in files if f.startswith('data/') and f.endswith('/index.html')]
-            for site in sites + legacy:
+            for site in sites:
                 account, _, name = site.partition('/')[2].partition('/')
                 # Entries must contain a file path beneath the account root.
                 if not account or not name:

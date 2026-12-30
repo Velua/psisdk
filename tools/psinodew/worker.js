@@ -42,7 +42,7 @@ function validatorAPI(api) {
         const ptr = api.reserve(input.length);
         new Uint8Array(api.memory.buffer,ptr,input.length).set(input);
         let len = api.step(op);
-        if (op===6 || op===11 || op===30 || op===39 || op===42 || op===43 || op===51) {
+        if (op===6 || op===11 || op===30 || op===39 || op===42 || op===43) {
             if (len) return new Uint8Array(api.memory.buffer,api.result(),len).slice();
             len=api.step(9);
         }

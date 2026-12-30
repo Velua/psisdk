@@ -16,7 +16,7 @@ const profile=await mkdtemp(join(tmpdir(),"psinodew-browser-"));
 await mkdir(dest,{recursive:true});
 const server=spawn("python3",["-B",fileURLToPath(new URL("test-static.py",import.meta.url)),
     "--root",folder,"--port","0"],{stdio:["ignore","pipe","inherit"]});
-const observations={browser,base:null,runs:[],writes:[],errors:[],subscriptions:[],sockets:0,outsideRequests:0,settings:[]};
+const observations={browser,base:null,runs:[],writes:[],errors:[],subscriptions:[],sockets:0,outsideRequests:0,settings:[],avatars:[]};
 let context,page,stats,host;
 const installedScripts=new Set();
 const wallet=()=>page.frameLocator('iframe[data-app="tokens"]');
@@ -41,6 +41,11 @@ function attach(p) {
                 url.pathname.startsWith("/assets/") && installedScripts.has(r.url()) && server.killed)
                 stats.reusedScripts.push(url.pathname);
             else stats.nonWorker++;
+        }
+        if(url.pathname==="/avatar/carolbob" && url.hostname.startsWith("profiles.")) {
+            const h=r.headers();
+            observations.avatars.push({local:r.fromServiceWorker(),mime:h["content-type"],
+                etag:h.etag,csp:h["content-security-policy"],nosniff:h["x-content-type-options"]});
         }
         if(url.pathname.startsWith("/sync/cid/"))stats.leaves++;
         if(url.pathname==="/pql" && r.status()===200 && r.fromServiceWorker())stats.localPql++;
@@ -264,11 +269,17 @@ async function useAppStore() {
     observations.grid={app:"fuel",reopened:true,accountSpecific:true,restoredFromFiles:true,block:settings.height};
     assert(observations.settings.some(r=>r.app==="home" && r.op==="ks/seal" && r.ok));
     assert(observations.settings.slice(prior).some(r=>r.app==="home" && r.op==="ks/open" && r.ok));
-    // Profiles is deployed through Sites and uses the same plugin host as
-    // apps delivered through Files. Exercise the original page and persist
-    // two changes in one transaction, then require a fresh offline read.
+    // The chain must identify both the deployed Profile directory and its
+    // entry document. No host route or preloaded copy for this app.
     const profile=()=>page.frameLocator('iframe[data-app="profiles"]');
+    const entry=page.waitForResponse(r=>new URL(r.url()).hostname.startsWith("profiles.") &&
+        r.request().resourceType()==="document" && !!r.headers()["x-psinodew-site"]);
     await onPage("@profiles/");
+    const document=await entry;
+    assert(document.fromServiceWorker());
+    const site=document.headers()["x-psinodew-site"];
+    assert.match(site,/^b[a-z2-7]+$/);
+    assert.match(document.headers()["x-psinodew-cid"],/^b[a-z2-7]+$/);
     const name="Offline Carol",bio="Checking my profile on this device";
     await profile().locator("#display-name").fill(name);
     await profile().locator("#bio").fill(bio);
@@ -289,9 +300,62 @@ async function useAppStore() {
     assert.equal(await profile().locator("#display-name").inputValue(),name);
     assert.equal(await profile().locator("#bio").inputValue(),bio);
     await snap("14-profile");
-    observations.profile={app:"profiles",account:"carolbob",height,reopened:true};
-    console.log("Profile saved and restored offline");
-    return final;
+    // The application stores its mutable pictures in Files. Exercise that
+    // separate path through the query service, including a cold offline read.
+    async function changePicture(click) {
+        const submit=page.waitForResponse(r=>new URL(r.url()).pathname==="/sandbox/submit");
+        const event=page.waitForResponse(async r=>new URL(r.url()).pathname==="/sandbox/events" &&
+            r.ok() && (await r.json()).eventServices.includes("profiles"));
+        await click();
+        const result=await (await submit).json();
+        assert.equal((await (await event).json()).blockId,result.blockId);
+        assert.equal(result.answers.length,1);
+        return result.blockId;
+    }
+    async function picture(reopened=false) {
+        const image=profile().locator("#face img");
+        await image.waitFor();
+        // The live update carries a block number. A fresh PQL snapshot
+        // supplies only the canonical path, validated by the same Files ETag.
+        assert.match(await image.getAttribute("src"),reopened
+            ? /^\/avatar\/carolbob(?:\?v=\d+)?$/ : /^\/avatar\/carolbob\?v=\d+$/);
+        assert.deepEqual(await image.evaluate(async img=>{
+            await img.decode();
+            return [img.naturalWidth,img.naturalHeight];
+        }),[256,256]);
+        const response=observations.avatars.at(-1);
+        assert(response?.local);
+        assert.equal(response.mime,"image/jpeg");
+        assert.match(response.etag,/^"b[a-z2-7]+"$/);
+        assert.match(response.csp,/^sandbox; default-src 'none'/);
+        assert.equal(response.nosniff,"nosniff");
+        return response.etag;
+    }
+    const upload=await changePicture(async()=>{
+        const picker=page.waitForEvent("filechooser");
+        await profile().locator("#choose-picture").click();
+        await (await picker).setFiles(join(folder,"home/_node/icon-192.png"));
+    });
+    const etag=await picture();
+    await snap("15-picture");
+    const requests=observations.avatars.length;
+    await launch(true,"@profiles/");
+    await actor("carolbob").waitFor();
+    assert.equal(await picture(true),etag);
+    assert(observations.avatars.length>requests);
+    const remove=await changePicture(()=>profile().locator("#remove-picture").click());
+    await profile().locator("#letter").waitFor();
+    await launch(true,"@profiles/");
+    await actor("carolbob").waitFor();
+    await profile().getByText(name,{exact:true}).first().waitFor();
+    await profile().locator("#letter").waitFor();
+    assert.equal(await profile().locator("#remove-picture").isVisible(),false);
+    const ledger=await saved();
+    assert.deepEqual(ledger.slice(0,-2),final);
+    assert.deepEqual(ledger.slice(-2).map(block=>block.id),[upload,remove]);
+    observations.profile={app:"profiles",account:"carolbob",height,site,reopened:true,upload,etag,remove};
+    console.log("Profile saved, picture uploaded, restored and removed offline");
+    return ledger;
 }
 async function saved() {
     return page.evaluate(async()=>{
@@ -363,7 +427,7 @@ try {
             }
         }
     }
-    assert.equal(observations.writes.length,8);
+    assert.equal(observations.writes.length,10);
     assert.deepEqual(observations.writes.map(({blockId})=>blockId),finalLedger.slice(1).map(b=>b.id));
     for(const run of observations.runs) {
         assert(run.localPql>0);
