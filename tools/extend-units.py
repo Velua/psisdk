@@ -8,7 +8,6 @@ import hashlib
 import json
 from pathlib import Path
 import re
-import subprocess
 
 
 def sha(data):
@@ -25,39 +24,30 @@ def emit(dest, data):
     put(dest, (json.dumps(data, indent=2) + "\n").encode())
 
 
-# These four crates form a single versioned set in the pinned base SDK.
-# rustc cannot link two incompatible instances of the client runtime.
-CLIENT_SET = ("psibase_client_plugin", "client_picture", "nft_client_api", "tokens_client_api")
+# Applications link their own source against the single platform runtime.
+RUNTIME = "psibase_client_plugin"
 
 
-def replace_clients(graph, entries, original, bindings, supplied):
-    if "psibase_client_plugin" not in supplied:
+def replace_runtime(entries, original, bindings, supplied):
+    if RUNTIME not in supplied:
         return
-    missing = set(CLIENT_SET) - supplied
-    if missing:
-        raise ValueError("Rebuild all runtime consumers: " + ", ".join(sorted(missing)))
-    changes = {}
-    for symbol in CLIENT_SET:
-        if len(original.get(symbol, [])) != 1 or len(bindings[symbol]) != 1:
-            raise ValueError("Expected one client runtime binding for " + symbol)
-        before = original[symbol][0]
-        after = bindings[symbol][0]['filename']
-        if before != after:
-            changes[before] = after
-            del entries["/deps/" + before]
-    for unit in graph["crates"].values():
-        for key, value in unit["externs"].items():
-            if value in changes:
-                unit["externs"][key] = changes[value]
-    for symbol in CLIENT_SET:
-        candidates = [path for path in entries if re.fullmatch(
-            r'/deps/lib' + symbol + r'(?:-[0-9a-f]{16})?\.rlib', path)]
-        if candidates != ["/deps/" + bindings[symbol][0]["filename"]]:
-            raise ValueError("Conflicting client library " + symbol)
+    if len(original.get(RUNTIME, [])) != 1 or len(bindings[RUNTIME]) != 1:
+        raise ValueError("Expected one client runtime binding")
+    before = original[RUNTIME][0]
+    after = bindings[RUNTIME][0]['filename']
+    if before != after:
+        del entries["/deps/" + before]
+    candidates = [path for path in entries if re.fullmatch(
+        r'/deps/libpsibase_client_plugin(?:-[0-9a-f]{16})?\.rlib', path)]
+    if candidates != ["/deps/" + after]:
+        raise ValueError("Conflicting client runtime libraries")
 
 
-def assemble(base, root, sources, fixture=None, assets=()):
+def assemble(base, root, sources):
     graph = json.loads(base.read_bytes())
+    if 'crates' in graph or any(f["path"].startswith("/work/") and
+                                f["path"] != "/work/Cargo.toml" for f in graph["files"]):
+        raise ValueError("Use the platform graph without project recipes or fixtures")
     cargo = root / "sdk/cargo"
     if sha((root / "sdk/rust/rustc.wasm").read_bytes()) != graph["compilerSha256"]:
         raise ValueError("Rust compiler and library graph do not match")
@@ -118,39 +108,16 @@ def assemble(base, root, sources, fixture=None, assets=()):
                     raise ValueError("Missing direct binding for " + symbol)
             bindings[symbol] = choices
             supplied.add(symbol)
-    replace_clients(graph, entries, original, bindings, supplied)
+    replace_runtime(entries, original, bindings, supplied)
     for name, files in original.items():
         if len(files) == 1 and name not in bindings and any(
             p.startswith('/deps/lib'+name+'-') and p != '/deps/'+files[0] for p in entries
         ):
             bindings[name] = files[0]
-    if fixture:
-        # The simulator uses the same compressed service bytes as the SDK.
-        # Validate the complete declared set before recording any fixture.
-        expected = Path(__file__).resolve().parent / "simulator/kit"
-        for source in expected.glob("*.json"):
-            if (fixture/source.name).read_bytes() != source.read_bytes():
-                raise ValueError("Unexpected simulator metadata " + source.name)
-        streams = json.loads((expected/"streams.json").read_bytes())
-        actual = {p.stem:sha(p.read_bytes()) for p in fixture.glob("*.z")}
-        if actual != streams:
-            raise ValueError("Simulator services differ from the pinned package set")
-        for f in sorted(fixture.iterdir()):
-            if f.is_file() and re.fullmatch(r"[a-z0-9_+-]+\.(?:json|z)", f.name):
-                blob('/work/kit/'+f.name, f.read_bytes())
     graph['files'] = [entries[k] for k in sorted(entries)]
     graph['bindings'] = dict(sorted(bindings.items()))
     emit(cargo / 'manifest.json', graph)
-    items = {}
-    for path in assets:
-        data = path.read_bytes()
-        if not data.startswith(b'\0asm\x01\x00\x00\x00') or path.name != sha(data):
-            raise ValueError("Runtime dependency must be Wasm named by its SHA-256")
-        handle = subprocess.check_output(['node', str(Path(__file__).with_name('handles.mjs')), str(path)], text=True).strip()
-        items[handle] = dict(sha256=path.name, bytes=len(data))
-        put(root/'sdk/unit-assets'/path.name, data)
-    emit(root/'sdk/unit-assets.json', items)
-    print('Compiled inputs',len(entries),'explicit bindings',len(bindings),'assets',len(items))
+    print('Compiled inputs',len(entries),'explicit bindings',len(bindings))
 
 
 if __name__ == '__main__':
@@ -158,6 +125,4 @@ if __name__ == '__main__':
     args.add_argument('base',type=Path)
     args.add_argument('root',type=Path)
     args.add_argument('sources',nargs='+',type=Path)
-    args.add_argument('--fixture',type=Path)
-    args.add_argument('--asset',dest='assets',action='append',type=Path,default=[])
     assemble(**vars(args.parse_args()))

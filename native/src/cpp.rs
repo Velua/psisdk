@@ -14,8 +14,8 @@ use std::{
 
 const EPOCH: SystemTime = SystemTime::UNIX_EPOCH;
 // Total payload bytes of the exact service.pack in ide-hashes.json.
-// Reserve once. The 18,089 files are mounted read-only for both jobs.
-pub(crate) const SERVICE_BYTES: u64 = 200_977_134;
+// Reserve once. The 18,011 files are mounted read-only for both jobs.
+pub(crate) const SERVICE_BYTES: u64 = 200_378_375;
 const CLANG: &str = "sdk/cpp/clang.wasm";
 const LDLINK: &str = "sdk/cpp/wasm-ld.wasm";
 
@@ -85,27 +85,27 @@ fn workspace(files: &Tree) -> Result<tempfile::TempDir> {
     Ok(tmp)
 }
 
-fn headers(files: &Tree) -> BTreeSet<String> {
+// Prefer authenticated provider declarations over generated fallback aliases.
+// Generated ABI assertions are always reachable via /bindings/generated/.
+fn headers(files: &Tree) -> Vec<String> {
     let mut roots = BTreeSet::new();
+    let mut generated = BTreeSet::new();
     for path in files.keys() {
-        let mut parts = path.split('/');
-        if parts.next() != Some("work") {
-            continue;
-        }
-        let (Some(kind), Some(name)) = (parts.next(), parts.next()) else {
+        let Some(local) = path.strip_prefix("work/") else {
             continue;
         };
-        match kind {
-            "deps" if parts.next() == Some("cpp") && parts.next() == Some("include") => {
-                roots.insert(format!("/work/deps/{name}/cpp/include"));
-            }
-            "libraries" if parts.next() == Some("include") => {
-                roots.insert(format!("/work/libraries/{name}/include"));
-            }
-            _ => (),
+        let mut parts = local.splitn(3, '/');
+        let (Some(kind), Some(name), Some(rest)) = (parts.next(), parts.next(), parts.next())
+        else {
+            continue;
+        };
+        if matches!(kind, "deps" | "libraries" | "inputs") && rest.starts_with("include/") {
+            roots.insert(format!("/work/{kind}/{name}/include"));
+        } else if kind == "deps" && rest.starts_with("cpp/include/") {
+            generated.insert(format!("/work/deps/{name}/cpp/include"));
         }
     }
-    roots
+    roots.into_iter().chain(generated).collect()
 }
 
 fn words(s: &str) -> Vec<String> {
@@ -146,17 +146,12 @@ fn compile(
     Ok(code)
 }
 
-pub fn service(host: &Host, ide: &Path, files: &Tree) -> Result<Vec<u8>> {
-    // The prepared C++ service recipe is the Tickets profile in cargo.mjs.
+pub fn service(host: &Host, ide: &Path, files: &Tree, source: &str) -> Result<Vec<u8>> {
     ensure!(
-        files.contains_key("work/services/tickets.cpp"),
-        "Missing C++ service source"
+        source.starts_with("services/") && source.ends_with(".cpp"),
+        "Invalid service path {source}"
     );
-    ensure!(
-        files.contains_key("bindings/generated/services/user/Tickets.hpp"),
-        "Missing generated Tickets interface"
-    );
-    unit_service(host, ide, files, "services/tickets.cpp", false)
+    unit_service(host, ide, files, source, false)
 }
 
 // The SDK selects the translation unit. No project arguments or linker scripts.

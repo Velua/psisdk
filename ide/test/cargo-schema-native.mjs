@@ -12,7 +12,7 @@ import {
   schemaPaths,
   schemaGenerator,
   generateTicketSchemas,
-} from "../cargo-schema.mjs";
+} from "./fixture-service-schemas.mjs";
 
 const [, , root, ...extra] = process.argv;
 if (!root || extra.length)

@@ -198,8 +198,8 @@
     "version": "0.29.0",
     "features": [],
     "target": "wasm32-wasip1",
-    "sha256": "a70195a0f4e01b28a8f5d098a038c9c9b0f910ff5c1a76cac65e3d6d2becac97",
-    "compilerRecord": "release-plan.json:psibase"
+    "sha256": "5937c323d1e264c1feb4891a412ed7ad7d9d42b19994f95bbf72592e0068121e",
+    "compilerRecord": "guest-platform.json:psibase"
   },
   "libpsibase_macros-59b1ea716d676bac.rlib": {
     "package": "psibase_macros",
@@ -222,8 +222,8 @@
     "version": "0.29.0",
     "features": [],
     "target": "wasm32-wasip1",
-    "sha256": "ee19d25f8215c07a4a9537b9dd295a15991b366e440667eb1337e608a164160a",
-    "compilerRecord": "release-plan.json:psibase_service"
+    "sha256": "db2e2d4ccc5b2b7e7dcf095b33ce4b8ebbf384747d81a5b4ddefd5b00c4eeff7",
+    "compilerRecord": "guest-platform.json:psibase_service"
   },
   "libpsibase_user_workspace_hack-3bb9e01c0e453152.rlib": {
     "package": "psibase-user-workspace-hack",

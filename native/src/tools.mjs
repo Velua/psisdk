@@ -28,6 +28,7 @@ const actions={
   async network(args){return (await import('./network-native.mjs')).network(args,input(),send)},
   async agent(args){return (await import('./native-agent.mjs')).run(args,input(),send)},
   async chainTest({script}){
+    const get = await (await import("./provider-packages.mjs")).simulator(input());
     const entropy=ops.op_get('entropy',false),previous=globalThis.crypto;
     let at=0;
     globalThis.crypto={...previous,getRandomValues(bytes){
@@ -35,7 +36,7 @@ const actions={
       bytes.set(entropy.subarray(at,at+=bytes.length));
       return bytes;
     }};
-    try{return await (await import('./sdk/test-chain.mjs')).execute(script)}
+    try{return await (await import('./sdk/test-chain.mjs')).execute(script,get)}
     finally{globalThis.crypto=previous}
   },
   async audit(args){return (await import('./audit-cli.mjs')).auditCLI(args, async()=>input())},
@@ -53,11 +54,6 @@ const actions={
     return {...await releaseIdentity(original),files:await fingerprint(original)};
   },
   async create({account,template}){send(await createProject(account,template))},
-  async select(language){
-    const files=input();
-    (await import('./app-view.mjs')).selectImplementation(files,language);
-    send(files);
-  },
   async unitPlan(){return (await import('./native-units.mjs')).plan(log,send)},
   async unitLink({debug}){(await import('./native-units.mjs')).link(input(),debug,send)},
   async unitFinish(recipe){await (await import('./native-units.mjs')).finish(input(),recipe,send)},
@@ -77,17 +73,18 @@ const actions={
       const required=metadata(source,'pside.lock');
       for(const k of ['format','profile','sdk','handle'])if(required[k]!==lock[k])throw Error('SDK differs from pside.lock');
     }
+    const {verifyPackages,providerData} = await import('./provider-packages.mjs');
+    const providers=await verifyPackages(source);
     const copied=[], opaque=[], prebuilt=[];
     for(const [p,b] of source){
       if(p.startsWith('release/')){
         const path=p.slice(8);
         if(['psibase.json','site/_csp','site/_spa'].includes(path)) continue;
-        if(manifest.selfHost&&path==='appstore/developer.json')continue;
         copied.push(path);
         if(!simpleAsset(path,b))prebuilt.push(path);
-      }else if(opaqueInput(p,b,manifest))opaque.push(p);
+      }else if(!providerData(providers,p)&&opaqueInput(p,b,manifest))opaque.push(p);
     }
-    return {manifest,account:app.account,profile:kind,sdk:lock.sdk,locked:original.has('pside.lock'),copied,prebuilt,opaque,selfApp:manifest.selfHost?.app};
+    return {manifest,providers,account:app.account,profile:kind,sdk:lock.sdk,locked:original.has('pside.lock'),copied,prebuilt,opaque};
   },
   async resolve(){
     const deps=await resolveInterfaces(source);
@@ -107,7 +104,7 @@ const actions={
     const pkg=tools.manifests([read(await localInput('sdk/cargo/files/'+workspace.sha256))])[0].workspace.package;
     send([...project].filter(([p])=>isCargoSource(p)));
     const {modules,externs,generator}=cargo;
-    return {modules:Object.entries(modules),externs,generator,units:Object.fromEntries(units),pkg,hack:graph.crates.tickets.externs.psibase_user_workspace_hack};
+    return {modules:Object.entries(modules),externs,generator,units:Object.fromEntries(units),pkg,hack:units.get(cargo.account).externs.psibase_user_workspace_hack};
   },
   async schemas(){
     schemas=await cargo.generate(tools.schema(input().get('generator')));
@@ -115,12 +112,12 @@ const actions={
     send(schemas);
   },
   async cpp(){
-    const headers=generateBindings(schemas.get('schema/'+app.account+'.json'));
+    const headers=generateBindings(schemas.get('schema/'+app.account+'.json'),{bindings:project.get('bindings.json')});
     for(const [k,v] of headers)if(k.startsWith('cpp/include/'))ops.op_put('bindings/generated/'+k.slice(12),v);
     for(const [k,v] of project){
-      const dep=k.match(/^(deps\/[^/]+\/cpp\/include|libraries\/[^/]+\/include)\/(.+)$/);
+      const dep=k.match(/^(deps\/[^/]+\/cpp\/include|(?:deps|libraries|inputs)\/[^/]+\/include)\/(.+)$/);
       if(dep||/^(services|shared)\/.*\.(cpp|hpp|hh|h|inc|tpp)$/.test(k))ops.op_put('work/'+k,v);
-      if(dep?.[1].startsWith('deps/'))ops.op_put('bindings/generated/'+dep[2],v);
+      if(/^deps\/[^/]+\/cpp\/include$/.test(dep?.[1]))ops.op_put('bindings/generated/'+dep[2],v);
     }
   },
   async link(){for(const [k,v] of input())ops.op_put(k,tools.service(v))},
@@ -160,44 +157,6 @@ const actions={
       if(folder)for(const [name,b] of extractSchemas(wasm))add(folder+'/'+name,b);
     }
   },
-  async hostedPlan(){
-    const id=manifest.selfHost.app, store=id==='appstore';
-    if (!json(await localInput('sdk/self-inputs.json')).includes('sdk/cargo/app-rust.json'))
-      throw Error('This SDK lacks the platform libraries for this self-build. Select a matching platform SDK.');
-    const api=store?await import('./appstore-rust.mjs'):await import('./app-rust.mjs');
-    const spec=store?await api.buildAppStoreRust(source,log,app.account):await api.buildAppRust(id,source,log,app.account);
-    tools=spec.tools;
-    send(spec.project);
-    const record=spec.graph.files.find(x=>x.path==='/work/Cargo.toml');
-    const pkg=tools.manifests([read(await localInput('sdk/cargo/files/'+record.sha256))])[0].workspace.package;
-    const helpers={};
-    if(store){
-       helpers.appstore_schema=read(api.reflection);
-       helpers.appstore_live=read(api.liveReflection);
-    }else if(id==='git')helpers.git_schema=api.reflection;
-    return {files:spec.graph.files,units:Object.fromEntries([...spec.units].map(([name,u])=>[name,{name,...u}])),pkg,helpers};
-  },
-  async hostedSchemas(){
-    const modules=input();
-    // The validated schema codecs consume helpers compiled by the native graph.
-    const driver={tools,units:new Map([['git',{externs:{}}],['appstore',{externs:{}}]]),helper:name=>modules.get(name)};
-    if(manifest.selfHost.app==='git'){
-       const records=new Map();
-       await (await import('./app-rust.mjs')).buildServices(driver,app.account,records,log);
-       send(records);
-    }else send(await (await import('./appstore-rust.mjs')).reflect(driver));
-  },
-  async hostedLink(){
-    for(const [k,v]of input()){
-       const data=k.startsWith('server/')?tools.service(v):k.startsWith('site/')?v:tools.client(v);
-       ops.op_put(k,data);
-    }
-  },
-  async hosted(){
-    const artifacts=input();
-    for(const [k,v]of artifacts)if(k.endsWith('.wasm')&&k.startsWith('server/'))artifacts.set(k,tools.finish(v));
-    release=(await (await import('./self-host.mjs')).buildHosted(source,manifest,log,artifacts)).files;
-  },
   async docs(){
     for(const [path,code] of [...release]){
       const target=manifest.artifacts?.find(a=>a.path===path&&a.schemas);
@@ -228,7 +187,7 @@ const actions={
       add(prefix+'service.schema.json',embedded);
       const docs=release.get('schema/'+account.replace(/\+1$/,'-rpc').replace(/\+255$/,'-validate')+'.docs.json')??release.get(artifact?.schemas+'/service.schema.docs.json');
       if(docs)add(prefix+'service.docs.json',docs);
-      const exports=generateBindings(embedded,{vectors:true});
+      const exports=generateBindings(embedded,{vectors:true,bindings:account===app.account?project.get('bindings.json'):undefined});
       for(const [name,data] of exports)add(prefix+name,data);
       add(prefix+'interface.json',pack({format:1,account,module:path,wasm:modules[path],schema:await sha(embedded),bindings:await fingerprint(exports)}));
     }

@@ -155,3 +155,39 @@ test("a rate-limited or unauthorized response stops bulk discovery", async () =>
     assert.ok(hits <= 2);
   }
 });
+
+test("thin projects keep their exact commit and defer only the explicitly locked Cargo dependency", async () => {
+  const {folderHandle,materialize}=await import("../provider-packages.mjs");
+  const {projectPlan}=await import("../app-plan.mjs");
+  const library = new Map([
+    ["Cargo.toml", utf8('[package]\nname="fresh"\nversion="1.0.0"')],
+    ["src/lib.rs", utf8("pub fn answer()->u8 {42}")],
+  ]);
+  const handle=await folderHandle(library);
+  const setup=files=>{
+    files.set("app.toml",utf8('account="sample"\n[service]\nsource="rust/sample"\n[pages]\nentry="ui/start.js"'));
+    files.set("rust/sample/Cargo.toml",utf8('[package]\nname="sample"\nversion="1.0.0"\n[dependencies]\nfresh={path="../../libraries/fresh",version="=1.0.0"}'));
+    files.set("rust/sample/src/lib.rs",utf8("pub fn answer()->u8 {fresh::answer()}"));
+    files.set("dependencies.lock",utf8(JSON.stringify({format:1,interfaces:{},libraries:{},
+      packages:{"libraries/fresh":{publisher:"fresh",handle}}})));
+  };
+  const open=async ({vault,tip},progress)=>{
+    const selected=await inspectBranch(vault,repo,tip,signal);
+    return cloneApp(vault,selected,signal,progress);
+  };
+  const app=await fixture(setup);
+  const logs=[];
+  const {files,gitRepo}=await open(app,line=>logs.push(line));
+  assert.equal(gitRepo.head,app.tip.head);
+  assert.deepEqual(files,app.root);
+  assert.ok(logs.some(line=>line.includes("Open Dependencies")));
+  assert.throws(()=>projectPlan(files),/Missing libraries\/fresh/);
+  const restored=await materialize(files,async()=>library);
+  assert.equal(projectPlan(restored).deployment.account,"sample");
+  for (const edit of [
+    files=>files.delete("dependencies.lock"),
+    files=>files.delete("ui/start.js"),
+    files=>files.set("libraries/fresh/src/lib.rs",utf8("stale")),
+    files=>files.delete("rust/sample/Cargo.toml"),
+  ]) await assert.rejects(open(await fixture(files=>{ setup(files);edit(files); })));
+});

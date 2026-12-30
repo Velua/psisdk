@@ -11,8 +11,6 @@ from pathlib import Path
 import shutil
 import subprocess
 
-from examples import PREFIX, check_cache, restore
-
 
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -22,8 +20,6 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("installation", type=Path)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--tickets-repo", type=Path,
-                        help="Restore the pinned Git objects from a local Tickets checkout")
     args = parser.parse_args()
     repo = Path(__file__).resolve().parents[1]
     kit = args.installation.resolve()
@@ -35,13 +31,7 @@ def main():
     for key, sha in expected.items():
         if ".." in Path(key).parts or Path(key).is_absolute():
             raise ValueError(key)
-        if key.startswith(PREFIX):
-            if args.tickets_repo:
-                continue
-            # Never combine a partial checkout with a different installation.
-            base = repo if (repo / "ide" / PREFIX).exists() else kit
-        else:
-            base = repo if (repo / "ide" / key).is_file() else kit
+        base = repo if (repo / "ide" / key).is_file() else kit
         source = base / "ide" / key
         test = repo / "native/src/browser_cmd/tests" / key
         if "/" not in key and key.endswith(".mjs") and test.is_file():
@@ -54,10 +44,6 @@ def main():
         output = editor / key
         output.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, output)
-
-    if args.tickets_repo:
-        restore(editor, checkout=args.tickets_repo)
-    check_cache(editor)
 
     vectors = tree / "doc/consensus/vectors/stored-code.json"
     vectors.parent.mkdir(parents=True)
@@ -72,11 +58,8 @@ def main():
         subprocess.run(["node", script], cwd=editor, check=True)
     for folder in ["examples", "templates"]:
         for path in (editor / folder).glob("*/pside.lock"):
-            if path.parent == editor / PREFIX:
-                continue  # This lock is part of the source commit.
             profile = json.loads(path.read_text())["profile"].removeprefix("pside-")
             shutil.copyfile(editor / "sdk" / (profile + ".lock"), path)
-    check_cache(editor)
     subprocess.run(["node", "source-setup.mjs", "--check"], cwd=editor, check=True)
     actual = {p.relative_to(editor).as_posix(): digest(p)
               for p in editor.rglob("*") if p.is_file()}

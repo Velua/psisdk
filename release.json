@@ -2,28 +2,28 @@
   "format": 1,
   "packs": {
     "common": {
-      "bytes": 17789944,
-      "expanded": 65628049,
-      "files": 880,
-      "handle": "bafybeiav66cxbmrfcsalqlgjfhkgusscrgxlhx675nug4jgtwsiyey5z3i",
+      "bytes": 9589880,
+      "expanded": 41274193,
+      "files": 462,
+      "handle": "bafybeigzgbjdpcbaa2ufkeqrxhtisz57qc2bpysuabquxmeailtdicxisy",
       "name": "psisdk-common.tar.xz",
-      "sha256": "61a4e4f74b98d786671121f1cb02f465dcf486fa43710439630718be475b5690"
+      "sha256": "9c325743b23dafec0bceee798136c5a223a3018ac2a1caaa8d84a8cd2938efb4"
     },
     "cpp": {
-      "bytes": 48223660,
-      "expanded": 98579749,
+      "bytes": 46874212,
+      "expanded": 97143376,
       "files": 3,
-      "handle": "bafybeidq7j3ijd5j76m3cyexv4dfgjn5cwtsywme34gcfxp4mxyncxtb2m",
+      "handle": "bafybeihg7wk2hnk3hcfjpdcsxaa4zlgbehstesaqu5qtpoiimb6yxmfqu4",
       "name": "psisdk-cpp.tar.xz",
-      "sha256": "e237b5bf71db26729b60fd8f1a0000c253cdbdac239ecc9dc0775cdf2dd1d0e5"
+      "sha256": "7cdd19033573004859cd33ef0610a2a75bc7d032b46cb3d523b001a47851272f"
     },
     "rust": {
-      "bytes": 127237104,
-      "expanded": 564314950,
-      "files": 319,
-      "handle": "bafybeigjfi6hmwdqnficmleahd54swuqczjhpd4jop5aegz7vwvzmikoe4",
+      "bytes": 120197852,
+      "expanded": 524537803,
+      "files": 309,
+      "handle": "bafybeifdcejej2ounzidmqhp4smmkfcvkmmpa5kgsjlaeag7gonzftgjne",
       "name": "psisdk-rust.tar.xz",
-      "sha256": "23154015becedfe3877cdb70bbb680e55b651470855c2ddfc057adc86ff98fc6"
+      "sha256": "e8e7b195eca07375e3181d0185f67fffb219ddf4d8373585e6d34683d36cca1e"
     }
   },
   "repository": "gofractally/psisdk",

@@ -51,15 +51,15 @@ use std::{env, io::Write, path::PathBuf, time::Instant};
 const HELP: &str = r#"PsiSDK • pinned WebAssembly toolchains for macOS and Linux
 
   psidk install --dest DIR [--offline DIR] [--sdk all|rust|cpp|units]
-  psidk new DIR --example tickets|gate|headcount|oneseat [--implementation rust|cpp]
-  psidk new DIR --account NAME [--template react|rust|cpp|funding]
+  psidk new DIR --account NAME [--template react|rust|cpp]
   psidk lock PROJECT
   psidk build PROJECT --out DIR [--zip FILE] [--profile release|debug] [--clean] [--clear-cache] [--release] [-j N]
   psidk verify DIR_OR_ZIP [--profile release|debug] [--report json] [--record FILE] [-j N]
   psidk verify @ACCOUNT [-a URL] [--ca FILE] [--proxy URL] [--report json] [-j N]
   psidk audit [PROJECT] [--json] [--migrate-deployed]
   psidk audit --standards [--json]
-  psidk deps list|check|bindings|add|update|remove|export|vendor PROJECT [options]
+  psidk deps list|fetch|check|bindings|add|update|remove|export|vendor PROJECT [options]
+  psidk deps fetch PROJECT --github --out NEW_DIR  (public pinned exports)
   psidk locate DIR_OR_ZIP --module PATH --offset BYTE
   psidk test PROJECT [options]
   psidk test-ui PROJECT [options]
@@ -68,7 +68,7 @@ const HELP: &str = r#"PsiSDK • pinned WebAssembly toolchains for macOS and Lin
   psidk agent [--project DIR] --tool TOOL [options]
   psidk agent [--project DIR] --output NEW_DIR -- "prompt"
   psidk deploy DIR_OR_ZIP --account NAME [-a URL] [options]
-  psidk web [--port PORT]
+  psidk web [--port PORT] [--network URL] [--github]
   psidk stage-pages DIR
   psidk doctor [-a URL]
 
@@ -100,9 +100,9 @@ struct Options {
 impl Options {
     fn parse(cmd: &str, args: impl Iterator<Item = String>) -> Result<Self> {
         let allowed = match cmd {
-            "new" => &["--example", "--implementation", "--template", "--account"][..],
+            "new" => &["--template", "--account"][..],
             "install" => &["--dest", "--sdk", "--offline"],
-            "web" => &["--port"],
+            "web" => &["--port", "--network", "--github"],
             "build" => &[
                 "--profile",
                 "--release",
@@ -115,6 +115,7 @@ impl Options {
             ],
             "locate" => &["--module", "--offset"],
             "deps" => &[
+                "--github",
                 "--use-login",
                 "--network",
                 "--source",
@@ -172,8 +173,8 @@ impl Options {
                 "Unknown option {a}"
             );
             let value = match key {
-                "--use-login" | "--release" | "--clean" | "--clear-cache" | "--no-jit-cache"
-                | "--measure-gas" | "--sandbox" => String::new(),
+                "--github" | "--use-login" | "--release" | "--clean" | "--clear-cache"
+                | "--no-jit-cache" | "--measure-gas" | "--sandbox" => String::new(),
                 _ => attached
                     .or_else(|| args.next())
                     .filter(|v| !v.is_empty() && !v.starts_with('-'))
@@ -230,53 +231,18 @@ fn cache_root() -> Result<PathBuf> {
         ".cache/wasm-toolkit"
     }))
 }
-// Verify the pristine source before selecting a language or creating a user directory.
-fn example_source(ide: &Path, name: &str) -> Result<Tree> {
-    let catalog: Vec<serde_json::Value> =
-        serde_json::from_slice(&sdk_read(ide, "examples/index.json")?)?;
-    let item = catalog
-        .iter()
-        .find(|entry| entry["folder"] == name)
-        .context("Unknown example")?;
-    let tree = files::read_source(&ide.join("examples").join(name))?;
-    if let Some(source) = item.get("source") {
-        ensure!(
-            source["fingerprint"] == files::fingerprint(&tree),
-            "Cached {name} source differs from its pinned snapshot"
-        );
-        eprintln!(
-            "Verified {} at {}",
-            source["repository"]
-                .as_str()
-                .context("Missing example repository")?,
-            source["commit"]
-                .as_str()
-                .context("Missing example commit")?
-        );
-    }
-    Ok(tree)
-}
 fn new(ide: &Path, dest: &Path, opts: &Options) -> Result<()> {
-    let mut vm = vm::Vm::new(ide)?;
-    let source = if let Some(name) = opts.get("--example") {
-        ensure!(
-            opts.get("--account").is_none() && opts.get("--template").is_none(),
-            "Choose an example or an account template"
-        );
-        let tree = example_source(ide, name)?;
-        if let Some(language) = opts.get("--implementation") {
-            ensure!(matches!(language, "rust" | "cpp"), "Expected rust or cpp");
-            vm.call("select", json!(language), tree)?.1
-        } else {
-            tree
-        }
-    } else {
-        ensure!(
-            opts.get("--implementation").is_none(),
-            "Use --template for new apps"
-        );
-        vm.call("create",json!({"account":opts.need("--account")?,"template":opts.get("--template").unwrap_or("react")}),Tree::new())?.1
-    };
+    let account = opts.need("--account")?;
+    let template = opts.get("--template").unwrap_or("react");
+    ensure!(
+        matches!(template, "react" | "cpp" | "rust"),
+        "Choose react, rust or cpp"
+    );
+    let (_, source) = vm::Vm::new(ide)?.call(
+        "create",
+        json!({"account": account, "template": template}),
+        Tree::new(),
+    )?;
     ensure!(!dest.try_exists()?, "Project destination already exists");
     files::write_dir(dest, &source)?;
     eprintln!("Created {} files in {}", source.len(), dest.display());
@@ -689,6 +655,16 @@ fn main() -> Result<()> {
         }
         return policy.supervise_build(&cmd, &opt);
     }
+    // An editor connection permission must never select a chain SDK or
+    // cause sign-in. Only the browser reads from the configured origins.
+    if cmd == "web" {
+        return web::serve(
+            &network::sdk::resolve(false)?,
+            opt.get("--port").unwrap_or("0").parse()?,
+            opt.get("--network"),
+            opt.get("--github").is_some(),
+        );
+    }
     let (ide, network) = network::sdk::prepare(&cmd, &opt)?;
     if cmd == "build" {
         check_output(&opt, &ide)?;
@@ -697,7 +673,6 @@ fn main() -> Result<()> {
         "stage-pages" => pages::stage(&ide, opt.arg.as_ref().unwrap())?,
         "lock" => lock(&ide, opt.arg.as_ref().unwrap())?,
         "doctor" => println!("Verified SDK {}", ide.display()),
-        "web" => web::serve(&ide, opt.get("--port").unwrap_or("0").parse()?)?,
         "new" => new(&ide, opt.arg.as_ref().unwrap(), &opt)?,
         "build" | "verify" => run(
             &ide,

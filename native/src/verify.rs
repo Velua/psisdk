@@ -16,8 +16,11 @@ struct Meta {
     locked: bool,
     prebuilt: BTreeSet<String>,
     opaque: BTreeSet<String>,
+    #[serde(default)]
+    providers: serde_json::Map<String, Value>,
     copied: BTreeSet<String>,
-    self_app: Option<String>,
+    #[serde(default)]
+    ships_sdk: bool,
 }
 
 impl Meta {
@@ -27,7 +30,7 @@ impl Meta {
         }
         // Self-hosted PsiDE includes tools pinned by the SDK. Locks and the
         // test-chain modules are rebuilt, even when stored compressed.
-        if self.self_app.as_deref() == Some("pside")
+        if self.ships_sdk
             && let Some(name) = path.strip_prefix("site/sdk/")
             && !matches!(
                 name.strip_suffix(".br").unwrap_or(name),
@@ -290,7 +293,7 @@ pub fn report(bundle: &Tree, rebuilt: &Tree, meta: &Value) -> Result<Value> {
     );
     Ok(json!({
         "account": meta.account, "sdk": meta.sdk, "locked": meta.locked,
-        "source":source, "release":release_hash, "bundle":fingerprint(bundle),
+        "providers":meta.providers, "source":source, "release":release_hash, "bundle":fingerprint(bundle),
         "files":rows, "errors":errors, "status":status, "summary":summary, "ok":status=="verified",
         "counts":{ "matched":matched,"unverified":pending,"changed":changed,"generated":generated }
     }))

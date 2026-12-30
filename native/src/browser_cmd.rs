@@ -40,9 +40,9 @@ fn is_chain(name: &str) -> bool {
         })
 }
 
-fn chain(vm: &mut Vm, script: &str) -> Result<Value> {
+fn chain(vm: &mut Vm, script: &str, files: &Tree) -> Result<Value> {
     ensure!(script.len() <= 2 << 20, "The chain script exceeds 2 MiB");
-    let (report, _) = vm.call("chainTest", json!({"script":script}), Tree::new())?;
+    let (report, _) = vm.call("chainTest", json!({"script":script}), files.clone())?;
     ensure!(
         report["results"].as_array().is_some_and(|r| !r.is_empty()),
         "No checks in chain scenario"
@@ -87,7 +87,7 @@ fn scenarios(ide: &Path, files: &Tree, args: &Value) -> Result<Value> {
         if vm.is_none() {
             vm = Some(Vm::new(ide)?);
         }
-        let report = chain(vm.as_mut().unwrap(), std::str::from_utf8(data)?)
+        let report = chain(vm.as_mut().unwrap(), std::str::from_utf8(data)?, files)
             .with_context(|| name.clone())?;
         let mut checks = Vec::new();
         for (i, step) in report["results"].as_array().unwrap().iter().enumerate() {
@@ -226,7 +226,7 @@ pub(crate) fn run_json(ide: &Path, command: &str, files: &Tree, args: &Value) ->
             } else {
                 script.to_string()
             };
-            chain(&mut Vm::new(ide)?, &text)
+            chain(&mut Vm::new(ide)?, &text, files)
         }
         "test" => {
             let project = project_name(ide, files, args["discover"] == true)?;

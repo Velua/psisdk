@@ -2,6 +2,7 @@
 from hashlib import sha256
 import json
 from pathlib import Path
+import subprocess
 import sys
 import zipfile
 import zlib
@@ -9,25 +10,13 @@ import zlib
 def digest(data):
     return sha256(data).hexdigest()
 
-def stage_tickets(kit, tickets, inventory):
-    """Use only the source snapshot shipped with this SDK's Tickets release."""
-    prefix = 'examples/tickets/'
-    expected = {path[len(prefix):]: sha for path, sha in inventory.items()
-                if path.startswith(prefix)}
+def stage_tickets(kit, tickets, source_cid):
+    """Check the maintainer-selected release source against a separate provider CID."""
+    helper = Path(__file__).resolve().parents[1] / 'handles.mjs'
     source = tickets / 'source'
-    if not source.is_dir() or source.is_symlink():
-        raise ValueError('Expected a Tickets release containing source/')
-    actual = {}
-    for path in source.rglob('*'):
-        name = path.relative_to(source).as_posix()
-        if path.is_symlink() or not (path.is_file() or path.is_dir()):
-            raise ValueError(f'Unexpected Tickets source entry: {name}')
-        if path.is_file():
-            actual[name] = digest(path.read_bytes())
-    if not expected or expected != actual:
-        changed = sorted(k for k in expected.keys() | actual.keys()
-                         if expected.get(k) != actual.get(k))
-        raise ValueError('Tickets source differs from SDK pin: ' + ', '.join(changed))
+    actual = subprocess.check_output(['node',helper,'--folder',source],text=True).strip()
+    if not actual or actual != source_cid:
+        raise ValueError('Tickets source CID differs from the reviewed fixture: ' + actual)
 
     for script in ('chain.json', 'branch.chain.json'):
         (kit / script).write_bytes((source / 'tests' / script).read_bytes())
@@ -36,9 +25,8 @@ def stage_tickets(kit, tickets, inventory):
     schema = (tickets / 'server/tickets.schema.json').read_bytes()
     (kit / 'tickets.json').write_bytes(b'{"flags":[],"server":"tickets+1","schema":' + schema + b'}')
 
-def stage(kit, mirror, tickets, header):
-    pins = Path(__file__).resolve().parents[2] / 'native/ide-hashes.json'
-    stage_tickets(kit, tickets, json.loads(pins.read_bytes()))
+def stage(kit, mirror, tickets, header, source_cid):
+    stage_tickets(kit,tickets,source_cid)
     compressed = json.loads((kit/'streams.json').read_bytes())
     for manifest in ('services.json','live.json'):
         for item in json.loads((kit/manifest).read_bytes())['services']:
@@ -70,4 +58,4 @@ def stage(kit, mirror, tickets, header):
     header.write_text(json.dumps([rows[2,"000100"],rows[0,summary]]))
 
 if __name__ == '__main__':
-    stage(*(Path(path) for path in sys.argv[1:]))
+    stage(*(Path(path) for path in sys.argv[1:5]), sys.argv[5])

@@ -1,6 +1,10 @@
 # Testing Tickets in PsiDE
 
-Open **PsiDE.html** in a recent Chromium or WebKit browser. Select **Tickets** in the project menu. It builds automatically. If you have a previous version open, reload the file. The updated build log should show the Cargo inputs and Rust crate names. Click **Expand** above the preview to give Home the full window. The standalone editor works offline. No login, wallet, network node or deployment is needed.
+Start with a compatible checkout of [Tickets](https://github.com/gofractally/tickets). Run `psidk web` and open the project folder, or open it in PsiDE inside Home. The checkout supplies the app, its tests and its dependency lock.
+
+Under **Dependencies → Locked provider exports** choose **Review publishers and CIDs**. Fill missing folders from an approved cache, Files or public GitHub exports. For the local editor use `psidk web --github` or `psidk web --network https://network.example` to enable the relevant source. See [typed dependencies](Dependencies.md) for the terminal commands.
+
+Choose **Check compatibility**, then **Build**. Allow time for the first compiler run. Use **Expand** to give Home the full preview window.
 
 ## Compare the two implementations
 
@@ -12,15 +16,15 @@ Use **Files** to see the physical layout. Cargo finds each Rust library through 
 
 ## Explore linked accounts
 
-In **Application**, expand **Dependencies** and select **+ Add dependency**. Search the installed SDK, read an API before adding it, and give the account a purpose for the listing. The picker edits the app manifest and marks the project changed. A rebuild includes the new declaration. Adding an account does not grant it permissions, import a Rust crate or install a service. To remove a declaration, reopen the picker and select **In project**. The sidebar keeps references required by a component or a package.
+In **Application**, expand **Dependencies** and select **+ Add dependency**. Search the project’s verified provider exports, read an API before adding it, and give the account a purpose for the listing. The picker edits the app manifest and marks the project changed. A rebuild includes the new declaration. Adding an account does not grant it permissions, import a Rust crate or install a service. To remove a declaration, reopen the picker and select **In project**. The sidebar keeps references required by a component or a package.
 
 Try `setState` under **@tokens**. The `DepositPolicy` enum shows what each value means, with the compiled `u8` beside it. **+ Add note** saves Markdown in project source. To document your own service, build Tickets and open **Services → @tickets → API docs**. Search `assign` and follow its source link to a Rust or C++ annotation. Choose **+ Write docs** for supplemental Markdown.
 
-[Service documentation and examples](API-documentation.md) describes the tags, schema checks and generated `schema/tickets.docs.json`. The SDK accepts matching `service/<account>.docs.json` files next to a package’s schema. The SDK reference is a snapshot. The listing verifier checks generated documentation when it rebuilds the source. It cannot certify that the prose describes all runtime behavior.
+[Service documentation and examples](API-documentation.md) describes the tags, schema checks and generated `schema/tickets.docs.json`. The SDK accepts matching `service/<account>.docs.json` files next to a package’s schema. The project pins the provider reference by Files CID. The listing verifier checks generated documentation when it rebuilds the source. It cannot certify that the prose describes all runtime behavior.
 
 Open **Dependencies → @tokens**, search for `transfer`, expand the action and choose `Address` in its signature to inspect that type. Choose **Client** for plugin calls or **Live queries** for the subscribed view. **Queries** shows the service’s read interface. Available sections depend on the package. Select **Used by** to open a declaring file, or use the back button to return to your previous editor position.
 
-The list merges application component declarations, the account names and purpose strings under `[dependencies]` in `app.toml`, and named Psibase packages and install actions in Cargo manifests. For Tickets this includes @nft, @tokens, @appstore, @home, @accounts, @http, @ipfs and @transact. Its own services appear under **Services**. The references come from the network SDK snapshot and work offline. The package version and digests are in **SDK package**. Undeclared runtime calls cannot be discovered from metadata. An unknown account stays visible even if its interface is unavailable.
+The list merges application component declarations, the account names and purpose strings under `[dependencies]` in `app.toml`, and named Psibase packages and install actions in Cargo manifests. For Tickets this includes @nft, @tokens, @appstore, @home, @accounts, @http, @ipfs and @transact. Its own services appear under **Services**. The references come from the project’s locked exports and work offline. Use **Review publishers and CIDs** to inspect the package identities. Undeclared runtime calls cannot be discovered from metadata. An unknown account stays visible even if its interface is unavailable.
 
 ## What happens before deployment
 
@@ -53,7 +57,7 @@ Each of the five accounts starts with 100.00 of token #1. A guest can browse. Ac
 | `{"pass":"capture"}` or `{"pass":"scan"}` | Saves a displayed test code or presents it to the virtual camera. |
 | `{"see":"Already used"}` | Waits for text in the app frame. |
 
-Use a receipt check for each important state change. A page can display any text it wants. An expected refusal is also worth testing against the ledger. **Test chain → Run tests** runs a separate, repeatable scenario from `tests/chain.json`. The reference matches native psitest for 22 transactions with 14 expected refusals, 97 ledger changes, 59 events and 13 query checks. See `examples/tickets/tests/README.md` in the SDK to edit this scenario.
+Use a receipt check for each important state change. A page can display any text it wants. An expected refusal is also worth testing against the ledger. **Test chain → Run tests** runs a separate, repeatable scenario from `tests/chain.json`. The reference matches native psitest for 22 transactions with 14 expected refusals, 97 ledger changes, 59 events and 13 query checks. See `tests/README.md` in the Tickets checkout to edit this scenario.
 
 ## How close is the simulation?
 
@@ -64,26 +68,22 @@ Use a receipt check for each important state change. A page can display any text
 | Locally built Tickets services and client, pinned Psibase 0.29.0 dependencies and PQL servers, local LiveQuery updates and rollback | Network timing, disconnects, reconnection, consensus, billing and production authorization |
 | Signed pass, scanner decoding, admission proof and replay rejection | Hardware cameras, permission prompts, device clock differences and cold PWA launch on real phones |
 
-The interactive kit starts from 15 service modules. The Tickets source build replaces the local copies of tickets, tickets+1 and verify-tkt and loads its own client. The scripted reference stays fixed at 11 modules. Neither tracks a live network’s upgrades automatically. The browser adapts the app’s Home transport for the sandbox and simulates identity, block advancement, approval screens and camera input. Only one account is active at a time. The packaged site excludes the preview adapter. Changes to application code run locally. Changes to the underlying network dependencies, the initialized database layout or the boot procedure may require a new kit.
+The interactive host runs a project-pinned simulator. Check its version before interpreting a test. The UI preview can run locally rebuilt service modules. Recorded chain tests use their fixture. A project edit does not change a recorded deployment automatically.
 
-## Use clpsi
+## Run the same tests from psidk
 
-Run these commands from the extracted **PsiDE** directory. The included native binary is for Apple silicon macOS. The platform patch contains the Rust source. The service scenario needs no Node installation.
-
-```sh
-export PATH="$PWD/bin:$PATH"
-sh test-chain.sh tickets --report json
-sh test-chain.sh file examples/tickets/tests/chain.json --report json
-```
-
-To drive **the same Home UI script** from a terminal, use Node 22.13+, Playwright Core and a matching browser. The command opens a disposable browser against the local SDK, imports a copy of the chosen project and reports the observed receipts. If needed set PLAYWRIGHT_CORE to the directory containing the installation’s package.json and CHROME or WEBKIT to the engine executable. The browser editor itself needs none of these tools.
+Use one materialized checkout in both tools. If all files are present, skip the fetch and replace `ready` with your project folder. The fetch shown here assumes public GitHub locations in the project lock.
 
 ```sh
-./bin/clpsi pside test-ui examples/tickets --sdk "$PWD" --report json
-./bin/clpsi pside test-ui examples/tickets --sdk "$PWD" --browser webkit
+psidk deps fetch tickets --github --out ready
+psidk deps check ready
+psidk test ready --list
+psidk test ready --suite tests/chain.json --json
+psidk test ready --json
+psidk test-ui ready --json
 ```
 
-Replace `examples/tickets` with a working folder containing your edited project. For Rust, C++ and React starter apps, the command runs the editor’s preview checks from `tests/ui.json` or the older `test/ui.json`. A failed check exits with an error. For a browser copy, export **Source** and unzip it first. The UI runner executes that page. Use **Verify** first when inspecting a third-party release.
+The dedicated chain scenario runs without Chrome. The web suite and Home script use Chrome or Chromium in a temporary profile. Set `CHROME` to an absolute executable path if discovery fails. The UI runner imports the checkout and exercises its Home or preview script. A failing check exits with an error.
 
 ## Verify a release
 
@@ -98,21 +98,18 @@ Every new **Release ZIP** includes the project under `source/`. Review it for se
 | Mismatch | At least one output changed, was omitted or was added. Inspect its path and hashes. |
 | Unable to verify | The source, SDK, network data or a required build operation is unavailable. |
 
-The Rust and C++ example ZIPs exercise an independent `site/tables.wasm` rebuild. Their standalone compiler profiles support freestanding code. Tickets uses the `tickets-v2` Cargo profile. The release contains the three service binaries in `server/`, the client plugin and the CLI view. It also contains ten generated schema files and a checked JSON reference for the main service. The compiler embeds corresponding records in the five Wasm modules after linking. Verification compares each file, including the website and listing, against a clean build. The old native package and already-installed service hashes are separate artifacts.
+Tickets uses the Cargo profile. The release contains the three service modules, the client plugin, the CLI view, schemas, website, listing and complete source. Verification compares the output with a clean build.
 
-The SDK pins the dependency graph, compiler, external rlibs, Wasm procedural macros, service linker and optimizer. It accepts edits to the application sources. Changes to the dependency manifests require a new lock and matching SDK graph. Arbitrary Cargo projects, user build scripts and live downloads are outside this profile. The trusted SDK must come from an independent source. Verifying a release does not authenticate the author's identity or prove that an installed chain uses these service bytes.
-
-The native verifier currently uses Node 22.13+ with an explicit trusted SDK. It exits successfully only on full verification. Set CLPSI_PSIDE_SDK to the absolute SDK path to omit the flag.
+`pside.lock` selects the compiler profile. The project’s `dependencies.lock` identifies the external source, API contracts and test fixtures. A provider can change without forcing a new SDK. Review the replacement pin and run the compatibility checks before using it. A new toolchain or unsupported external crate may still require a different profile.
 
 ```sh
-./bin/clpsi pside verify ../PsiDE-Rust-example.zip --sdk "$PWD" --report json
-./bin/clpsi pside verify ../Tickets-PsiDE.zip --sdk "$PWD" --report json
-./bin/clpsi pside verify @tickets --network https://network.tld --sdk "$PWD"
-./bin/clpsi pside build examples/tickets --out ../tickets-release --sdk "$PWD"
-./bin/clpsi pside verify ../tickets-release --sdk "$PWD" --report json
+psidk build ready --out tickets-release --zip tickets.zip
+psidk verify tickets.zip --report json
+psidk verify tickets-release --report json
+psidk verify @tickets --network https://network.example
 ```
 
-Use a new output directory. The included native executable targets Apple silicon macOS. The standalone HTML runs without Node. **Keep this development SDK and its output private.** The platform libraries and all five generated Tickets modules contain local build paths. A public release needs a network SDK with those paths remapped. No hosted services need to change to run these examples.
+Use a new output path. Local verification works with the matching installed tools and source. For an App Store lookup the CLI uses the active clpsi session and can offer sign-in in an interactive terminal. Check the publisher and live deployment separately.
 
 ## Publish a site from Home
 
@@ -126,4 +123,4 @@ In a signed-in PsiDE window inside Home, choose **Deploy** on a site project. Re
 
 This network’s App Store can publish a site, its client and CLI modules and its source. Installing on-chain service code requires a separate service deployment. Tickets needs its three service accounts, so use its Home preview for local testing. The standalone HTML has no network signing authority. A configured loopback signer is restricted to the account it was started with.
 
-For a private development CA, set `CLPSI_PSIDE_CA` to the absolute path of the public CA certificate when using `clpsi pside verify @account --network URL`. This supplies certificate trust only. The command makes anonymous requests. A network that requires login for Files must be verified through a signed-in Home session or by supplying a release ZIP or folder to clpsi.
+For a private development CA, pass `--ca /absolute/path/to/ca.pem` with the explicit network address. A trusted certificate identifies the server connection. Access to a restricted release still requires sign-in.

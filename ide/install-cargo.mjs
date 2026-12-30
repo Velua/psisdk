@@ -1,6 +1,6 @@
 // SDK maintainer only. Install a checked Cargo dependency pack, never a
 // publisher's output directory, into a new trusted PsiDE release.
-import { root, sha, cargoTools, resolveUnits } from "./cargo-driver.mjs";
+import { sha, resolveUnits } from "./cargo-driver.mjs";
 import { home, readTree } from "./host.mjs";
 import {
   readFile,
@@ -24,9 +24,9 @@ if (
     (await sha(await readFile(join(home, "sdk/rust/rustc.wasm"))))
 )
   throw Error("Expected a complete pack and its matching compiler.");
-const src = await readTree(join(home, "examples/tickets"));
-const plan = await resolveUnits(src, manifest, await cargoTools());
-if (plan.size !== 7) throw Error("Missing Tickets compilation units.");
+const plan = process.argv[3] ? await resolveUnits(await readTree(resolve(process.argv[3])), manifest) : new Map();
+if (manifest.crates && Object.keys(manifest.crates).length)
+  throw Error("A compiler pack cannot contain application recipes.");
 const temp = await mkdtemp(join(output, "staging-"));
 try {
   const seen = new Set();
@@ -34,10 +34,10 @@ try {
     safePath(path.slice(1));
     if (
       !/^\/(sysroot|deps|work)\//.test(path) ||
-      path.startsWith(root + "/") ||
+      (path.startsWith("/work/") && !["/work/Cargo.toml","/work/Cargo.lock"].includes(path)) ||
       seen.has(path) ||
       !/^[0-9a-f]{64}$/.test(sha256) ||
-      /^\/deps\/(lib)?(r_)?(tickets|verify_tkt)/.test(path)
+      [...plan.keys()].some(name=>path.startsWith("/deps/lib"+name.replaceAll("-","_")+"-"))
     )
       throw Error("Unexpected SDK input " + path);
     seen.add(path);

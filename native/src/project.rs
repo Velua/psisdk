@@ -1,4 +1,5 @@
 //! Read-only review and immutable dependency snapshots.
+mod github;
 use crate::{
     Options,
     files::{self, Tree},
@@ -12,6 +13,57 @@ use std::{
     path::Path,
 };
 
+// Only read content-named entries requested by this project. The shared
+// driver verifies each folder and its mount before returning any new tree.
+fn read_packages(ide: &Path, base: &Path, input: &mut Tree) -> Result<()> {
+    let prefix = if input.contains_key("project/source/app.toml") {
+        "project/source/"
+    } else {
+        "project/"
+    };
+    // A single planner decides which project and embedded starter locks
+    // can request reads. Never follow a lock inside a fetched package.
+    let locks = input
+        .iter()
+        .filter(|(path, _)| path.ends_with("/dependencies.lock") || path.ends_with("/app.toml"))
+        .map(|(path, data)| (path.clone(), data.clone()))
+        .collect();
+    let (plan, _) = Vm::new(ide)?.call("deps", json!({"action":"cachePlan"}), locks)?;
+    let pins: Vec<(String, String)> = serde_json::from_value(plan)?;
+    let mut seen = std::collections::BTreeSet::new();
+    let mut total = 0usize;
+    for (mount, id) in &pins {
+        ensure!(
+            id.len() == 59
+                && id.starts_with("bafybei")
+                && id
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || (b'2'..=b'7').contains(&b)),
+            "Invalid package CID for {mount}"
+        );
+        let key = format!("{prefix}{mount}/");
+        if input.keys().any(|p| p.starts_with(&key)) || !seen.insert(id) {
+            continue;
+        }
+        let folder = base.join(id);
+        ensure!(
+            !folder.is_symlink(),
+            "Package root must be a directory, not a link"
+        );
+        for (file, data) in
+            files::read_source(&folder).with_context(|| format!("Reading {mount} at {id}"))?
+        {
+            total += data.len();
+            ensure!(
+                total <= 64 << 20 && input.len() < 32768,
+                "Oversized package closure"
+            );
+            input.insert(format!("source/{id}/{file}"), data);
+        }
+    }
+    Ok(())
+}
+
 pub fn run(ide: &Path, command: &str, words: &[String]) -> Result<()> {
     if command == "audit" {
         return audit(ide, words);
@@ -19,16 +71,27 @@ pub fn run(ide: &Path, command: &str, words: &[String]) -> Result<()> {
     let (action, tail) = words.split_first().context("Expected a deps command")?;
     if matches!(action.as_str(), "help" | "-h" | "--help") {
         println!(
-            "psidk deps list|check|bindings|add|update|remove|export|vendor PROJECT
-    [--account NAME] [--methods A,B] [--publisher NAME] [--source DIR | --network URL [--use-login]]
-    [--out NEW_DIR] [--report json]"
+            "psidk deps list|fetch|check|bindings|add|update|remove|export|vendor PROJECT
+    [--account NAME] [--methods A,B] [--publisher NAME] [--source DIR | --network URL [--use-login] | --github]
+    [--out NEW_DIR] [--report json]
+    deps fetch reads only the locked folders from --source CACHE/<CID> (pass CACHE)
+    or Files on --network. Use --github for anonymous access to locked public
+    repository exports. All sources require matching Files CIDs."
         );
         return Ok(());
     }
     ensure!(
         matches!(
             action.as_str(),
-            "list" | "check" | "bindings" | "add" | "update" | "remove" | "vendor" | "export"
+            "list"
+                | "fetch"
+                | "check"
+                | "bindings"
+                | "add"
+                | "update"
+                | "remove"
+                | "vendor"
+                | "export"
         ),
         "Unknown deps command"
     );
@@ -36,6 +99,15 @@ pub fn run(ide: &Path, command: &str, words: &[String]) -> Result<()> {
     let project = opts.arg.as_ref().unwrap();
     let source = opts.get("--source").map(Path::new);
     let network = opts.get("--network");
+    let github = opts.get("--github").is_some();
+    ensure!(
+        !github
+            || (action == "fetch"
+                && network.is_none()
+                && source.is_none()
+                && opts.get("--use-login").is_none()),
+        "Use --github only with deps fetch, without --network, --source or --use-login"
+    );
     ensure!(
         network.is_none() || source.is_none(),
         "Choose one of --network and --source"
@@ -61,6 +133,10 @@ pub fn run(ide: &Path, command: &str, words: &[String]) -> Result<()> {
     let mut input = Tree::new();
     for (prefix, path) in [("project", Some(project.as_path())), ("source", source)] {
         let Some(path) = path else { continue };
+        if action == "fetch" && prefix == "source" {
+            read_packages(ide, path, &mut input)?;
+            continue;
+        }
         let tree = if path.is_file() || path.join("source/app.toml").is_file() || action == "export"
         {
             files::read_bundle(path)?
@@ -69,7 +145,9 @@ pub fn run(ide: &Path, command: &str, words: &[String]) -> Result<()> {
         };
         input.extend(tree.into_iter().map(|(p, b)| (format!("{prefix}/{p}"), b)));
     }
-    let (value, output) = if network.is_some() {
+    let (value, output) = if github {
+        github::fetch(ide, options, input)?
+    } else if network.is_some() {
         network::dependencies(ide, &opts, options, input)?
     } else {
         Vm::new(ide)?.call("deps", options, input)?

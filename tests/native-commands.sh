@@ -1,6 +1,10 @@
 #!/bin/sh
 # Run with an installed native psidk, or set PSIDK_HOME for an uninstalled binary.
 set -eu
+if [ "$#" -ne 3 ]; then
+    echo 'usage: tests/native-commands.sh SDK/psidk NEW_DIRECTORY MATERIALIZED_TICKETS' >&2
+    exit 2
+fi
 exe=$1
 sdk=${PSIDK_HOME:-$(dirname "$exe")}
 mkdir "$2"
@@ -11,7 +15,9 @@ invoke() {
       WASM_TOOLKIT_CACHE_DIR="$d/cache" "$exe" "$@"
 }
 invoke doctor
-invoke new "$d/tickets" --example tickets --implementation rust
+cp -R "$3" "$d/tickets"
+invoke new "$d/web" --account demo
+test -s "$d/web/src/main.tsx"
 test -s "$d/tickets/app.toml"
 test -s "$d/tickets/tests/suite.json"
 test ! -e "$d/tickets/pside.json"

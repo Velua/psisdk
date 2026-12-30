@@ -1,85 +1,78 @@
-"""Check the release maintainer's example restore without network access."""
+"""The toolchain contains starters. Projects own their deployment and test data."""
 import json
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-import examples
+tools = Path(__file__).resolve().parents[1] / "tools"
+sys.path.insert(0, str(tools))
+from pack import check_platform
+from simulator.prepare import stage_tickets
 
 
-class PinnedExample(unittest.TestCase):
+class SeparateApplications(unittest.TestCase):
     def setUp(self):
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        root = Path(tmp.name)
-        self.repo = root / "upstream"
-        self.repo.mkdir()
-        self.editor = root / "ide"
-        self.cache = self.editor / "examples/tickets"
+        self.root = Path(tmp.name)
+        self.editor = self.root / "ide"
         self.index = self.editor / "examples/index.json"
         self.index.parent.mkdir(parents=True)
-        self.index.write_text('[{"folder":"tickets"}]')
-        (self.editor / "sdk").mkdir()
-        (self.editor / "sdk/cargo.lock").write_bytes(b"locked")
-        (root / "native").mkdir()
-        (root / "native/ide-hashes.json").write_text('{}')
-        (root / "tools").mkdir()
-        (root / "tools/pack_units.py").write_text('BASE_SHA = "' + '0' * 64 + '"\n')
-        self.git("init", "-q")
-        (self.repo / "pside.lock").write_bytes(b"locked")
-        (self.repo / "README.md").write_bytes(b"first\n")
-        self.commit = self.commit_files()
-        with patch.object(examples, "ROOT", root):
-            examples.restore(self.editor, self.repo, self.commit)
+        self.index.write_text("[]")
 
-    def git(self, *args):
-        return subprocess.check_output(["git", "-C", self.repo, "-c", "user.name=Fixture",
-                                        "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false",
-                                        "-c", "core.autocrlf=false", *args])
+    def test_platform_templates(self):
+        for name in ("rust", "cpp", "react", "skills"):
+            (self.editor / "templates" / name).mkdir(parents=True)
+        check_platform(self.editor)
+        (self.editor / "templates/example").mkdir()
+        with self.assertRaisesRegex(ValueError, "Unexpected SDK template"):
+            check_platform(self.editor)
 
-    def commit_files(self):
-        self.git("add", ".")
-        self.git("commit", "-qm", "snapshot")
-        return self.git("rev-parse", "HEAD").decode().strip()
+    def test_extra_checkout_never_packaged(self):
+        (self.index.parent / "example").mkdir()
+        with self.assertRaisesRegex(ValueError, "own repositories"):
+            check_platform(self.editor)
 
-    def test_immutable_snapshot_and_disconnected_restore(self):
-        (self.repo / "README.md").write_bytes(b"second\n")
-        self.commit_files()
-        (self.repo / "README.md").write_bytes(b"uncommitted")
-        shutil.rmtree(self.cache)
-        examples.restore(self.editor, self.repo)
-        self.assertEqual((self.cache / "README.md").read_bytes(), b"first\n")
-        self.assertEqual(json.loads(self.index.read_bytes())[0]["source"]["commit"], self.commit)
-        with patch.object(examples, "read_source", side_effect=AssertionError("fetched twice")):
-            examples.restore(self.editor)
+    def test_rejects_hidden_application_dependencies(self):
+        for name in ("sdk/nft.wasm", "sdk/cargo/targets.json", "sdk/test-chain.wasm",
+                     "sdk/store/deps.json", "git-clients.lock.json", "test-funding.mjs"):
+            with self.subTest(name=name):
+                path = self.editor / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("unexpected")
+                with self.assertRaisesRegex(ValueError, "out of SDK"):
+                    check_platform(self.editor)
+                path.unlink()
 
-    def test_cache_drift_never_overwrites_user_changes(self):
-        for name in ("unexpected", "README.md"):
-            file = self.cache / name
-            file.write_bytes(b"changed")
-            with self.assertRaisesRegex(ValueError, "pinned source"):
-                examples.restore(self.editor, self.repo)
-            self.assertEqual(file.read_bytes(), b"changed")
-            file.unlink()
+    def handle(self, folder):
+        return subprocess.check_output(["node", tools / "handles.mjs", "--folder", folder],
+                                       text=True, stderr=subprocess.PIPE).strip()
 
-    def test_rejects_moving_refs_and_incompatible_lock(self):
-        shutil.rmtree(self.cache)
-        with self.assertRaisesRegex(ValueError, "full commit"):
-            examples.restore(self.editor, self.repo, "HEAD")
-        (self.editor / "sdk/cargo.lock").write_bytes(b"other")
-        with self.assertRaisesRegex(ValueError, "Different SDK"):
-            examples.restore(self.editor, self.repo)
-        self.assertFalse(self.cache.exists())
+    def test_fixture_reads_only_the_separately_pinned_source(self):
+        release = self.root / "release"
+        source = release / "source"
+        kit = self.root / "kit"
+        kit.mkdir()
+        (source / "tests").mkdir(parents=True)
+        for name in ("chain.json", "branch.chain.json"):
+            (source / "tests" / name).write_text("[]")
+        (release / "server").mkdir()
+        (release / "server/tickets.schema.json").write_text("{}")
+        pin = self.handle(source)
+        stage_tickets(kit, release, pin)
+        self.assertEqual((kit / "chain.json").read_text(), "[]")
+        self.assertEqual(json.loads((kit / "tickets.json").read_bytes())["schema"], {})
+        (source / "tests/chain.json").write_text("[1]")
+        with self.assertRaisesRegex(ValueError, "differs from the reviewed fixture"):
+            stage_tickets(kit, release, pin)
+        self.assertEqual((kit / "chain.json").read_text(), "[]")
 
     def test_rejects_symlink(self):
-        (self.repo / "link").symlink_to("README.md")
-        with self.assertRaisesRegex(ValueError, "Unsupported"):
-            examples.snapshot(self.repo, self.commit_files())
+        (self.index.parent / "link").symlink_to("index.json")
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.handle(self.index.parent)
 
 
 if __name__ == "__main__":

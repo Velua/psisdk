@@ -143,7 +143,8 @@ fn pinned_pql_and_content_addressed_reader() -> Result<()> {
         },
     };
     let ide = Path::new(&env::var("PSIDK_HOME")?).join("ide");
-    let vectors = String::from_utf8(crate::sdk_read(&ide, "test/store-read.test.mjs")?)?;
+    // Test vectors stay in the source checkout, outside the installed kit.
+    let vectors = include_str!("../../../ide/test/store-read.test.mjs");
     let b64 = vectors
         .split('"')
         .find(|s| s.starts_with("H4sIA"))

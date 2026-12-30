@@ -68,8 +68,10 @@ impl Builder<'_> {
             return compile();
         };
         let mut h = Sha256::new();
-        h.update(b"psidk-project-v1");
-        h.update(include_bytes!("../ide-hashes.json"));
+        h.update(b"psidk-project-v2");
+        // The profile inventories include compiler bytes and recipes. UI,
+        // documentation and unrelated starter edits do not invalidate them.
+        h.update(include_bytes!("../../inputs.json"));
         h.update(serde_json::to_vec(&key)?);
         let id = format!("{:x}", h.finalize());
         let path = cache.join(&id);
@@ -497,9 +499,9 @@ impl Builder<'_> {
             ]),
         );
         pkg.entry = format!("{account}_package.rs");
-        if account == "tickets" {
+        if let Some(name) = meta["manifest"]["validator"].as_str() {
             pkg.externs
-                .insert("verify_tkt".into(), "@verify-tkt".into());
+                .insert(name.replace('-', "_"), format!("@{name}"));
         }
         ws.compile(&pkg, "rlib", None, &libs)?;
         let mut externs = BTreeMap::new();
@@ -544,7 +546,12 @@ impl Builder<'_> {
         let jobs = self.parallel(&ws.spec.modules, |(name, path)| {
             if cpp && name == account {
                 let data = self.cached(name, json!(["cpp", fingerprint(&headers)]), || {
-                    crate::cpp::service(&self.host, self.ide, &headers)
+                    crate::cpp::service(
+                        &self.host,
+                        self.ide,
+                        &headers,
+                        &format!("services/{account}.cpp"),
+                    )
                 })?;
                 return Ok((name.clone(), data));
             }
@@ -603,9 +610,7 @@ impl Builder<'_> {
             );
         }
         let m = &meta["manifest"];
-        if m.get("selfHost").is_some() {
-            self.hosted(vm, meta)?;
-        } else {
+        {
             vm.call("resolve", Value::Null, Tree::new())?;
             let generated = if m.get("cargo").is_some() {
                 self.cargo(vm, meta)?
@@ -672,8 +677,6 @@ mod units;
 #[path = "unit_cpp.rs"]
 mod unit_cpp;
 
-#[path = "hosted.rs"]
-mod hosted;
 
 // Clear only completed compiler objects. Do not touch JIT caches, temporary
 // files of concurrent jobs, or other entries in the user-selected directory.

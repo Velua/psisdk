@@ -33,8 +33,8 @@
     ],
     [
       "sdk/accounts.json",
-      1403104,
-      "0ae945829189ee58caab1eed9aa64d1b199f6e85676fe88366f82a4ec0ed445b"
+      54,
+      "61597d9ec4d17c1b10f57cf1c2bbcd9ac283863091b2ff4d9a0e2c1d81432c52"
     ],
     [
       "sdk/brotli.mjs",
@@ -53,18 +53,13 @@
     ],
     [
       "sdk/cargo-inputs.json",
-      2712,
-      "13919a0ee8ffb59009ff001a7189d2330aa87d9a03e5590ad5f8eb5c88eb8e0b"
+      2673,
+      "dbb0c6c2ab019259073b7d613ce7a18c3afe99aacf1216c9cf5652c3f2783351"
     ],
     [
       "sdk/cargo/clang.sha256",
       65,
       "d640888559fc1505be3d1bd579bc6cfff682260ba8b7b2f99356e5762cb13278"
-    ],
-    [
-      "sdk/cargo/files/014d7f2efddbbd5dfc6eda4ab6e93abc8fd8d21c5c96a341c7a581d309c1afb9",
-      118294,
-      "014d7f2efddbbd5dfc6eda4ab6e93abc8fd8d21c5c96a341c7a581d309c1afb9"
     ],
     [
       "sdk/cargo/files/01b40acabb9cebc9597e54fb494c01f429cd759b4c3e7d12c79aecc9c63691cb",
@@ -202,11 +197,6 @@
       "17d68ecb63b8d3226c4da0a268ecb2e5206f95ca6e267515abdc873b9ea058dd"
     ],
     [
-      "sdk/cargo/files/1927e2070623f656c30c0657b9550d921efed4bab7722fa24c75dfa5cb53372c",
-      388,
-      "1927e2070623f656c30c0657b9550d921efed4bab7722fa24c75dfa5cb53372c"
-    ],
-    [
       "sdk/cargo/files/19b60d5aa3f9a21b54dbb69768268e675eb8275ab51ed19a5f132b14adbc9e1e",
       1051940,
       "19b60d5aa3f9a21b54dbb69768268e675eb8275ab51ed19a5f132b14adbc9e1e"
@@ -300,11 +290,6 @@
       "sdk/cargo/files/25b193966041d89814323098a50eb7f2b6a270033225fc8958e6906d3b5bb279",
       85348,
       "25b193966041d89814323098a50eb7f2b6a270033225fc8958e6906d3b5bb279"
-    ],
-    [
-      "sdk/cargo/files/2951b168f188740536bedd079dfcac23db6e4199f095726034e3c9e0c60f6264",
-      135212,
-      "2951b168f188740536bedd079dfcac23db6e4199f095726034e3c9e0c60f6264"
     ],
     [
       "sdk/cargo/files/29b607781ebc13a21585723d9dd583323245b93d34ee8bc191147b161a06607b",
@@ -555,6 +540,11 @@
       "sdk/cargo/files/58a9c79739e9dec2b2d8951651099ae59fba4633596113889129319343a1c079",
       581246,
       "58a9c79739e9dec2b2d8951651099ae59fba4633596113889129319343a1c079"
+    ],
+    [
+      "sdk/cargo/files/5937c323d1e264c1feb4891a412ed7ad7d9d42b19994f95bbf72592e0068121e",
+      91476164,
+      "5937c323d1e264c1feb4891a412ed7ad7d9d42b19994f95bbf72592e0068121e"
     ],
     [
       "sdk/cargo/files/5a1c18d9e63a54538b2cd085529c79fadfe87521bc0ac9e3d47edbff6c48c1f9",
@@ -857,11 +847,6 @@
       "836cfefc0cd049c1c5471a6ceb7a538e3a54a5b58087ca3cb8f8634d7899dbc0"
     ],
     [
-      "sdk/cargo/files/87951080d95fc1b0beff2a127c290287d21401b056390d1bc208b5486049f38d",
-      25312252,
-      "87951080d95fc1b0beff2a127c290287d21401b056390d1bc208b5486049f38d"
-    ],
-    [
       "sdk/cargo/files/87f5630c3fa2344531a9fb1308d32ce8f2932f54c2535c5abcff9b6c2bf7df77",
       1908802,
       "87f5630c3fa2344531a9fb1308d32ce8f2932f54c2535c5abcff9b6c2bf7df77"
@@ -885,11 +870,6 @@
       "sdk/cargo/files/8c8ec6c874a2c0e74d43b8bcd92b424e157b3440c7f34d6f3d2a0b1c4fd552ba",
       26956,
       "8c8ec6c874a2c0e74d43b8bcd92b424e157b3440c7f34d6f3d2a0b1c4fd552ba"
-    ],
-    [
-      "sdk/cargo/files/8ee6bb5ec5c20fc1133df026dfafef5691da9f8b6a534bae67ce6f90199e453a",
-      405,
-      "8ee6bb5ec5c20fc1133df026dfafef5691da9f8b6a534bae67ce6f90199e453a"
     ],
     [
       "sdk/cargo/files/9087f98ab0cd7c280528e1143f93987486b33ac6ca2495bf0b6a360efabbf0dc",
@@ -927,11 +907,6 @@
       "96a7161048f385d714c7d9193e28e16e99b364eca5ee73b772dea5faa6fc3451"
     ],
     [
-      "sdk/cargo/files/984a34958dbaf15d2c619ef341f6b267152fbbf7f5733d208c211ae5d051e642",
-      48240,
-      "984a34958dbaf15d2c619ef341f6b267152fbbf7f5733d208c211ae5d051e642"
-    ],
-    [
       "sdk/cargo/files/98f7447369aaa5d3fad4053501c82a18192e580c52e6940d07173901a0354291",
       91517,
       "98f7447369aaa5d3fad4053501c82a18192e580c52e6940d07173901a0354291"
@@ -945,6 +920,11 @@
       "sdk/cargo/files/99ea8b95f5f62b80f01fdbb07d6a48dd7674b753a8ee312808e642cc728168f7",
       2898,
       "99ea8b95f5f62b80f01fdbb07d6a48dd7674b753a8ee312808e642cc728168f7"
+    ],
+    [
+      "sdk/cargo/files/9a509d4fb56db8fb3eecaad2637710c136c429591c9e703ed34011e8a6554e0d",
+      224,
+      "9a509d4fb56db8fb3eecaad2637710c136c429591c9e703ed34011e8a6554e0d"
     ],
     [
       "sdk/cargo/files/9a6df6abf3c88f8977560383593c864dd5016320fdbc3d03b2f5c18348d5ddf9",
@@ -985,11 +965,6 @@
       "sdk/cargo/files/9c3f3a78f360d7b66c116857a795cc3fdf3d7941f5a2c798ceb2bd030dc22ea6",
       5827076,
       "9c3f3a78f360d7b66c116857a795cc3fdf3d7941f5a2c798ceb2bd030dc22ea6"
-    ],
-    [
-      "sdk/cargo/files/9c8aa975e5f5019c1ef47a86b9dfd47b9bc8dd33b21ad7c370320473d9b4328e",
-      5512,
-      "9c8aa975e5f5019c1ef47a86b9dfd47b9bc8dd33b21ad7c370320473d9b4328e"
     ],
     [
       "sdk/cargo/files/9c95674df3d0fa0cd6e91848ea9ecb84dfc43d3e4aa59e9c9649e52e3ded8d65",
@@ -1075,11 +1050,6 @@
       "sdk/cargo/files/a638fb25931d0bfc74e7110e99675f1cf57dd8e00f69ddd015cbc92444d2cbad",
       160080,
       "a638fb25931d0bfc74e7110e99675f1cf57dd8e00f69ddd015cbc92444d2cbad"
-    ],
-    [
-      "sdk/cargo/files/a70195a0f4e01b28a8f5d098a038c9c9b0f910ff5c1a76cac65e3d6d2becac97",
-      104877366,
-      "a70195a0f4e01b28a8f5d098a038c9c9b0f910ff5c1a76cac65e3d6d2becac97"
     ],
     [
       "sdk/cargo/files/a749ade02b7221ad411740816f3ff8bdb4cdff0203a7d9a01fb76305ddcaecc3",
@@ -1227,11 +1197,6 @@
       "c0ce69c600d2bf8cd170da94e95e1755236541d596b3471e15a798f24afebe25"
     ],
     [
-      "sdk/cargo/files/c1212f43cfa66d2aef7c2e07e0187a31abc0bebe7366e418705a0c234088481b",
-      706858,
-      "c1212f43cfa66d2aef7c2e07e0187a31abc0bebe7366e418705a0c234088481b"
-    ],
-    [
       "sdk/cargo/files/c1611edcc26b7e04cfb2517d2e8281d27ba546b73fa29b191cc71ad0a6b57687",
       403580,
       "c1611edcc26b7e04cfb2517d2e8281d27ba546b73fa29b191cc71ad0a6b57687"
@@ -1367,6 +1332,11 @@
       "daef53127a535e7389528313b272f5f2b5f105ab3a3770373705ee60f9af251e"
     ],
     [
+      "sdk/cargo/files/db2e2d4ccc5b2b7e7dcf095b33ce4b8ebbf384747d81a5b4ddefd5b00c4eeff7",
+      61334,
+      "db2e2d4ccc5b2b7e7dcf095b33ce4b8ebbf384747d81a5b4ddefd5b00c4eeff7"
+    ],
+    [
       "sdk/cargo/files/dbe0df9d5adbdde6a56465df695a6b94daa5c2ceb27b3d2da0c3df8a778a96a8",
       1354822,
       "dbe0df9d5adbdde6a56465df695a6b94daa5c2ceb27b3d2da0c3df8a778a96a8"
@@ -1477,11 +1447,6 @@
       "ed25ad802035e69513bb9f00394051ff88b3a0b94c64afcdb5aa38b8cb3d9255"
     ],
     [
-      "sdk/cargo/files/ee19d25f8215c07a4a9537b9dd295a15991b366e440667eb1337e608a164160a",
-      61292,
-      "ee19d25f8215c07a4a9537b9dd295a15991b366e440667eb1337e608a164160a"
-    ],
-    [
       "sdk/cargo/files/ee56d5e40b5c8ad30cef6121ff776c966b931fddacccb0cb288083833b56c74e",
       116694,
       "ee56d5e40b5c8ad30cef6121ff776c966b931fddacccb0cb288083833b56c74e"
@@ -1532,11 +1497,6 @@
       "fb32c71652ef913c98b27cfa942be4279b24216ef94c1f91900f38bdf04005e6"
     ],
     [
-      "sdk/cargo/files/fbac3a774a065d0bf3402a2f9b19c548b45705c45f3ce58e46a35471036103fc",
-      24492,
-      "fbac3a774a065d0bf3402a2f9b19c548b45705c45f3ce58e46a35471036103fc"
-    ],
-    [
       "sdk/cargo/files/fbe7b3a605acaf8b5564c3535d53f5015022edadd14151800eb221de9f93c5b1",
       2876108,
       "fbe7b3a605acaf8b5564c3535d53f5015022edadd14151800eb221de9f93c5b1"
@@ -1573,8 +1533,8 @@
     ],
     [
       "sdk/cargo/manifest.json",
-      61095,
-      "f5364b44860adfcd9e08a791a8e221381d284f4383be163d97633fabbc584e8b"
+      54769,
+      "ef09385449a4f2ba239d9566f6eed607e78350ea36c42a5ab874989f804fc67a"
     ],
     [
       "sdk/cargo/polyfill.wasm",
@@ -1583,23 +1543,18 @@
     ],
     [
       "sdk/cargo/prefetch.json",
-      14563,
-      "40612aab25404fdd9b989d1acf4a83a4f6a491093c4b5cbece8b571b75fa74b1"
+      14283,
+      "812071b5ae74d85ac4da389ab73e56fc4491235a4ec1745a6cd126c0bcf1f273"
     ],
     [
       "sdk/cargo/psidk.json",
       246,
-      "f35cdd8ed8f0f57ebfa92d855edf4eb1692abd513296cda1175385045ee47ec8"
+      "b5ee1e942eca4ce8090536c29e6cbe749645d7c1095c8c77fa08a18df2d6d8a0"
     ],
     [
       "sdk/cargo/service.rs",
       763,
       "e5fac5b7566e73036019efb4bb3ab85f64bf325054be0987538125275b62fdea"
-    ],
-    [
-      "sdk/cargo/targets.json",
-      1925,
-      "990b82cb0c132dc84a9ac3b4e34c9f9a12970862a3826ecd026fb282910b6355"
     ],
     [
       "sdk/cargo/tools.wasm",
@@ -1612,19 +1567,14 @@
       "6bd192a8a2f93885a60a82160c16c7762a3b0b86a86682074c8339bcb74a8099"
     ],
     [
-      "sdk/cargo/workspace.json",
-      16027,
-      "c48e9020f9247e4161c689bc3d7e358c8181a74267f89840a3be3060c56d4fb2"
-    ],
-    [
       "sdk/client-api.json",
-      332885,
-      "983ff56698be6564b3dccaff5d4591c39b4085532c5b1cf11693fcef84cb0676"
+      36,
+      "bd2e5465058b80bf9989120756144bc4cddb0a2a61d2427ca2c8e04f883b9d63"
     ],
     [
       "sdk/cpp-inputs.json",
-      1972,
-      "5c88c2157ca162dd326a702a64d79cb79feb558aa4b8bc126412b88477f6ece9"
+      1991,
+      "612bc962dd1f58efcab557cbe307c1b86b7a954f158ea517f8a915291441165f"
     ],
     [
       "sdk/cpp/clang.wasm",
@@ -1638,8 +1588,8 @@
     ],
     [
       "sdk/cpp/service.pack",
-      28180118,
-      "4d2ee5e6d432a2e4e1eb788c631e7444f3c0ff13ba57f48a60c2c7e31cf9521a"
+      26743745,
+      "f20e3a51059197d7b2073f43d5139c63d8b9c894763547ee9e2a426848cadc3c"
     ],
     [
       "sdk/cpp/wasi.mjs",
@@ -1743,8 +1693,8 @@
     ],
     [
       "sdk/interfaces.json",
-      628361,
-      "dc167371e8a2075613b959b0e7df27945e445afdef3ca877b4ba2d5885115fc0"
+      3,
+      "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356"
     ],
     [
       "sdk/jszip.js",
@@ -1758,18 +1708,8 @@
     ],
     [
       "sdk/live-interfaces.json",
-      50662,
-      "9a84bcda9c105af4c2caa42e205c96677c89f31d36d4853901f522a8d7c92832"
-    ],
-    [
-      "sdk/live.lock",
-      1239,
-      "ba15e586e18ae5588f9f2395a4bf8a4e54daa828fa3f8b74e66db53ebd170908"
-    ],
-    [
-      "sdk/nft.wasm",
-      379668,
-      "cecfec2a94258e81e3cc4f210dfd6c9f95e72379c558cd52a766deaa796ba216"
+      3,
+      "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356"
     ],
     [
       "sdk/pql/compress-name.js",
@@ -1933,8 +1873,8 @@
     ],
     [
       "sdk/rust-inputs.json",
-      2151,
-      "a8a4d9402e6ecdec361dd466b4ce029700c19af33fda058c3144db009c485dc1"
+      2170,
+      "fbda0c13a43765c392cdd437bc1806e650bce9357cd95f4bfbca2089bca9a6cb"
     ],
     [
       "sdk/rust/fs.mjs",
@@ -1978,28 +1918,13 @@
     ],
     [
       "sdk/self-inputs.json",
-      3114,
-      "0a3cfa084f5944f97423e7b462327a4dcdf73f385119cbb38e4ba7928ed96f5f"
-    ],
-    [
-      "sdk/store/declarations.json",
-      559223,
-      "258c1b65f8a4274eec16964b137475447855cbd4927f8a7b70daed8c2fcfcba8"
-    ],
-    [
-      "sdk/store/deps.json",
-      474104,
-      "609ff473e655cc172a5fe57274791a03a7e444d01d469496a6eb5059391dba9f"
+      2976,
+      "a5f3e213bc156caa4b28c8d9ce3d518f7f36af90f712c324dd02e3b41e966c2e"
     ],
     [
       "sdk/store/style.mjs",
       373631,
       "94570cf917c435eb5cc9879fde819ed76cefa8bf167e520741883110265b5492"
-    ],
-    [
-      "sdk/supervisor.wasm",
-      1006835,
-      "b143bc839f448fd47db885b523706ac5591973dd03e311dc50a61b0f962ce3f5"
     ],
     [
       "sdk/swc.mjs",
@@ -2015,11 +1940,6 @@
       "sdk/test-chain.mjs",
       3145,
       "49af814342fcceccc80e4dc3e62478dcec54f6aa746e2196e5fda7696d29458f"
-    ],
-    [
-      "sdk/tokens.wasm",
-      3763459,
-      "f30f7c1745fc18cf2fea9824bfb50bf14f284c6a785541751f5a297be9fa5f9b"
     ],
     [
       "sdk/typecheck/LICENSES.txt",
@@ -2038,8 +1958,8 @@
     ],
     [
       "sdk/web-inputs.json",
-      1841,
-      "99abed93a7570786715f4823b9abbe35536235fc335a3bdaf0640651b5c1e7ab"
+      1860,
+      "a3531ffd8cc5118870381717ec05853d3865a821defb5dae4bbd552d2b39598e"
     ]
   ]
 }

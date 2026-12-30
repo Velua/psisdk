@@ -46,16 +46,7 @@ test("the full Cargo catalog includes files outside the prefetch list", async ()
   for (const hash of hints) assert.ok(catalog.has(hash));
   assert.equal(graph.compilerSha256, inputs.files["sdk/rust/rustc.wasm"].sha256);
   const actual = Object.keys(inputs.files).filter(path => path.startsWith("sdk/cargo/files/"));
-  if (!inputs.files["sdk/cargo/app-rust.json"]) {
-    assert.deepEqual(actual.sort(), [...catalog].map(hash => "sdk/cargo/files/" + hash).sort());
-    return;
-  }
-  const extra = JSON.parse(new TextDecoder().decode(await localInput("sdk/cargo/app-rust.json")));
-  assert.equal(extra.manifest, inputs.files["sdk/cargo/manifest.json"].sha256);
-  for (const f of extra.files) {
-    assert.equal(inputs.files["sdk/cargo/files/" + f.sha256]?.bytes, f.size, f.path);
-    catalog.add(f.sha256);
-  }
+  assert.equal(inputs.files["sdk/cargo/app-rust.json"], undefined);
   assert.deepEqual(actual.sort(), [...catalog].map(hash => "sdk/cargo/files/" + hash).sort());
 });
 

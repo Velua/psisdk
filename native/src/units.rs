@@ -35,7 +35,7 @@ impl Builder<'_> {
             .as_array()
             .context("Expected units")?
             .iter()
-            .any(|u| u["kit"] == true);
+            .find(|u| u["kit"].is_string());
         for entry in graph["files"].as_array().context("Missing units inputs")? {
             let sha = entry["sha256"].as_str().context("Dependency digest")?;
             let path = entry["path"]
@@ -51,22 +51,19 @@ impl Builder<'_> {
                     == Some(sha),
                 "Inconsistent dependency inventory"
             );
-            if let Some(file) = path.strip_prefix("work/kit/") {
-                if test_kit {
-                    write(
-                        dir,
-                        &format!("work/application/test-chain/kit/{file}"),
-                        &read(&key)?,
-                    )?;
-                }
-            } else {
-                write(dir, path, &read(&key)?)?;
-            }
+            write(dir, path, &read(&key)?)?;
         }
         let base = dir.join("work/application");
         for (p, b) in &project {
             // Match the editor. The prepared C++ translation units belong
             // only to Clang's private work tree and are invisible to rustc.
+            if let Some(kit) = test_kit {
+                if let Some(file) = p.strip_prefix(kit["kit"].as_str().context("Test kit mount")?) {
+                    let folder = kit["root"].as_str().context("Test kit crate")?;
+                    write(&base, &format!("{folder}/kit/{file}"), b)?;
+                    continue;
+                }
+            }
             if !p.starts_with("__psidk_cpp__/") {
                 write(&base, p, b)?;
             }
@@ -102,8 +99,9 @@ impl Builder<'_> {
             }
             pending = rest;
         }
-        if test_kit {
-            let mut unit = ws.spec.units["pside-test-chain"].clone();
+        if let Some(kit) = test_kit {
+            let name = kit["name"].as_str().context("Test kit crate")?;
+            let mut unit = ws.spec.units.get(name).context("Test kit unit")?.clone();
             unit.cfg = vec![r#"feature="live""#.into()];
             for name in ["test-chain", "debug-service"] {
                 if name == "debug-service" {

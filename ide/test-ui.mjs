@@ -32,8 +32,7 @@ async function run() {
     return JSON.parse(new TextDecoder().decode(files.get(name)));
   };
   const {manifest:settings, deployment:app} = projectPlan(files);
-  const home = app.account === "tickets" || settings.cargo === "service-v1" ||
-    (settings.cargo === "funding-v1" && files.has("tests/home.json"));
+  const home = !!settings.cargo && (files.has("tests/home.json") || files.has("test/home.json"));
   const scenario = home ? "home.json" : "ui.json";
   const script = ["tests/", "test/"]
     .map((prefix) => prefix + scenario)

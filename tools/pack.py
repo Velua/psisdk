@@ -7,7 +7,6 @@ import shutil
 import subprocess
 import tempfile
 from archive import archive, write_json
-from examples import check_cache
 
 repo = Path(__file__).resolve().parents[1]
 
@@ -33,8 +32,30 @@ def check_inputs(source):
                    cwd=source / "ide", check=True)
 
 
+def check_platform(ide):
+    # An unneeded app folder would still be distributed to every developer.
+    # Keep this guard independent from the compiler lock validation.
+    for name in ("git-clients.lock.json","test-funding.mjs","pass-tools","test-chain.sh",
+                 "examples.mjs","profile-cargo.mjs","scratch-test.mjs"):
+        if (ide/name).exists():
+            raise ValueError("Move application helpers out of SDK: "+name)
+    examples=ide/"examples"
+    if (examples/"index.json").exists() and json.loads((examples/"index.json").read_bytes()) != []:
+        raise ValueError("Application examples belong in their own repositories")
+    for path in examples.glob("*"):
+        if path.name != "index.json":
+            raise ValueError("Application examples belong in their own repositories")
+    for path in (ide/"templates").glob("*"):
+        if path.name not in ("react","rust","cpp","react.json","rust.json","cpp.json","skills"):
+            raise ValueError("Unexpected SDK template "+path.name)
+    for name in ("store/deps.json","store/declarations.json","unit-assets","unit-assets.json","cargo/workspace.json","cargo/targets.json",
+                 "cargo/cpp-targets.json","test-chain.wasm","debug-service.wasm","tokens.wasm","nft.wasm","supervisor.wasm"):
+        if (ide/"sdk"/name).exists():
+            raise ValueError("Move application inputs out of SDK: "+name)
+
+
 def package(source, dest, family, only):
-    check_cache(source / "ide")
+    check_platform(source / "ide")
     check_inputs(source)
     dest.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:

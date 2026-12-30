@@ -1,6 +1,12 @@
-# Typed dependencies in PsiDE and clpsi
+# Typed dependencies in PsiDE and psidk
 
-Open **Application → Dependencies → + Add dependency**. Choose an account and use **View API** for docs or **View bindings** for the generated source. The source selector defaults to the SDK snapshot for offline work. When PsiDE is connected to Home, **Connected network** reads the installed schema from Packages.
+Open **Application → Dependencies**. The default interface source is **Locked provider exports**. Open **Review publishers and CIDs** to see the folders the project expects. A Files CID identifies bytes. Review the publisher independently before adopting a pin.
+
+For missing folders choose **Fetch from Files**, **Fetch public GitHub exports** or **Choose local cache…**. The cache must contain a folder named for each requested CID. The local editor allows public GitHub reads with `psidk web --github` and Files reads with `psidk web --network https://network.example`. A public GitHub read requires a matching repository location and immutable revision in the lock. No GitHub token is used.
+
+Each resolved folder is verified before the editor applies the change. A partially populated or modified folder fails the check. Keep private changes outside provider folders. Once complete, the project can build offline. **Check compatibility** compares the requirements to the selected target. Choose **Connected network** to evaluate the deployed contracts when connected.
+
+Use **+ Add dependency** for the relationship in your listing. Choose **View API** or **View bindings** to inspect a provider.
 
 | Goal | Action | What changes |
 | --- | --- | --- |
@@ -45,31 +51,30 @@ Local crates may depend on other relative path crates, declare simple features a
 
 ## Commands
 
-From the prepared PsiDE directory, set `CLPSI_PSIDE_SDK` to its absolute path. Use a fresh directory for each output. A project can also be a built folder containing its complete `source/` tree.
+Start from a checkout containing `app.toml` and its locks. For a checkout with all required folders already present, skip the fetch and use that path instead of `ready`. Use new output directories.
 
 ```sh
-export CLPSI_PSIDE_SDK="$PWD"
-psidk deps list examples/tickets
-psidk deps check examples/tickets --report json
-psidk deps bindings examples/tickets --account tokens --out ../tokens-api
-psidk deps add examples/tickets --account profiles --out ../with-profiles
-psidk deps update examples/tickets --account tokens --network https://network.example --out ../updated
-psidk deps check examples/tickets --network https://network.example
-psidk deps vendor examples/tickets --source ../dates --publisher calendar --out ../with-dates
-psidk build examples/tickets --out ../release
-psidk verify ../release
-psidk deps export ../release --account tickets --out ../tickets-api
+psidk deps list tickets
+psidk deps fetch tickets --github --out ready
+psidk deps check ready --report json
+psidk deps bindings ready --account tokens --out tokens-api
+psidk deps check ready --network https://network.example
+psidk build ready --out release
+psidk verify release
+psidk deps export release --account tickets --out tickets-api
 ```
 
-For restricted networks, provide a short-lived token from `psibase login` in `PSIBASE_TOKEN` and explicitly enable `--use-login` for that HTTPS network. Set `CLPSI_PSIDE_CA` to a trusted, absolute CA PEM path when appropriate. Omit the flag for anonymous reads. The CLI does not forward an ambient token to a network chosen by an agent.
+For `deps fetch` choose one transport. Replace `--github` with `--source CACHE` or `--network URL` as needed. The lock’s `packages` map names service exports under `deps/<account>`, crate sources under `libraries/<crate>` and fixtures or assets under `inputs/<name>`. Each has a `publisher` and a Files folder `handle`. Optional `locations` point to exact revisions for public exports. The resulting folder must match the handle regardless of its origin.
 
-For a coordinated upgrade use `--source DIR` in place of `--network`. Supply `interfaces/<account>/service.schema.json`, `service/<account>.json`, or `<account>.json` for each provider. For a wallet selection also supply the client plugin as `<account>.wasm` or its stored `.wasm.br` file. A node query uses `<account>.bin` for the query schema. A failed comparison returns a nonzero exit code.
+A GitHub location takes the form `https://github.com/OWNER/REPO/tree/COMMIT/deps/ACCOUNT` for an interface. The full commit must match `revision`, and the export path must match its mount. A source library uses `libraries/NAME` at both ends. For private providers use a reviewed local cache or an authorized Files source.
+
+For a coordinated interface check use `psidk deps check ready --source DIR` to select a local deployment snapshot. Supply `interfaces/<account>/service.schema.json`, `service/<account>.json`, or `<account>.json` for each provider. For a wallet selection also supply the client plugin as `<account>.wasm` or its stored `.wasm.br` file. A node query uses `<account>.bin` for the query schema. A failed comparison returns a nonzero exit code.
 
 ## What the check proves
 
 * The build consumes pinned source offline. It extracts each linked service schema and emits a Rust crate, reflected C++ header, TypeScript declarations, PSSZ vectors, checked docs when present and an interface manifest under `interfaces/<account>/`. `interfaces/imports.json` binds module digests to required contracts, binding digests, recognized call sites and library fingerprints. Verify rebuilds these outputs with the cache disabled.
 * Requests must be readable by the new provider. Responses and selected events must remain readable by the existing consumer. The checker applies PSIO evolution rules in those directions. Optional `events` such as `merkle.proven` and `tables` such as `service.1` can be declared in each lock entry. Key types must remain equivalent. The checker reports exact matches, compatible changes, incompatibilities and unavailable contracts separately.
-* A lock entry can carry node `queries` or plugin `liveQueries`. Node queries are prepared against the target query service. Tickets reads wallet data from the Tokens plugin. The checker prepares those selections against a reviewed schema, verifies the target plugin bytes against the catalog, and requires review on a changed plugin. It never executes a dependency’s plugin to learn its schema.
+* A lock entry can carry node `queries` or plugin `liveQueries`. Node queries are prepared against the target query service. Tickets reads wallet data from the Tokens plugin. The checker prepares those selections against a reviewed schema, checks the target plugin bytes against its recorded digest, and requires review on a changed plugin. It never executes a dependency’s plugin to learn its schema.
 * Home and the CLI check typed imports before staging a site and again before requesting release. A changed target stops the release. There is still a window before the transaction executes. The App Store does not enforce schema revisions in the activation transaction. Installing service code remains a separate network operation.
 * Declared requirements are authoritative. Direct wrapper calls provide additional diagnostics. Computed targets, aliases and custom packing can escape source recognition. Keep the required list complete and run integration tests for changes in fees, permissions, side effects and business behavior. Compatible wire types alone cannot establish those properties.
 

@@ -1,8 +1,8 @@
 import { selectImplementation } from "../app-view.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { join } from "node:path";
-import { home, readTree } from "../host.mjs";
+import {consumer,withProviders} from "./fixture-providers.mjs";
+import {folderHandle,subtree} from "../provider-packages.mjs";
 import {
   compareContracts,
   encode,
@@ -26,8 +26,8 @@ import { libraryPlan, vendorLibrary } from "../project-libraries.mjs";
 import { publishWithHome } from "../publish.mjs";
 import { fingerprint } from "../files.mjs";
 
-const tickets = await readTree(join(home, "examples/tickets"));
-const catalog = await catalogSchemas();
+const tickets = await consumer("tickets");
+const catalog = await catalogSchemas(tickets);
 const target = (services) => ({
   contract: async (name) => pack(services[name]),
 });
@@ -35,9 +35,10 @@ const draft = new Map([
   ["app.toml", encode('account = "test"\n[pages]\nentry = "main.ts"')],
   ["main.ts", encode("export {};")],
 ]);
+const draftWithPin = await withProviders(draft,tickets,"tokens");
 const pin = async () =>
   (
-    await dependencyTool(draft, {
+    await dependencyTool(draftWithPin, {
       action: "add",
       account: "tokens",
       methods: "transfer,getToken",
@@ -59,10 +60,18 @@ test("a pin is independent of SDK upgrades and rejects undeclared calls and sche
     "transfer",
   ]);
   const conflict = new Map([...files, ...generated]);
+  await assert.rejects(resolveInterfaces(conflict), /CID mismatch/);
+  const shadow = readLock(conflict);
+  shadow.packages["deps/tokens"].handle = await folderHandle(subtree(conflict,"deps/tokens"));
+  writeLock(conflict,shadow);
   await assert.rejects(resolveInterfaces(conflict), /conflicts/);
   files.set("services/ledger.cpp", encode("\n to<Tokens>().setOffer(foo);"));
   await assert.rejects(resolveInterfaces(files), /ledger.cpp:2.*setOffer/);
   files.set("deps/tokens/contract.json", pack({}));
+  await assert.rejects(resolveInterfaces(files), /CID mismatch/);
+  const edited = readLock(files);
+  edited.packages["deps/tokens"].handle = await folderHandle(subtree(files,"deps/tokens"));
+  writeLock(files,edited);
   await assert.rejects(resolveInterfaces(files), /modified pinned schema/);
 });
 
@@ -115,7 +124,7 @@ test("dependency checks overlap at most four accounts and report in lock order",
   for (const account of [...names].reverse()) {
     files = await pinInterface(files, {
       account,
-      from: { ...catalog.nop, service: account },
+      from: { ...catalog.accounts, service: account },
     });
   }
   let active = 0, peak = 0;

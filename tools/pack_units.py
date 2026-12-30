@@ -17,8 +17,6 @@ import tarfile
 
 
 REPO = Path(__file__).resolve().parents[1]
-CLEAN_SDK = "9867b575fc69f15832564241569bb783c898f356d26cef4faf907df7badafa9e"
-CLEAN_INVENTORY = "7eb3f65725d0676a8c246cf5d8a3e781d55cb5132b1b1f33a62ae22d979962e5"
 INPUTS = "network/sdk/units-inputs.json"
 LOCK = "network/sdk/units.lock"
 GRAPH = "sdk/cargo/manifest.json"
@@ -26,21 +24,19 @@ COMPILER = "sdk/rust/rustc.wasm"
 BLOBS = "sdk/cargo/files/"
 # The profile hashes logical inputs, not the forwarders used to resolve
 # them. Pin the entire reviewed source closure as well as the lock itself.
-INPUTS_SHA = "d3ddedb45c5459c9360b673bb081a4fd5408e3d3cb8aacc3266b42f92541e2aa"
-BASE_SHA = "ec1e7027296398e53ffd1a64c0c3d143e3300830ecf3f3afd43f8c6f666c066c"
 
 # Of the logical inputs, network/project.mjs resolves only these from
 # network/. All others are read from the top level, even if a module
 # with the same name exists in network/.
 LOCAL = frozenset("""
-    cargo-driver.mjs cargo-schema.mjs cargo.mjs files.mjs
+    files.mjs
     interface-bindings.mjs pinned.mjs provenance.mjs unit-driver.mjs
     unit-project.mjs unit-web.mjs unit-assets.mjs unit-hosted.mjs unit-interfaces.mjs units.mjs verify.mjs
 """.split())
 # No recursive include. These are the units entrypoint's ESM dependencies
 # and the forwarding modules required by the pinned compiler drivers.
 EXTRA = frozenset("""
-    build-jobs.mjs cargo-driver.mjs cpp.mjs files.mjs interface-bindings.mjs
+    build-jobs.mjs cpp.mjs files.mjs interface-bindings.mjs
     project.mjs rust.mjs rustc-job.mjs network/project.mjs
     network/cargo-opt.mjs network/compiler-cache.mjs network/cpp-service.mjs
     network/cpp.mjs network/engine.mjs network/interface-compat.mjs
@@ -112,13 +108,14 @@ def fingerprint(names, hashes):
 
 def validate(load):
     listing = load(INPUTS)
-    require(digest(listing) == INPUTS_SHA, "Unknown units input list")
+    approved = json.loads(read(REPO/"native","units.json"))
+    require(digest(listing) == approved["files"][INPUTS], "Unknown units input list")
     names = json.loads(listing)
     paths = {location(p) for p in names} | EXTRA | {INPUTS, LOCK, COMPILER}
     files = {path: digest(load(path)) for path in sorted(paths)}
     lock = json.loads(load(LOCK))
     profile = lock["sdk"]
-    require(profile == CLEAN_SDK, "Unknown profile")
+    require(profile == approved["sdk"], "Unknown profile")
     require(lock == dict(format=2, profile="pside-units", handle=lock["handle"], sdk=profile)
             and re.fullmatch("b[a-z2-7]{58}", lock["handle"])
             and fingerprint(names, files) == profile, "Wrong units SDK")
@@ -132,17 +129,15 @@ def validate(load):
         require(len(data) == entry["size"] and digest(data) == key,
                 "Incorrect Cargo dependency " + path)
         files[path] = key
-    expected = CLEAN_INVENTORY
-    require(digest(canonical(files)) == expected, "Unknown units dependency tree")
+    expected = dict(approved["files"])
+    expected.pop("network/sdk/unit-inventory.json")
+    require(files == expected, "Unknown units dependency tree")
     return names, files, graph, lock
 
 
 def generate(source, output, base_ide=None):
-    base = (REPO / "native/ide-hashes.json").read_bytes()
-    require(digest(base) == BASE_SHA, "Unexpected base SDK inventory")
-    base_pins = json.loads(base)
-
-    installed_aliases = json.loads((REPO / "native/units.json").read_bytes())["aliases"]
+    base_pins = json.loads(read(REPO/"native", "ide-hashes.json"))
+    installed_aliases = json.loads(read(REPO/"native", "units.json"))["aliases"]
 
     def load(key):
         if base_ide and not (source / key).exists() and key in installed_aliases:
@@ -227,6 +222,7 @@ def generate(source, output, base_ide=None):
                            expanded=total, files=len(paths), sha256=digest(archive.read_bytes()))
     meta["archive"]["handle"] = subprocess.check_output(
         ["node", REPO / "tools/handles.mjs", archive], text=True).strip()
+    require(meta == json.loads(read(REPO/"native", "units.json")), "Repack differs from committed profile")
     (output / "units.json").write_bytes(pretty(meta, sort=True))
     print(json.dumps(meta["archive"], sort_keys=True))
 

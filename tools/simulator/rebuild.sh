@@ -3,8 +3,8 @@
 # Rust Tickets deployment folder and an empty private output directory.
 # No writes to the supplied SDK, chain or source checkout.
 set -eu
-if [ "$#" != 4 ]; then
-    echo "usage: $0 PIN_SOURCE TICKETS_DEPLOYMENT PSIBASE_DATA_DIR SCRATCH" >&2; exit 2
+if [ "$#" != 5 ]; then
+    echo "usage: $0 PIN_SOURCE TICKETS_DEPLOYMENT PSIBASE_DATA_DIR SCRATCH REVIEWED_TICKETS_SOURCE_CID" >&2; exit 2
 fi
 src=$(cd "$1" && pwd -P)
 app=$(cd "$2" && pwd -P)
@@ -25,7 +25,7 @@ cp "$here/Cargo.toml" "$here/Cargo.lock" "$user/"
 cp "$here/src/Cargo.toml" "$host/"
 cp "$here/src/"*.rs "$host/src/"
 cp -R "$here/kit" "$host/"
-python3 "$here/prepare.py" "$host/kit" "$PSIBASE_DATADIR/packages" "$app" "$root/header.json"
+python3 "$here/prepare.py" "$host/kit" "$PSIBASE_DATADIR/packages" "$app" "$root/header.json" "$5"
 cp -R "$app/source/core" "$app/source/shared" "$app/source/client" "$tickets/"
 sed '/^psibase-user-workspace-hack.workspace/d' "$tickets/core/Cargo.toml" > core.toml
 mv core.toml "$tickets/core/Cargo.toml"

@@ -140,38 +140,6 @@ impl Vm {
                 "verify.mjs" => code.push_str(
                     "\nexport {recipe,copyTree,opaqueInput,simpleAsset,metadata,sidecars};",
                 ),
-                // The module digests are part of the binary. Expose the pinned
-                // manifest readers and schema codecs without their JS job runner.
-                "app-rust.mjs" | "appstore-rust.mjs" => {
-                    let (prefix, _) = code
-                        .split_once("  const driver = await lockedDriver(")
-                        .context("Hosted SDK recipe")?;
-                    code = format!("{prefix}  return {{project,graph,units,tools}};\n}}\n");
-                    if path == "app-rust.mjs" {
-                        let a = code
-                            .find("  const services = await driver.batch(")
-                            .context("Git schema boundary")?;
-                        let b = code
-                            .find("function sourceFiles(")
-                            .context("Git source boundary")?;
-                        code.replace_range(a..b, "}\nexport {reflection,buildServices};\n");
-                    } else {
-                        code.push_str("export {reflection,liveReflection,reflect};");
-                    }
-                }
-                "self-host.mjs" => {
-                    code = code
-                        .replace(
-                            "buildHosted(source, manifest, log = () => {})",
-                            "buildHosted(source, manifest, log, generated)",
-                        )
-                        .replace("await buildAppStoreRust(source, log, account)", "generated")
-                        .replace("await buildAppRust(app, source, log, account)", "generated");
-                    anyhow::ensure!(
-                        code.matches("artifacts = generated;").count() == 2,
-                        "Unexpected hosted recipe"
-                    );
-                }
                 "cargo.mjs" => code.push_str("\nexport {profile};"),
                 _ => (),
             }

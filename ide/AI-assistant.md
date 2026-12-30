@@ -21,13 +21,13 @@ If LM Studio, Ollama or another compatible server is already running, use **Loca
 
 ## Start with an empty project
 
-The assistant receives your task, the general SDK skill, tools and catalog. It gets no starter, source or chat history from the active project. It can request read-only source from an app listed by the network. If the release has no accessible source, the tool can return the SDK snapshot of that listed account. Its label warns that the live revision is unconfirmed. Inspect **Activity** to see what the model asked for.
+The assistant receives your task, the general SDK skill, tools and catalog. It gets no starter, source or chat history from the active project. It can request read-only source from an app listed by the network. When a listing has no accessible source, use a reviewed checkout. The compiler packs contain no example applications. Inspect **Activity** to see what the model asked for.
 
 The model chooses the account and writes the implementation. PsiDE supplies account metadata, the site policy and the SDK lock. Review the diff and build results. **Open as new project** keeps a checked copy in browser storage. Closing the panel discards any unsaved draft.
 
-A successful web build can contain Rust source that never compiled. Check for generated service and plugin binaries and explicit tests before trusting a feature. A client-side simulation cannot confirm a real payment. The SDK supports specific locked Cargo profiles. A new service dependency graph requires a corresponding SDK build profile.
+A successful web build can contain Rust source that never compiled. Check for generated service and plugin binaries and explicit tests before trusting a feature. A client-side simulation cannot confirm a real payment. The SDK supplies the platform runtime and prepared third-party libraries. Pin app contracts and source libraries in the project. The agent should inspect their interfaces, report missing provider folders, and check compatibility before editing a consumer.
 
-For a small edit open **Prompt lab → Build example** and ask the agent to change “Print studio” to “Open studio” in `src/main.tsx`. Models connected through AI use the full project toolset. The Apple and on-device modes select one relevant source file automatically for smaller tasks. Their edits use **Build & test draft**. **Reset chat → Discard** clears the conversation.
+For a small edit open a React starter and ask the agent to rename the checklist in `src/main.tsx`. Models connected through AI use the full project toolset. The Apple and on-device modes select one relevant source file automatically for smaller tasks. Their edits use **Build & test draft**. **Reset chat → Discard** clears the conversation.
 
 ## Inspect and repair a draft
 
@@ -48,8 +48,7 @@ The test controller rebuilds the draft, checks the staged Wasm hashes and runs a
 - Check the controller’s receipt, exact methods, balances in integer units and service query. A page message or an approval alone cannot establish settlement. Decisions apply only to sandbox requests. No production accounts, keys, network grants, live assets or publishing controls are accessible from this broker.
 - Open a checked copy to play with the app in a fresh ledger. The app console displays bounded text from the running frame. The schema describes service UI event payloads. Clicks, DOM events and console lines are separate. The [source debugger](Debugging.md) runs Rust and C++ in a separate worker. The agent can launch the debugger, set breakpoints, step and inspect frames and variables in its own draft. Use browser developer tools for the compiled JavaScript. Ticket scanning and QR display require the interactive test view.
 
-To replay without a model, run `psidk agent --project ./my-app --tool chain --path tests/ledger.json`. The JSON array accepts up to 128 chain actions with optional partial `assert` objects. Use `{"action":"start","user":"alice"}` followed by calls that match your app's interface. A scripted Wallet decision can select `"id":"$pending"` only with the owner app and matching `expect` fields, including the operation and user. Include the amount and beneficiary for payments. A mismatch fails the script. Use `clpsi pside test-ui` for browser scenarios.
-
+To replay without a model, run `psidk agent --project ./my-app --tool chain --path tests/ledger.json`. The JSON array accepts up to 128 chain actions with optional partial `assert` objects. Use `{"action":"start","user":"alice"}` followed by calls that match your app's interface. A scripted Wallet decision can select `"id":"$pending"` only with the owner app and matching `expect` fields, including the operation and user. Include the amount and beneficiary for payments. A mismatch fails the script. Use `psidk test-ui DIR` for browser scenarios.
 
 ## Share models through the AI app
 
@@ -71,16 +70,16 @@ The installed client plugin runs each request through Supervisor from the callin
 4. Select a shared local vision model in the assistant before capture. If permitted, select **Review with local AI…**. Check the thumbnail, model and prompt before **Send**. Verify the local server address when AI asks you for permission. This passes one image on the first request only. The local agent can still request project context, run builds and use text-based preview tools. Select a vision-capable server you trust. A local server controls what happens after it receives the image.
 5. Press **Stop sharing** in Home to end the current share. Unsent images are discarded. Revoke a saved decision under **Home Settings → Apps → Screen sharing on this device**. Leaving the preview, resizing it, changing accounts or closing it can end capture. A new stream requires a fresh browser picker, including when Home remembers the grant. A saved or transmitted copy cannot be recalled.
 
-The ordinary agent preview returns text, dimensions, controls and errors. Its tools cannot start screen sharing, approve real Home requests or attach a screenshot. The optional image path is available in Home on desktop Chrome. It has no cloud fallback. The standalone HTML and clpsi have no Home capture channel.
+The ordinary agent preview returns text, dimensions, controls and errors. Its tools cannot start screen sharing, approve real Home requests or attach a screenshot. The optional image path is available in Home on desktop Chrome. It has no cloud fallback. Standalone editors and psidk have no Home capture channel.
 
 ## What the agent can do
 
-The [Psibase skill](templates/skills/psibase/SKILL.md) accompanies the task. The model sees a project inventory and initial excerpts. It can read other files incrementally and request API documentation. Each call is limited to 48,000 characters. Large responses are paged. The network catalog identifies App Store listings separately from locally pinned SDK interfaces. A missing listing does not establish whether a service is installed. Only the current draft is writable. Examples are read-only.
+The [Psibase skill](templates/skills/psibase/SKILL.md) accompanies the task. The model sees a project inventory and initial excerpts. It can read other files incrementally and request API documentation. Each call is limited to 48,000 characters. Large responses are paged. The network catalog identifies App Store listings separately from the project’s pinned interfaces. A missing listing does not establish whether a service is installed. Only the current draft is writable. Examples are read-only.
 
 - Use `ls`, `find`, `tree`, `cat`, `head`, `tail`, `sed`, literal `rg` and `grep`, or a paged read. Review draft status and differences. In the editor the model can inspect recent local commit summaries.
-- Look up accounts, method signatures, live queries and types with `apps`, `api` and `docs`. Bundled integration guides cover Wallet, Contacts, Profiles and NFT.
+- Look up accounts, method signatures, live queries and types with `apps`, `api` and `docs`. Available details depend on the project’s pinned providers and the selected network.
 - Start empty or open an existing project, add text files, patch unique fragments and append UI checks. Existing tests, the SDK lock, deployment policy and generated paths have editing restrictions. The agent has no shell, signing, GitHub push or deployment tool. Review generated code before relying on it.
-- A failed build or check can be returned to the model for correction within the same task budget. Browser checks use an isolated preview and pinned local SDK. UI assertions use a test adapter. For Give, service checks execute the real rebuilt Wasm on a separate sandbox ledger. The CLI reports the service and compilation results. Replay UI steps in the browser.
+- A failed build or check can be returned to the model for correction within the same task budget. Browser checks use an isolated preview and pinned local SDK. UI assertions use a test adapter. Service tests use the application’s own suite and pinned sandbox fixtures. The CLI reports the service and compilation results. Replay UI steps in the browser.
 - Practice mode and manual import are fallbacks. No model runs in Practice. A local HTML copy can use browser-supplied models if available. The companion is paired to the local Home installation.
 
 ### Familiar coding tools
@@ -94,40 +93,30 @@ All four cloud providers and compatible local chat endpoints receive function sc
 - Select **Check TypeScript** in the assistant for local, strict diagnostics without sending a model request. The shared checker loads on demand, uses the SDK declarations and prepares PQL modules with the same generator as the build. A missing PQL schema may trigger a build. It ignores project compiler plugins, `tsconfig.json` and local packages. It emits nothing and makes no release decision. Standalone numeric Wasm imports have generic signatures, so test those functions separately.
 - `verify` checks local reproducibility against the last successful draft build. Without a previous build it compares two clean builds. Use the regular **Verify** workflow to compare an installed or published bundle with its source.
 
-## Use the same tools from clpsi
+## Use the same tools from psidk
 
-Use the native `psidk` executable with the same SDK installed as in the editor. Only the final example calls an AI model.
+Use the native `psidk` executable with the same SDK installed as in the editor. Here `ready` is the [materialized Tickets checkout](Dependencies.md). Only the final example calls an AI model.
 
 ```sh
 psidk agent --tool tools
-psidk agent --project examples/tickets --tool exec_command --query "rg --files -g '*.rs' | head"
-psidk agent --project examples/tickets --tool read_file --path app.toml --line 1 --lines 12
-psidk agent --project examples/tickets --tool dependencies --action check
-psidk agent --project examples/tickets --tool dependencies --action bindings --account tokens --language cpp
-psidk agent --project examples/tickets --tool typecheck
-psidk agent --project examples/tickets --tool verify
-psidk agent --tool apps --query tokens
-psidk agent --tool docs --account contacts
-psidk agent --project examples/tickets --tool rg --query request_payment
+psidk agent --project ready --tool exec_command --query "rg --files -g '*.rs' | head"
+psidk agent --project ready --tool read_file --path app.toml --line 1 --lines 12
+psidk agent --project ready --tool dependencies --action check
+psidk agent --project ready --tool dependencies --action bindings --account tokens --language cpp
+psidk agent --project ready --tool typecheck
+psidk agent --project ready --tool verify
+psidk agent --project ready --tool apps --query tokens
+psidk agent --project ready --tool docs --account tokens
+psidk agent --project ready --tool rg --query request_payment
 psidk agent --network https://your-network --tool example --account tickets
 psidk agent --network https://your-network --output ../my-app --model studio 'Build an event calendar with tests'
 ```
 
-For a single patch, pass `--tool apply_patch --query "$(cat edit.patch)" --project DIR --output NEW_DIR`. Choose a new output directory outside the source. The CLI exposes single Git reads as `git-status`, `git-diff`, `git-branches`, `git-log` and `git-show`. Git writes and dependency edits in the agent loop stay in the reviewed copy. Add `--network https://your-network` to query that catalog. Without this option the SDK catalog is used. The shared JavaScript module handles host calls and model requests. The pinned Wasm tools execute compilation and sandbox services.
-
-SDK maintainers can regenerate the compiler and declarations with `node prepare-typecheck.mjs PATH_TO_PSIBASE` after preparing SDK dependencies and building CommonApi and PSIO. The workspace pins the compiler version. Publish the three files under `sdk/typecheck/` together.
+For a single patch, pass `--tool apply_patch --query "$(cat edit.patch)" --project DIR --output NEW_DIR`. Choose a new output directory outside the source. The CLI exposes single Git reads as `git-status`, `git-diff`, `git-branches`, `git-log` and `git-show`. Git writes and dependency edits in the agent loop stay in the reviewed copy. Add `--network https://your-network` to query that catalog. Offline tools use the project’s verified provider exports. A fresh project may have no providers yet. The shared JavaScript module handles host calls and model requests. The pinned Wasm tools execute compilation and sandbox services.
 
 ## Standalone editor
 
-To run a standalone editor with your own OpenAI relay, set `OPENAI_API_KEY` via your environment’s secret manager in a terminal and run the following from the PsiDE folder with Node 22.13 or later.
-
-```sh
-node pside.mjs web --ai-model gpt-5.4-mini
-```
-
-Open [the separate editor](http://127.0.0.1:4184/). This version uses a 12-request limit for the server process and disables deployment. Stop with Ctrl+C. The Mac launcher uses the native dialog instead.
-
-Run `node --test test/*.test.mjs` for the unit tests. With Playwright Core and its Chromium and WebKit engines installed, run `node test/ai-browser.mjs` for the scripted regression checks. Pass the standalone HTML path for the offline run.
+Use `psidk web` to run a local editor. For GitHub or Files package resolution, choose the appropriate [fetch policy](Dependencies.md) before starting. Loading a provider’s public source does not give the agent account permissions. Use Home for AI connections that need Vault or Supervisor authorization.
 
 ## Saving the agent’s work in Git
 

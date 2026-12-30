@@ -129,15 +129,21 @@ test("a worker cdylib must be explicit and cannot replace an existing page",()=>
   assert.throws(()=>unitPlan(files,graph),/Invalid page worker/);
 });
 
-test("the test-chain requires the installed kit and cannot replace it",()=>{
+test("a test-chain library mounts a project-locked kit without shadowing its source",()=>{
   const files=app("[plugin]");
-  crate(files,"client-plugin","chooser",'[dependencies]\npside-test-chain={path="../test-chain"}');
-  crate(files,"test-chain","pside-test-chain");
-  assert.throws(()=>unitPlan(files,graph),/missing the prepared/);
-  const kit={files:[{path:"/work/kit/services.json"}]};
-  assert(unitPlan(files,kit)[0].kit);
-  files.set("test-chain/kit/services.json",enc("{}"));
-  assert.throws(()=>unitPlan(files,kit),/must not override/);
+  crate(files,"client-plugin","chooser",'[dependencies]\nsimulator={path="../runtime"}');
+  crate(files,"runtime","simulator",'[package.metadata.pside]\ntest-kit="sandbox"');
+  assert.throws(()=>unitPlan(files,graph),/Expected a locked test kit/);
+  files.set("dependencies.lock",enc(JSON.stringify({packages:{"inputs/sandbox":{}}})));
+  assert.throws(()=>unitPlan(files,graph),/Missing locked test kit/);
+  files.set("inputs/sandbox/services.json",enc("{}"));
+  files.set("inputs/sandbox/app+255.z",enc("test"));
+  assert.equal(unitPlan(files,graph)[0].kit,"inputs/sandbox/");
+  files.set("inputs/sandbox/other.wasm",enc("test"));
+  assert.throws(()=>unitPlan(files,graph),/Invalid test kit input/);
+  files.delete("inputs/sandbox/other.wasm");
+  files.set("runtime/kit/services.json",enc("{}"));
+  assert.throws(()=>unitPlan(files,graph),/must not override/);
 });
 
 test("generated SDK bindings accept a sibling ./ path without accepting traversal",async()=>{
@@ -187,4 +193,24 @@ test("Application View includes both prepared C++ server units and Rust clients"
   assert.equal(info.entry,"services/Accounts.cpp");
   assert.equal(info.parts.find(p=>p.role==="query").account,"sample+1");
   assert.equal(info.parts.find(p=>p.role==="plugin").language,"rust");
+});
+
+test("hosted examples can reopen after the SDK replaces their build lock", async () => {
+  const { refreshStarterCatalog } = await import("../units/network/unit-hosted.mjs");
+  const { fingerprint } = await import("../ide/files.mjs");
+  const { exampleSource } = await import("../ide/example-source.mjs");
+  const starter = new Map([["app.toml", enc('account = "hello"')],
+    ["pside.lock",enc('{"profile":"pside-web","sdk":"old"}')]]);
+  const fresh = enc('{"profile":"pside-web","sdk":"new"}');
+  const name = "site/examples/index.json";
+  const files = new Map([["site/sdk/web.lock", fresh],
+    [name,enc(JSON.stringify([{folder:"hello",files:[...starter.keys()],source:{fingerprint:await fingerprint(starter)}}]))],
+    ...[...starter].map(([key,value])=>["site/examples/hello/"+key,value])]);
+  await refreshStarterCatalog(files,fingerprint);
+  const [entry] = JSON.parse(new TextDecoder().decode(files.get(name)));
+  const restored = await exampleSource(entry, async path=>files.get("site/"+path));
+  assert.equal(restored.get("pside.lock"),fresh);
+  assert.notEqual(entry.source.fingerprint,await fingerprint(starter));
+  files.set("site/examples/hello/missing",enc("hidden"));
+  await assert.rejects(refreshStarterCatalog(files,fingerprint), /Incomplete hosted/);
 });

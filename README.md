@@ -32,7 +32,7 @@ For a local development network, you can sign in once with `clpsi -a https://net
 
 - The command reads the chain ID and checks the network lock for the selected project. Discovery with `doctor` checks the four standard application locks. The units and self-hosting locks are checked only for projects that use them. An unknown profile stops the operation. A matching release downloads its pinned packs from GitHub once, verifies their lengths, SHA-256 digests and extracted inventory, and stores them under the user cache. Network credentials are never sent to GitHub. Two networks with the same SDK can reuse these inputs.
 - Verification reads the listing, checks the content IDs of the Files package, confirms the chain ID and rebuilds the included source from scratch. The JSON report identifies the chain, package CID, bundle fingerprint and file comparisons. This checks the release reported by the selected endpoint. It does not authenticate block finality.
-- For offline work, `./psidk -a https://network.example doctor` fetches just the SDK. Later, omit the network options for local work such as `./psidk new tickets --example tickets`, `./psidk build tickets --out release` and `./psidk verify release`. The managed SDK shares the private cache base selected by `WASM_TOOLKIT_CACHE_DIR`. A manual installation or `PSIDK_HOME` takes precedence.
+- For offline work, `./psidk -a https://network.example doctor` fetches just the SDK. Later, omit the network options for local work such as `./psidk new sample --account sample`, `./psidk build sample --out release` and `./psidk verify release`. The managed SDK shares the private cache base selected by `WASM_TOOLKIT_CACHE_DIR`. A manual installation or `PSIDK_HOME` takes precedence.
 
 ## Manual installation
 
@@ -40,21 +40,36 @@ Run these commands from the extracted directory.
 
 ```sh
 ./psidk install --dest sdk
-./sdk/psidk new tickets --example tickets --implementation rust
-./sdk/psidk build tickets --out release --zip tickets.zip -j 3
-./sdk/psidk verify tickets.zip --report json
+./sdk/psidk new sample --account sample --template rust
+./sdk/psidk build sample --out release --zip sample.zip -j 3
+./sdk/psidk verify sample.zip --report json
 ./sdk/psidk web
 ```
 
 Open the loopback URL printed by the last command. Use the editor to open the project folder, build the app or run browser tests. Stop the local server with Ctrl+C. Signing and deployment are disabled on this loopback site. WebKit defaults to one compiler worker to keep repeated builds and clean verification within its memory budget. You can override the worker count in the editor.
 
-**Tickets comes from [gofractally/tickets](https://github.com/gofractally/tickets).** The [example catalog](ide/examples/index.json) records the exact commit and project fingerprint. The common SDK pack stores the complete unmodified Git snapshot, including the listing, both ledgers and the project tests. Neither the editor nor `psidk new` needs GitHub access. Each verifies the source before opening an editable copy. A new pin never replaces your working files. Use **Restore** on the built-in example to explicitly discard edits and reload the cached snapshot.
+New projects start from the included React, Rust or C++ scaffolds. For a complete app, open a checkout such as [Tickets](https://github.com/gofractally/tickets). Use a revision that targets the installed SDK. Each project pins its own provider contracts, libraries and runtime assets in `dependencies.lock`. See [provider packages](tools/prepared-dependencies.md).
 
-In the Home PWA, install **both** compiler packs in PsiDE before going offline. In the terminal, install the full SDK once, then use `psidk new`, `build` and `verify` with that installation. The Rust project is identical to the Git commit. Selecting C++ adds `source = "services/tickets.cpp"` to the `[service]` table of `app.toml`. Compare releases for the same language across hosts. The two ledgers compile to different Wasm.
+### Restore a project from its repositories
 
-To compare the C++ implementation, create a second project using `--implementation cpp`. C++ Tickets includes Rust components, so keep both compiler packs. For a smaller installation, use `install --sdk cpp` for freestanding C++ apps or `install --sdk rust` for Rust apps. Use `install --offline DIR` with all four [SDK archives from the same release](https://github.com/gofractally/psisdk/releases/tag/v0.2.0-preview) to install without a network.
+Check the SDK version in `pside.lock` and inspect `dependencies.lock`. The latter pins the exact Files folder CID of each provider export. Public projects can also name immutable GitHub locations. For a checkout with those locations, run the following from its parent directory.
 
-The [pack manifest](release.json) and [units inventory](native/units.json) pin the exact archives, sizes, file hashes and common dependencies. A units installation reuses the Rust and common packs. The extra download in this candidate is about 44 MiB. For a project with both C++ and Rust targets, install all packs. Use `doctor` to check the installation. `PSIDK_HOME` can select a specific installation.
+```sh
+psidk deps fetch source --github --out ready
+psidk deps check ready
+psidk build ready --out release
+psidk verify release
+```
+
+Use `--source CACHE` to read `CACHE/<CID>/` offline or `--network URL` for Files. In PsiDE, open **Dependencies** to restore missing packages. Standalone `psidk web` defaults to local resources. Start it with `--github` for public GitHub reads or `--network URL` for a specific Files origin. These options enable fetches only when you request them.
+
+The resolver checks the root lock, provider directory and embedded starters together. It rejects changed, partial or unpinned packages before saving a new project. It never follows a lock supplied by a downloaded dependency. A CID verifies bytes. Review the publisher and the chosen pin before trusting a new dependency. Use `psidk deps check ready --network URL` to compare with the actual deployment.
+
+For offline work, install the compiler packs needed by your project and save the resolved folder. Build and Verify use local inputs. Normal builds can reuse compiler output. Verify always rebuilds from source.
+
+To compare the two Tickets ledgers, make two working copies of the same resolved source. In one, set `source = "services/tickets.cpp"` in the `[service]` table of `app.toml`. Both versions use Rust components. Verify each release against its own sources. For smaller projects use `install --sdk cpp` or `install --sdk rust`. Use `install --offline DIR` with all four [SDK archives from the same release](https://github.com/gofractally/psisdk/releases/tag/v0.2.0-preview) to install without a network.
+
+The [pack manifest](release.json) and [units inventory](native/units.json) pin the exact archives, sizes, file hashes and common dependencies. A units installation reuses the Rust and common packs. For a project with both C++ and Rust targets, install all packs. Use `doctor` to check the installation. `PSIDK_HOME` can select a specific installation.
 
 ## One project description
 
@@ -81,9 +96,9 @@ PsiDE and psidk use [one Wasm reader](tools/app-reader) adapted from Psibase app
 
 ### Multi-service projects
 
-The units profile builds crates in local dependency order, including a plugin importing service types, index services such as `[index.1]`, and `[validate]`. Each dependency under `[dependencies]` should explain why the app links to that account. A client-only link does not require a service ABI. Pin the interfaces used by server calls, then run `psidk deps check .` before building. The build checks them against the selected provider catalog and records the imports. A different network may supply different interfaces.
+The units profile builds crates in local dependency order, including a plugin importing service types, index services such as `[index.1]`, and `[validate]`. Each dependency under `[dependencies]` should explain why the app links to that account. A client-only link does not require a service ABI. Pin the interfaces used by server calls, then run `psidk deps check .` before building. The build checks the pinned provider contracts and records the imports. A different network may supply different interfaces.
 
-Local Rust libraries use Cargo path dependencies. The SDK resolves active features against prepared crates. Missing versions or features need an SDK update. The C++ support includes the prepared Accounts targets and the mixed-language Tickets project. See [prepared dependencies](tools/prepared-dependencies.md) for the compiler inputs and runtime requirements.
+Rust libraries use Cargo path dependencies or a locked source package. Common third-party dependencies still need a compatible prepared version and feature set. An app can supply its own interface headers and C++ target descriptions through locked packages. See [prepared dependencies](tools/prepared-dependencies.md) for the compiler inputs and runtime requirements.
 
 For a second page such as `site/approve.html`, give it a single module entry like `<script type="module" src="/ui/approve.ts"></script>`. The compiler writes `site/approve.js` and updates the generated HTML. A script in `ui/workers/name.ts` produces a separate `site/name.js`. For a Rust browser worker under `rust/name`, set `worker = "name"` in `[package.metadata.pside]` in its Cargo manifest and include `cdylib` in the library crate types. The SDK places the worker in `site/name.wasm`.
 
@@ -136,16 +151,16 @@ A units project can also declare an indexer. For example, `[index.1]` builds `se
 ./sdk/psidk stage-pages public
 ```
 
-- The templates are `react`, `cpp`, `rust` and `funding` (account `give`). Examples include `headcount`, `gate`, `oneseat` and `tickets`. Use `lock PROJECT` to add a missing SDK lock. It refuses to replace a different one.
+- Choose `react` (the default), `cpp` or `rust`. Use `lock PROJECT` to add a missing SDK lock. It refuses to replace a different one.
 - Choose an output folder outside the project. A bundle includes the source snapshot, generated files, static assets, schemas and Wasm. Use a directory for large SDK releases. The portable archive reader has the same 64 MiB limit as the pinned browser reader.
 - `--release` creates a clean build and a detached record for the deterministic Git snapshot of the exact files. The commit represents a new single-commit snapshot. It makes no claim about an upstream branch, signer or repository history. No Git installation is needed.
 - Verify accepts a directory or ZIP. It always rebuilds from source without reading or writing cached compiler products. Mismatches, opaque inputs and incomplete verification fail with a nonzero status. A matching rebuild does not authenticate a chain deployment.
 - The default is up to three parallel jobs based on available CPUs. Override with `-j N` or `PSIDE_BUILD_THREADS`. Every build validates the installed inputs. `--clean` bypasses project products and `--no-jit-cache` disables disk reuse of compiled tools. [See the benchmark and hashes](verification/native.md).
-- `stage-pages` prepares a new static site directory for a dedicated origin, including the editor, pinned tools, examples and notices. The assets are local to the site. No signing bridge, account or live publication is involved.
+- `stage-pages` prepares a new static site directory for a dedicated origin, including the editor, pinned tools, templates and notices. The assets are local to the site. No signing bridge, account or live publication is involved.
 
 ### Local development
 
-Run from the installation’s parent directory. `PSIDK_HOME` can point a separate executable at that same installation root. Project files cannot select an SDK or executable.
+These commands assume a resolved Tickets checkout in `tickets/` alongside the SDK installation. `PSIDK_HOME` can point a separate executable at that same installation root. Project files cannot select an SDK or executable.
 
 ```sh
 ./sdk/psidk audit tickets --json
@@ -161,7 +176,7 @@ Run from the installation’s parent directory. `PSIDK_HOME` can point a separat
 - `audit --standards` describes the source checks. Audit returns 0 for a complete scan without blocking findings, 1 for violations and 2 for incomplete coverage or command errors.
 - `deps --help` covers typed interface changes, compatible updates, binding generation and vendored libraries. Use a new output folder for changes. An explicit `deps ... --network https://…` uses the matching clpsi session. Local dependency operations stay offline.
 - [Psi](https://github.com/gofractally/psi) runs its Rust core and service cases alongside the UI with `psidk test psi` or **Tests → Run all**. Use `--list` to discover cases and `--suite "Rust · psi"` to run just the issuer. The [Rust chain test guide](tools/simulator/test-host/README.md) explains the fixture and its limits.
-- Chain-only scenarios run in the installed SDK. On a machine without Chrome, use `psidk test tickets --suite tests/chain.json` and `psidk test tickets --suite tests/branch.chain.json`. An unfiltered run includes the browser tests. UI and browser suites, efficiency reports and live debugging require Chrome or Chromium. Set `CHROME` to its absolute path when necessary. The host uses a private browser pipe and a temporary profile. WebKit automation is unavailable in this CLI.
+- Chain-only scenarios use the simulator pinned in the project. On a machine without Chrome, use `psidk test tickets --suite tests/chain.json` and `psidk test tickets --suite tests/branch.chain.json`. An unfiltered run includes the browser tests. UI and browser suites, efficiency reports and live debugging require Chrome or Chromium. Set `CHROME` to its absolute path when necessary. The host uses a private browser pipe and a temporary profile. WebKit automation is unavailable in this CLI.
 - `agent --tool` runs an individual editor tool without a model. See `agent --help` for local model settings and explicit remote consent. A prompt writes its draft to a new folder. An example for an existing OpenAI-compatible loopback server is `./sdk/psidk agent --project tickets --output tickets-draft --origin 127.0.0.1:1234 -- 'Add a test for a sold-out event'`. Pass `--browser` to allow the model to exercise the browser tools.
 - `build --clear-cache` clears compiled project objects before rebuilding. It leaves the compiler JIT cache intact.
 
@@ -207,7 +222,7 @@ The compiler modules have private WASI mounts, fixed arguments and no network or
 
 ## Implementation
 
-The [Rust driver](native/src/build.rs) builds the dependency graph, runs pinned compiler Wasm through Wasmtime, handles reflection passes and controls linking, optimizations, type checking, packaging and verification. The units profile includes the supplemental libraries for Git, GitHub, PsiDE, App Store and Dev Store. Use their matching `app.toml` projects. Tickets uses the Cargo profile for both service languages. The pinned editor snapshot contains two historical references. The availability note in `ide/SELF-HOSTING.md` and the compiler hashes in `ide/prepare-cargo-sdk.md` describe earlier kits. The [platform source inventory](tools/platform-sources.json) records the compiler hash, source hashes and external library names for 16 prepared crates in this preview. See [prepared dependencies](tools/prepared-dependencies.md) for the current library set, runtime requirements and verification limits.
+The [Rust driver](native/src/build.rs) builds the dependency graph, runs pinned compiler Wasm through Wasmtime, handles reflection passes and controls linking, optimizations, type checking, packaging and verification. The units profile supplies the compiler, platform runtime and shared third-party libraries. Apps select their own API and library sources by Files CID. The [platform source inventory](tools/platform-sources.json) records the inputs for the client runtime. See [prepared dependencies](tools/prepared-dependencies.md) for the application package layout and verification checks.
 
 The [embedded V8 isolate](native/src/vm.rs) retains the SDK's validators, Cargo manifest resolver, schema and PQL codecs, TypeScript, SWC and Rollup tools. Its module loader admits pinned SDK code. Project source is passed as data. The browser continues to use its own worker-based implementation. The native CLI owns the filesystem, compiler limits, Git snapshots and explicit network or browser requests. Project code runs only inside the selected compiler and test environments.
 
@@ -221,20 +236,14 @@ Use Rust 1.100.0 with the locked dependencies and the platform linker. Building 
 cargo build --release --locked --manifest-path native/Cargo.toml
 cargo test --release --locked --manifest-path native/Cargo.toml
 ./native/target/release/psidk install --dest sdk
-tests/native-commands.sh "$PWD/sdk/psidk" checks
-tests/native-tickets.sh "$PWD/sdk/psidk" results
+tests/native-commands.sh "$PWD/sdk/psidk" checks tickets
+tests/native-tickets.sh "$PWD/sdk/psidk" results tickets
 tests/native-limits.sh "$PWD/sdk/psidk" limits
 # With the units installation and a Dev Store checkout
 tests/native-units.sh "$PWD/units-sdk/psidk" devstore units-results
 ```
 
-The test harness runs the installed CLI with an empty tool search path. Set `PSIDK_METER_VERIFY=1` for clean verification fuel counts. Pass a third directory with `rust/browser.zip` and `cpp/browser.zip` to compare fresh browser exports. See [native notices](native/NOTICE.md) and [SDK notices](NOTICE.md).
-
-## Update the Tickets pin
-
-Edit the application in its own repository. The generated directory `ide/examples/tickets/` is ignored by SDK Git. To populate a source checkout, run `python3 tools/examples.py` at the SDK root. For a disconnected machine, pass `--checkout /path/to/tickets`. This reads committed Git objects, including binary assets, independent of uncommitted edits. The ordinary SDK installation already includes the cache.
-
-To review an upgrade, start from a fresh SDK checkout or move the generated directory aside. Run `python3 tools/examples.py --pin FULL_COMMIT_ID` to fetch that exact commit, compare its declared SDK lock, and regenerate the catalog and input hashes. If the lock needs to change, make that change upstream first. Review the source commit and inventory diff, rebuild the common pack and both launchers, and verify the two language variants. The SDK reconstruction step can also read an offline checkout with `tools/rebuild.py INSTALLATION OUT --tickets-repo /path/to/tickets`.
+The test harness runs the installed CLI with an empty tool search path. Set `PSIDK_METER_VERIFY=1` for clean verification fuel counts. Pass a fourth argument naming a directory with `rust/browser.zip` and `cpp/browser.zip` to compare fresh browser exports. See [native notices](native/NOTICE.md) and [SDK notices](NOTICE.md).
 
 ## Reproduce SDK inputs
 

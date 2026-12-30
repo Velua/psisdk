@@ -16,7 +16,7 @@ pub(super) const HELP: &str = r#"Usage:
 test runs the current project by default. --all includes nested projects.
 --list discovers cases and chain scenarios. --suite and --case match exact
 names. --ui runs the separate UI or Home preview instead of project tests.
-test-ui and efficiency default to the installed Tickets example.
+test-ui and efficiency also default to the current project.
 debug --script accepts a project JSON array of launch/step/inspect actions.
 
 Add --json or --report json for structured output. Browser checks, Home
@@ -78,7 +78,7 @@ impl Options<'_> {
     }
 }
 
-pub(super) fn parse<'a>(ide: &Path, command: &'a str, words: &'a [String]) -> Result<Options<'a>> {
+pub(super) fn parse<'a>(_ide: &Path, command: &'a str, words: &'a [String]) -> Result<Options<'a>> {
     let mut project = None;
     let mut literal = false;
     let mut values = BTreeMap::new();
@@ -159,13 +159,7 @@ pub(super) fn parse<'a>(ide: &Path, command: &'a str, words: &'a [String]) -> Re
             "Choose --script or --module and --method"
         );
     }
-    let project = project.unwrap_or_else(|| {
-        if command == "test" {
-            PathBuf::from(".")
-        } else {
-            ide.join("examples/tickets")
-        }
-    });
+    let project = project.unwrap_or_else(|| PathBuf::from("."));
     Ok(Options {
         command: if has("--ui") { "test-ui" } else { command },
         project,

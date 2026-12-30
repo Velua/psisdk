@@ -3,7 +3,7 @@ import { readTree, createTree } from "../host.mjs";
 import { resolve } from "node:path";
 import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
-import { schemaPaths } from "../cargo-schema.mjs";
+import { schemaPaths } from "./fixture-service-schemas.mjs";
 import { writeFile } from "node:fs/promises";
 const directory = resolve(process.argv[2]);
 const files = await readTree(resolve(directory, "release"));

@@ -80,8 +80,7 @@ async function run(command, args, entries) {
   };
   const {projectPlan} = await import("./app-plan.mjs");
   const {manifest:{cargo},deployment:app} = projectPlan(files);
-  const home = app.account === "tickets" || cargo === "service-v1" ||
-    (cargo === "funding-v1" && files.has("tests/home.json"));
+  const home = !!cargo && (files.has("tests/home.json") || files.has("test/home.json"));
   const name = home ? "home.json" : "ui.json";
   const script = ["tests/" + name, "test/" + name].find(path => files.has(path));
   if (!script) throw Error("Missing tests/" + name);

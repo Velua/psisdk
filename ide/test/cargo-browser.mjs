@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { serve, readTree, home, createTree } from "../host.mjs";
 import { unpack } from "../archive.mjs";
-import { schemaPaths } from "../cargo-schema.mjs";
+import { schemaPaths } from "./fixture-service-schemas.mjs";
 import { extractSchemas } from "../schema.mjs";
 import { fingerprint } from "../files.mjs";
 

@@ -1,11 +1,11 @@
 import { projectPlan, readToml } from "../app-plan.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readTree } from "../host.mjs";
-import { fileURLToPath } from "node:url";
+import { consumer, withProviders } from "./fixture-providers.mjs";
 import { projectInfo, selectImplementation } from "../app-view.mjs";
 import { apiCatalog, linkedAccounts } from "../account-api.mjs";
 import { dependencyPicker } from "../dependencies.mjs";
+import { pinInterface } from "../interface-project.mjs";
 import { createProject } from "../project.mjs";
 import { sourceLayout } from "../layout.mjs";
 import { validateCargo } from "../cargo.mjs";
@@ -14,16 +14,15 @@ import { buildWithArtifacts, verifyBundle, withSource } from "../verify.mjs";
 const encode = (s) => new TextEncoder().encode(s);
 const read = (files, path = "psibase.json") =>
   JSON.parse(new TextDecoder().decode(files.get(path)));
-const catalog = await apiCatalog();
+const tickets = await consumer("tickets");
+const catalog = await apiCatalog(await withProviders(tickets,await consumer("appstore"),"profiles"));
 const picker = (files) =>
   dependencyPicker({ files, ...catalog, parts: projectInfo(files).parts });
 const single = text => new Map([["app.toml", encode(text)], ["main.tsx", encode("export {};")]]);
 const source = files => readToml(files.get("app.toml"));
 
 test("Tickets edits are restricted to the runtime manifest for both implementations", async () => {
-  const files = await readTree(
-    fileURLToPath(new URL("../examples/tickets", import.meta.url)),
-  );
+  const files = new Map(tickets);
   const before = new Map(files),
     m = picker(files);
   for (const account of ["tickets", "tickets+1", "tickets+255"])
@@ -102,7 +101,8 @@ test("refuse invalid, ambiguous and stale edits without mutating the project", (
 });
 
 test("a starter with a new dependency builds and verifies with the same SDK", async () => {
-  const files = await createProject("hall", "react");
+  const files = await pinInterface(await withProviders(await createProject("hall", "react"),tickets,"tokens"),
+    {account:"tokens",methods:["getToken"]});
   picker(files).apply("tokens", "add", "Show balances");
   const built = await buildWithArtifacts(files);
   assert.equal(read(built.files).dependencies.tokens.reason, "Show balances");

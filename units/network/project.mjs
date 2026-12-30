@@ -4,9 +4,6 @@
 import { localInput as readInstalled } from "../project.mjs";
 
 const local = new Set([
-  "cargo-driver.mjs",
-  "cargo-schema.mjs",
-  "cargo.mjs",
   "extended-build.mjs",
   "extended-pinned.mjs",
   "extended-project.mjs",

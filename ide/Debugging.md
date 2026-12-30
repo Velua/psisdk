@@ -2,7 +2,7 @@
 
 ## Try it with Tickets
 
-1. Open the bundled Tickets project. Choose the Rust or C++ implementation. Open `services/tickets.rs` or `services/tickets.cpp` from Application View.
+1. Open a materialized [Tickets](https://github.com/gofractally/tickets) checkout including its [pinned simulator and debugger inputs](Dependencies.md). Choose the Rust or C++ implementation. Open `services/tickets.rs` or `services/tickets.cpp` from Application View.
 2. Open **Debug**. Search the code for `sale <= starts`. Click its line number or press F9 with the cursor on that line. The initial run uses the sample event and the disposable Alice account. You can edit the plugin arguments or replace the call with test-chain steps.
 3. Press F5. The first run builds the project and a debug copy of the selected target. Once the source line is highlighted, compare `capacity` with your input. Select another frame under **Call stack** to see that caller’s source and variables.
 4. Step forward, step back through the recording or continue to the receipt. Editing the draft ends the session. Start again to debug the revised code.
@@ -45,12 +45,11 @@ For a C++ starter named `examples`, save this in `tests/debug.json` under the pr
 ]
 ```
 
-From a prepared kit, run the following commands. The last two exercise nested functions in both languages and the same Tickets breakpoint in both implementations.
+Run the scenario in the same checkout.
 
 ```sh
-./bin/clpsi pside agent --sdk "$PWD" --project /path/to/examples --tool debug --path tests/debug.json
-CLPSI="$PWD/bin/clpsi" node test/debug-panel-browser.mjs
-node test/debug-tickets.mjs
+psidk debug /path/to/examples --script tests/debug.json --json
+psidk agent --project /path/to/examples --tool debug --path tests/debug.json
 ```
 
-The browser test needs Playwright Core and the browsers installed. See [the SDK build notes](debug-tools/README.md) to rebuild the debug helpers.
+The browser runner uses Chrome or Chromium. See [the SDK build notes](debug-tools/README.md) to rebuild the debug helpers.

@@ -22,28 +22,22 @@ import { parseArgs } from "node:util";
 const root = fileURLToPath(new URL("./", import.meta.url));
 const manifest = join(root, "source-setup.json");
 const releases = ["cli/cli.wasm", "client/client-plugin.wasm"];
-const fixture = "test/native-ticket-reference/release/";
 const native = "bin/clpsi";
 const vault = "bin/vault.wasm";
 const profiles = ["web", "rust", "cpp", "cargo"];
 const help = `From a Git checkout of PsiDE with Node 22.13+:
   node source-setup.mjs --from PREPARED_PSIDE_DIRECTORY [--sdk rust|cpp|both] [--with-clpsi]
-  node source-setup.mjs --site https://pside.NETWORK --tickets-site https://tickets.NETWORK [--sdk rust|cpp|both]
+  node source-setup.mjs --site https://pside.NETWORK [--sdk rust|cpp|both]
   node source-setup.mjs --check [--sdk rust|cpp|both]
   node source-setup.mjs --print-manifest   # maintainers only, stdout
 
-The default is both SDKs. Rust includes Cargo. C++ Tickets requires both.
-Use --tickets-from RELEASE_DIRECTORY for the two native Tickets test fixtures
-or --runtime-only to omit those fixtures. Use --with-clpsi only with --from
-or --check for the optional local macOS arm64 executable. See SOURCE.md.`;
+The default includes both toolchains. Use --with-clpsi with --from or
+--check to include the optional local macOS arm64 executable. See SOURCE.md.`;
 const { values: args } = parseArgs({
   options: {
     from: { type: "string" },
     site: { type: "string" },
     sdk: { type: "string" },
-    "tickets-site": { type: "string" },
-    "tickets-from": { type: "string" },
-    "runtime-only": { type: "boolean" },
     "with-clpsi": { type: "boolean" },
     check: { type: "boolean" },
     help: { type: "boolean" },
@@ -80,7 +74,6 @@ function validPath(path) {
     isFileName(path) &&
     (path.startsWith("sdk/") ||
       releases.includes(path) ||
-      releases.some((file) => path === fixture + file) ||
       path === native || path === vault)
   );
 }
@@ -170,7 +163,6 @@ function validate(data) {
   }
   for (const path of [
     ...releases,
-    ...releases.map((p) => fixture + p),
     ...profiles.flatMap((p) => [
       "sdk/" + p + ".lock",
       "sdk/" + p + "-inputs.json",
@@ -222,7 +214,7 @@ async function checkProfiles(files, staged) {
 }
 async function printManifest() {
   const paths = await inventory("sdk");
-  paths.push(...releases, ...releases.map((p) => fixture + p), native, vault);
+  paths.push(...releases, native, vault);
   const data = { format: 1, algorithm: "sha256", files: {} };
   for (const path of paths.sort()) {
     const file = await local(root, path);
@@ -274,7 +266,7 @@ async function folderReader(input) {
       file,
       "Missing " +
         path +
-        " in donor. See SOURCE.md for release and fixture paths.",
+        " in donor. See SOURCE.md for release paths.",
     );
     return createReadStream(file);
   };
@@ -313,18 +305,13 @@ async function setup() {
   }
   const sdk = args.sdk ?? "both";
   assert(["rust", "cpp", "both"].includes(sdk), "Use --sdk rust, cpp or both.");
-  const runtime = args["runtime-only"],
-    cli = args["with-clpsi"];
-  const tests = args["tickets-site"] || args["tickets-from"];
+  const cli = args["with-clpsi"];
   assert(
     [args.check, args.from, args.site].filter(Boolean).length === 1 &&
-      !(tests && (runtime || args.check)) &&
-      !(args["tickets-site"] && args["tickets-from"]) &&
       !(cli && args.site),
     help,
   );
   const files = validate(JSON.parse(await readFile(manifest, "utf8")));
-  if (runtime) for (const path of releases) files.delete(fixture + path);
   if (!cli) {
     files.delete(native);
     files.delete(vault);
@@ -363,27 +350,10 @@ async function setup() {
       const primary = args.from
         ? await folderReader(args.from)
         : siteReader(args.site);
-      const ticketReader = args["tickets-from"]
-        ? await folderReader(args["tickets-from"])
-        : args["tickets-site"]
-          ? siteReader(args["tickets-site"])
-          : null;
-      if (
-        args.site &&
-        !ticketReader &&
-        missing.some((p) => p.startsWith(fixture))
-      )
-        throw Error(
-          "The hosted site omits test fixtures. Supply --tickets-from, --tickets-site or --runtime-only.",
-        );
       for (const path of missing) {
         const target = join(temp, String(staged.size));
-        const reader =
-          path.startsWith(fixture) && ticketReader
-            ? (p) => ticketReader(p.slice(fixture.length))
-            : primary;
         try {
-          await stage(path, files.get(path), reader, target);
+          await stage(path, files.get(path), primary, target);
         } catch (e) {
           throw Error("Cannot prepare " + path + ". " + e.message);
         }
@@ -418,10 +388,6 @@ async function setup() {
   if (sdk !== "both")
     console.log(
       "Checked Web and " + (sdk === "rust" ? "Rust with Cargo." : "C++."),
-    );
-  if (runtime)
-    console.log(
-      "Runtime only. The two native Tickets test fixtures were excluded.",
     );
 }
 try {

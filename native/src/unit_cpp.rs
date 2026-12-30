@@ -41,6 +41,13 @@ pub(super) fn build(
                 "Invalid C++ unit input {path}"
             );
             inputs.insert(format!("work/services/{name}"), bytes.clone());
+        } else if let Some(path) = path.strip_prefix("__psidk_cpp__/inputs/") {
+            let (_, name) = path.split_once('/').context("Invalid C++ input mount")?;
+            ensure!(
+                name.starts_with("include/") && name.ends_with(".hpp"),
+                "Invalid C++ unit declaration {path}"
+            );
+            inputs.insert(format!("work/inputs/{path}"), bytes.clone());
         }
     }
     ensure!(units[0].role != units[1].role, "Duplicate C++ unit role");
@@ -53,7 +60,7 @@ pub(super) fn build(
         let key = format!("cpp/{}", job.role);
         let code = builder.cached(
             &job.source,
-            json!(["unit-cpp-v1", hash, job.source, debug]),
+            json!(["unit-cpp-v2", hash, job.source, debug]),
             || {
                 eprintln!("Clang  {} · C++23", job.source);
                 cpp::unit_service(&builder.host, ide, &inputs, &job.source, debug).with_context(

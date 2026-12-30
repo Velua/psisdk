@@ -1,11 +1,10 @@
 // Opt-in conformance check, run from a prepared SDK:
-//   node test/interface-bindings-compile.mjs
+//   PSI_TEST_PROJECTS=... PSI_TEST_TICKETS_RELEASE=... node test/interface-bindings-compile.mjs
 // Recompile each generated Rust interface with the browser Wasm toolchain,
 // extract its reflected API, and compare the actual contract to the source.
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
-import { readTree, home } from "../host.mjs";
+import { consumer, ticketSchema } from "./fixture-providers.mjs";
+import { catalogSchemas } from "../interface-project.mjs";
 import { cargoDriver } from "../cargo-driver.mjs";
 import { generateBindingSchemas } from "../cargo-schema.mjs";
 import { generateBindings } from "../interface-bindings.mjs";
@@ -13,25 +12,17 @@ import { PsszSchema } from "../sdk/pql/pssz.js";
 import { psszEquivalent } from "../sdk/pql/pssz-evolve.js";
 
 const decode = (data) => new TextDecoder().decode(data);
-const catalog = JSON.parse(await readFile(join(home, "sdk/interfaces.json")));
-const sources = [catalog.tokens, catalog.nft];
-for (const file of ["tickets", "tickets-rpc", "verify-tkt"]) {
-  const path = join(
-    home,
-    "test/native-ticket-reference/schema",
-    file + ".json",
-  );
-  sources.push(JSON.parse(await readFile(path)).schema);
-}
-const driver = await cargoDriver(
-  await readTree(join(home, "examples/tickets")),
-  console.log,
-);
+const app=await consumer("tickets");
+const catalog=await catalogSchemas(app);
+const sources=[catalog.tokens,catalog.nft];
+for(const file of ["tickets","tickets-query","tickets-validate"])
+  sources.push(await ticketSchema(file));
+const driver=await cargoDriver(app,console.log);
 const sdk = driver.units.get("tickets").externs;
 const deps = { psio: sdk.psio, psibase: sdk.psibase };
 const cases = [];
 for (const s of sources) {
-  const binding = generateBindings(new TextEncoder().encode(JSON.stringify(s)));
+  const binding = generateBindings(new TextEncoder().encode(JSON.stringify(s)),{bindings:app.get("deps/"+s.service+"/bindings.json")});
   const cargo = binding.get("rust/Cargo.toml");
   const [manifest] = driver.tools.manifests([decode(cargo)]);
   const name = manifest.package.name;

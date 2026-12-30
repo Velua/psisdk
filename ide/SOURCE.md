@@ -1,93 +1,60 @@
 # Run PsiDE from a Git checkout
 
-Use Node 22.13 or newer. Start in `packages/user/PsiDE/ide` on the Psibase revision you want to test. A standalone copy of this directory works too.
+Use Node 22.13 or newer. Start in the `ide/` directory of your PsiSDK checkout. A standalone copy of this directory works too.
 
-Git carries the IDE sources and [the input manifest](source-setup.json). A complete setup needs about 758 MiB of prepared files. The installer uses Node built-ins, reads no wallet or account credentials, and executes no code from the donor. There is no npm install step.
+Git carries the IDE sources and [the input manifest](source-setup.json). The manifest lists each prepared file and its length. The installer uses Node built-ins, reads no wallet or account credentials, and executes no code from the donor. There is no npm install step.
 
-## Restore the pinned Tickets example
-
-For an SDK source checkout, run `python3 tools/examples.py` from its root to restore the exact [Tickets](https://github.com/gofractally/tickets) revision in [the catalog](examples/index.json). Add `--checkout /path/to/tickets` to read from a local Git repository offline. This is a maintainer step. Installed SDKs and prepared offline editors already contain the checked source. The application owns its lock, assets and tests. Edit a project copy or contribute changes upstream.
+For normal use, install `psidk` and use `psidk web`. The steps below are for maintainers. App examples, provider schemas and test networks are project dependencies. Open the relevant app checkout with its own `dependencies.lock`.
 
 ## Restore from a trusted kit
 
-Use a prepared PsiDE directory or an unpacked source kit from the same release. Pass the directory containing `sdk`, `client`, `cli` and `test`.
+Use a prepared PsiDE directory or an unpacked source kit from the same release. Pass the installation’s `ide/` directory containing the `sdk/` inputs.
 
 ```sh
-cd packages/user/PsiDE/ide
-node source-setup.mjs --from /path/to/prepared/PsiDE
+cd ide
+node source-setup.mjs --from /path/to/sdk/ide
 node source-setup.mjs --check
 node pside.mjs web
 ```
 
-Open the loopback URL printed by the last command. Stop it with Ctrl+C. To try a build and the local application chain, choose a new output directory.
-
-```sh
-node pside.mjs build examples/headcount --out /path/to/new/headcount-release
-node --test test/project.test.mjs test/chain.test.mjs test/example-sources.test.mjs
-```
-
-The optional native installation includes both clpsi and its matching Vault module. The default check covers 468 files. There are 464 SDK inputs, two PsiDE command and client modules, and two native Tickets reference modules used by tests. The script checks each file's length and SHA-256, then recomputes the Web, Rust, C++ and Cargo profile locks including Git-tracked build drivers. The check works offline.
+Open the loopback URL printed by the last command. Stop it with Ctrl+C. The source checker authenticates each file and recomputes the SDK locks, including tracked compiler drivers. The check works offline.
 
 ### Install one language
 
-Use `--sdk cpp` or `--sdk rust` with either `--from` or `--site`. Both include Web tools. The sizes below include the two Tickets reference modules and exclude the optional native `clpsi`.
-
-| Selection | Installed size | Builds |
-| --- | ---: | --- |
-| `--sdk cpp` | 157 MiB | Freestanding C++ projects with Clang and wasm-ld |
-| `--sdk rust` | 666 MiB | Rust projects, Cargo, Rust Tickets and the funding template |
-| `--sdk both` (default) | 758 MiB | Both languages and C++ Tickets, which uses Rust for its shared contract, query, verifier and plugins |
-
-The C++ selection includes the service runtime, PSIO, Psibase headers, libc++ and the Boost subset used by the service profile. See [C++ service support](README.md#c-service-support) for the Psibase libraries needed to build a standalone C++ service.
+Use `--sdk cpp` or `--sdk rust` with either `--from` or `--site`. Both include the Web compiler. Install both packs for mixed-language projects. The C++ selection includes the service runtime, PSIO, Psibase headers, libc++ and a Boost subset. Applications supply the headers for their service dependencies.
 
 Repeat the command with the other language to add it to the same checkout. For example, start with C++, check it offline, then add Rust and check the complete installation.
 
 ```sh
-node source-setup.mjs --from /path/to/prepared/PsiDE --sdk cpp
+node source-setup.mjs --from /path/to/sdk/ide --sdk cpp
 node source-setup.mjs --check --sdk cpp
-node source-setup.mjs --from /path/to/prepared/PsiDE --sdk rust
+node source-setup.mjs --from /path/to/sdk/ide --sdk rust
 node source-setup.mjs --check
 ```
 
-The selected check verifies each required file and any already installed files from the other language. It recomputes all five locks using the reviewed manifest for omitted files. Only the complete check requires both compilers. Use the same `--runtime-only` flag for setup and checking when you omit native test fixtures.
-
-An assembled Files release has `site/sdk`, `client` and `cli`. The installer recognizes this layout too. Use a release assembled with `--with-tools` and supply the separate native Tickets references.
-
-```sh
-node source-setup.mjs --from /path/to/pside-release \
-  --tickets-from /path/to/prepared/PsiDE/test/native-ticket-reference/release
-```
+The selected check verifies each required file and any already installed files from the other language. It recomputes all five locks using the reviewed manifest for omitted files. Only the complete check requires both compilers.
 
 ## Restore from a chain
 
-Supply the **PsiDE app origin** on a network serving the matching full SDK. Replace the example hosts with your own trusted origins. A hosted PsiDE site provides `/sdk/…`, `/cli/cli.wasm` and `/client/client-plugin.wasm`. It omits the native Tickets test references.
+Use a PsiDE origin serving the same prepared release. The script requests the files listed in the prepared manifest. For a local Files release containing `site/sdk`, pass the root to `--from`.
 
 ```sh
-node source-setup.mjs --site https://pside.network.example --runtime-only
-node source-setup.mjs --check --runtime-only
-```
-
-This installs all 466 runtime files. The two excluded fixtures belong to a particular historical Tickets build. For the complete tests, add the local `--tickets-from` directory shown above or use a Tickets site that still serves **exactly that build**. A more recent Tickets deployment can have different Wasm. Rerunning setup reuses every matching file.
-
-```sh
-node source-setup.mjs --site https://pside.network.example \
-  --tickets-site https://tickets.network.example
+node source-setup.mjs --site https://pside.network.example
 node source-setup.mjs --check
 ```
 
-Only the requested app origins receive file requests. Redirects and embedded credentials are rejected. HTTP is available only on loopback. For a private CA, use Node's `NODE_EXTRA_CA_CERTS` with the trusted CA file. Check that the network permits direct downloads of large Wasm modules. The largest input is approximately 99 MiB.
+Only the requested app origins receive file requests. Redirects and embedded credentials are rejected. HTTP is available only on loopback. For a private CA, use Node's `NODE_EXTRA_CA_CERTS` with the trusted CA file. Check that the network permits direct downloads of large Wasm modules. See the manifest for the exact file sizes.
 
 ## Terminal checks
 
 The platform-specific `clpsi` executable is optional. Use a matching local build on your PATH. On Apple silicon, a kit containing the pinned macOS binary also supports the following commands.
 
 ```sh
-node source-setup.mjs --from /path/to/prepared/PsiDE --with-clpsi
+node source-setup.mjs --from /path/to/sdk/ide --with-clpsi
 node source-setup.mjs --check --with-clpsi
-PATH="$PWD/bin:$PATH" ./test-chain.sh tickets
 ```
 
-Only a local kit can supply this executable. The terminal script uses a temporary unsigned profile and a disconnected transport. Browser automation separately needs Playwright and the requested browsers. See [the project README](README.md) for the test matrix.
+Only a local kit can supply this executable. Browser automation separately needs Playwright and the requested browsers. See [the project README](README.md) for the test matrix.
 
 ## Integrity and recovery
 
@@ -95,22 +62,9 @@ Trust the Git revision containing the script and manifest. File checks establish
 
 Setup stages missing files on the same filesystem and verifies the entire selection before installing complete files through hard links. It refuses links, special files, conflicting contents and unexpected files under the managed SDK and module directories. It leaves existing files in place. If the operation is interrupted, rerun it. For a version mismatch, use a clean checkout and a matching donor. Keep your edits and avoid replacing the manifest to bypass an error. Keep prepared directories and any interrupted `.source-setup-*` staging directory out of Git.
 
-## Paths for maintainers
+## Pin a new kit or native clpsi
 
-A few preparation tools default to `../psibase` for the standalone layout. Inside the monorepo that path would point to a sibling of `ide`. Instead pass the root explicitly, four levels up. Hydration itself needs no Psibase build tree.
-
-```sh
-# Run inside packages/user/PsiDE/ide.
-export PSIBASE_SRC="$(cd ../../../.. && pwd -P)"
-export PSIBASE_PACKAGE_DIR="$PSIBASE_SRC/build/share/psibase/packages"
-node prepare-home.mjs "$PSIBASE_SRC" --check
-```
-
-Use the same root argument with `prepare-deps.mjs`, `prepare-live.mjs`, `prepare-accounts.mjs`, `prepare-client-api.mjs`, `import-tickets.mjs` and `pack-browser.mjs`. The Python tool `prepare-sdk.py` reads `PSIBASE_SRC`. These tools need their own prepared checkout, package mirror or build caches and can replace generated files. Run them in a dedicated maintenance copy. The [Cargo preparation guide](prepare-cargo-sdk.md) covers the separate compiler and library inputs. The sibling `../client-plugin`, `../cli-view` and `../test-chain` directories contain the platform-side sources.
-
-### Pin a new kit or native clpsi
-
-Only maintainers updating a reviewed release should regenerate the manifest. In a fully prepared directory containing all SDK files, modules, fixtures and the intended `bin/clpsi`, run the following. The script emits deterministic JSON on stdout and verifies the profile locks before producing output.
+Only maintainers updating a reviewed release should regenerate the manifest. In a fully prepared directory containing all SDK files, modules and the intended `bin/clpsi`, run the following. The script emits deterministic JSON on stdout and verifies the profile locks before producing output.
 
 ```sh
 node source-setup.mjs --print-manifest > source-setup.json.new &&
@@ -123,18 +77,12 @@ For a native-only refresh, expect only the `bin/clpsi` length and digest to chan
 
 ## Reproduce the hosted PsiDE folder
 
-With the matching runtime inputs installed, use Node 22.22.2 with Brotli 1.2.0.
-Choose a new directory outside the checkout and run the command from this folder.
+Open a reviewed checkout of [PsiDE](https://github.com/gofractally/pside) with the selected SDK. Fetch the provider packages pinned by its `dependencies.lock` before going offline. Use the ordinary project compiler and verification path.
 
 ```sh
-node assemble.mjs /path/to/new/pside --release
+psidk deps fetch pside --github --out ready
+psidk build ready --out release
+psidk verify release
 ```
 
-This checks the Web, C++, Rust and Cargo profiles, includes both toolchains, builds
-the offline manifest from the decoded files, and then encodes the larger SDK assets
-for Files. Compare the resulting folder ID with the version in the App Store. Discard
-the output if assembly fails. The uncompressed development option is `--with-tools`.
-
-This step reproduces the hosted package from pinned inputs. The compiler binaries,
-libraries, CLI and client plugin remain bootstrap inputs. Rebuilding them from
-their sources is a separate requirement for a self-hosting SDK.
+The compiler binaries and platform libraries remain bootstrap inputs. Rebuilding those inputs is a separate maintainer task.

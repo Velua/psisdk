@@ -40,31 +40,21 @@ assert.equal(base.compilerSha256, graph.compilerSha256);
 assert.equal(base.target, graph.target);
 const source = read(new URL("./client-bindings.rs", import.meta.url));
 const runtime = "psibase_client_plugin";
-const clients = ["client_picture", "nft_client_api", "tokens_client_api"];
-const names = [runtime, ...clients];
-function resolveClients(g) {
-  const files = new Map();
-  for (const name of names) {
-    const found = g.files.filter((f) => f.path.startsWith("/deps/lib" + name + "-") &&
-                                        f.path.endsWith(".rlib"));
-    assert.equal(found.length, 1, "Expected one prepared library for " + name);
-    const [entry] = found;
-    const filename = entry.path.slice("/deps/".length);
-    if (g === graph) {
-      assert.deepEqual(g.bindings[name].map((b) => b.filename), [filename]);
-      for (const unit of Object.values(g.crates)) {
-        if (Object.hasOwn(unit.externs, name))
-          assert.equal(unit.externs[name], filename, "Stale SDK reference to " + name);
-      }
-    }
-    files.set(name, entry);
+const removed = /\/deps\/lib(?:[a-z0-9_]+_client_api|client_picture|profiles|profiles_core|tickets_core|ipfs|r_ipfs|ipfs_core)(?:-|\.)/;
+for (const g of [base,graph]) {
+  assert.equal(g.crates,undefined,"Unexpected project recipes");
+  assert.equal(g.packageManifestSha256,undefined,"Unexpected application manifest");
+  for (const {path} of g.files) {
+    assert(!removed.test(path),"Unexpected client binding "+path);
+    if (path.startsWith("/work/")) assert.equal(path,"/work/Cargo.toml","Unexpected project input "+path);
   }
-  return files;
+  const files = g.files.filter(f=>/^\/deps\/libpsibase_client_plugin-[0-9a-f]{16}\.rlib$/.test(f.path));
+  assert.equal(files.length,1,"Expected exactly one client runtime");
+  if (g===graph)
+    assert.deepEqual(g.bindings[runtime].map(b=>b.filename),[files[0].path.slice(6)]);
 }
-const current = resolveClients(graph);
-const original = resolveClients(base);
-
-function consume(mixed) {
+const client = graph.files.find(f=>f.path.startsWith("/deps/libpsibase_client_plugin-"));
+function consume() {
   const fs = volume();
   function mount(entry, bytes) {
     assert.equal(bytes.length, entry.size);
@@ -75,22 +65,13 @@ function consume(mixed) {
     mount(entry, input("sdk/cargo/files/" + entry.sha256));
   for (const f of bootstrap)
     fs.writeFile("/sysroot/lib/rustlib/" + graph.target + "/lib/" + f, input("sdk/rust/" + f));
-  // Recreate the stale graph only in memory. The old clients still expect
-  // their old plugin even though the direct consumer imports the new one.
-  if (mixed)
-    for (const entry of original.values())
-      mount(entry, read(join(ide, "sdk/cargo/files", entry.sha256)));
-
   const args = [
     "rustc", "--sysroot", "/sysroot", "--target=" + graph.target, "--edition=2021",
     "-Zwasm-proc-macros", "--crate-name", "all_clients", "--crate-type", "bin",
     "-Copt-level=s", "-Ccodegen-units=1", "-Cembed-bitcode=no", "-Cpanic=abort",
     "-Cstrip=symbols", "--color=never", "-Ldependency=/deps",
   ];
-  for (const name of names) {
-    const deps = mixed && name !== runtime ? original : current;
-    args.push("--extern", name + "=" + deps.get(name).path);
-  }
+  args.push("--extern", runtime+"="+client.path);
   fs.writeFile("/work/main.rs", source);
   args.push("/work/main.rs", "-o", "/out/consumer.wasm");
   const env = [
@@ -101,14 +82,6 @@ function consume(mixed) {
   return fs.readFile("/out/consumer.wasm");
 }
 
-const wasm = consume(false);
+const wasm = consume();
 execute(new WebAssembly.Module(wasm), volume(), ["consumer"], [], false);
-console.log("Linked and executed all four client libraries", hash(wasm));
-assert.notEqual(original.get(runtime).sha256, current.get(runtime).sha256,
-  "The mixed-runtime control needs a distinct base plugin");
-assert.throws(() => consume(true), (error) => {
-  assert.match(error.message, /colliding StableCrateId/);
-  for (const name of clients) assert(error.message.includes("extern crate " + name), name);
-  return true;
-});
-console.log("Mixed base clients and units plugin refused for all three clients");
+console.log("Verified generic inventories and linked the platform runtime", hash(wasm));

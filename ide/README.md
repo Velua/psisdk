@@ -6,56 +6,27 @@ Start with [Home, Tickets and release verification](Home-and-verification.md) fo
 
 In **AI**, choose **New app · empty project**. The [agent](AI-assistant.md) can initialize a [Rust service project](templates/skills/psibase/NATIVE.md) with no starter code. It can build and exercise the app with separate accounts and test Wallet approvals. Open the checked copy and select **Test UI** to play with the result. The app console shows output from the isolated view. The build log shows transaction methods. A test-chain reset discards the ledger.
 
-Native projects use `tests/home.json` for browser actions. Run the same file with `clpsi pside test-ui DIR`. For scripted plugin, permission, ledger and live-query checks, run `clpsi pside agent --project DIR --tool chain --path tests/ledger.json` with the local SDK selected.
+Native projects use `tests/home.json` for browser actions. Run the same file with `psidk test-ui DIR`. For scripted plugin, permission, ledger and live-query checks, run `psidk agent --project DIR --tool chain --path tests/ledger.json` with the local SDK selected.
 
 ## Open the app
 
-**Browser.** Open the supplied PsiDE.html directly in Chromium or WebKit. It contains the editor, templates and local compiler packs. It works with networking disabled. Select **New**, choose Rust, C++ or React, and enter the target account. The account is a project setting. Creating a project makes no network changes. Build with Command or Ctrl + Enter.
-
-**Interactive terminal.** On a network with this version of the pside app installed, use the following.
-
-```sh
-clpsi pside
-```
-
-For a local override, from this folder on a configured clpsi network, use `clpsi --dev "pside=$PWD" pside`. Up and Down choose the language. Type the account name, Tab previews the starter files, and Enter opens the host's save chooser. Confirm the output location. Extract the ZIP before opening the folder in the editor.
-
-**Scripted setup.** The same account handles the following commands. For a local override put `--dev "pside=$PWD"` before the account name.
-
-```sh
-clpsi pside templates
-clpsi pside new hall --template rust -o hall.zip
-clpsi pside new venue --template cpp -o venue.zip
-clpsi pside new desk --template react -o desk.zip
-```
-
-The terminal plugin handles starter creation and service tests. The web editor handles editing, commits, compiling and reviewed publication. The standalone HTML can read public App Store releases on request. It has no wallet or deployment authority. The bundled native clpsi adds local verification and a headless browser runner.
+Run `psidk web` or open PsiDE in Home. For a starter use `psidk new demo --account demo --template rust`. The compiler ships Rust, C++ and React starter projects. Applications and their provider libraries live in their own repositories.
 
 ## Local test chain
 
-Select **Tickets** for the interactive Home session. Its complete source comes from the [pinned Git commit](examples/index.json) in [gofractally/tickets](https://github.com/gofractally/tickets). Install both compiler packs to use both implementations offline. A fresh example is checked against its source fingerprint before the editor opens it. **Test UI** exercises the browser project’s `tests/home.json`. The interactive session uses the Home carrier, ClientHost, supervisor, Tickets, NFT and Tokens plugins and local LiveQuery updates. It adds the pinned HTTP, Accounts, NFT and Tokens query services to the portable kit. App transport, identity, decision screens, blocks and camera hardware are simulated. One account is active at a time. For headless UI checks run `./bin/clpsi pside test-ui examples/tickets --sdk "$PWD"` with Node, Playwright Core and a matching Chromium installation.
-
-Select **Test chain → Run tests** for Tickets. Use **Edit in Tickets** to open the script. The selector lists the active project’s tests/chain.json and tests/NAME.chain.json scripts. Choose branch.chain.json to try a checkpoint, an account change and a PQL assertion. Read [the scripting guide](examples/tickets/tests/README.md).
-
-With the matching command plugin installed, use `clpsi pside test tickets` or `clpsi pside test file tests/chain.json --report json`. For a disconnected run with an existing clpsi executable, extract the source or CLI archive and use these commands from its root. They need no node, JavaScript runtime or login.
+Clone [Tickets](https://github.com/gofractally/tickets) at a revision compatible with your SDK. Fetch its pinned dependencies once, then open the complete project folder in PsiDE. Use **Tests → Run all** or select a chain scenario. For the same scenarios in the terminal use the native SDK and a supported browser.
 
 ```sh
-export PATH="$PWD/bin:$PATH"
-sh test-chain.sh
-sh test-chain.sh file examples/tickets/tests/chain.json --report json
-sh test-chain.sh file examples/tickets/tests/branch.chain.json
-sh test-chain.sh file test/profiles-chain.json
+psidk deps fetch tickets --github --out ready
+psidk deps check ready
+psidk test ready
 ```
 
-The launcher invokes clpsi with a temporary unsigned profile and a disconnected transport. It deletes the temporary profile when done. A local test never borrows your current account, signs a transaction or publishes a package.
-
-The web worker and the terminal plugin use the same Rust interpreter and locked 0.29.0 test kit. A native psitest chain supplies the 197-row starting point at block 45. The lock covers 11 service code hashes and 5 action schemas from a local package mirror. Each run compares the native code identities before execution. The supplied reference covers 22 transactions, 97 Tickets, NFT and Tokens row changes, 59 application events and 12 packed query responses. The scanner also makes a fresh PQL read, bringing the total to 13. The reference is included in the kit fingerprint. The host comparison digest covers the kit, service list, final rows, events and execution results.
-
-This is an application test chain. It executes real service code in a bounded interpreter, with a fresh in-memory database and a pending block. It uses test account authorization, direct local RPC and no billing. It does not sync an arbitrary live network, simulate peer consensus, certify CPU or storage charges, or model reconnects and live account sessions. The separate browser scenario covers the preview iframe and Home interactions. The Tickets browser project builds the page against its generated plugin schema and runs locally rebuilt application services. The service tests run against the pinned chain kit independently of edits to that page. Use native psitest and a full integration environment before rollout.
+Test fixtures and simulator hosts are pinned by the project. These local scenarios run with simulated accounts. They do not establish live account authority, network consensus or billing.
 
 ## Source debugger
 
-Open a Rust or C++ file, choose **Debug**, set a breakpoint with F9 and press F5. Select a call frame to inspect its parameters and locals. Use F10 to step over, F11 to step into and Shift + F11 to return. Standalone functions support live suspension or replay. Test-chain scenarios record a trace you can step through in either direction. The [debugging guide](Debugging.md) covers Tickets, the agent and scripted clpsi runs.
+Open a Rust or C++ file, choose **Debug**, set a breakpoint with F9 and press F5. Select a call frame to inspect its parameters and locals. Use F10 to step over, F11 to step into and Shift + F11 to return. Standalone functions support live suspension or replay. Test-chain scenarios record a trace you can step through in either direction. The [debugging guide](Debugging.md) covers Tickets, the agent and scripted psidk runs.
 
 ## Vim mode
 
@@ -69,10 +40,6 @@ Click **AI** to work with the current project or **New app · empty project** to
 
 In desktop Chrome with the updated Home shell, **Share preview** asks for access to the rendered app. Choose whether to allow optional local model review and how long Home should remember the decision. The browser asks you to choose its source each time you start a new share. See the [image review instructions](AI-assistant.md#share-a-preview-with-a-local-model).
 
-## Try the prompt lab
-
-Choose **Prompt lab → Build example → Test UI** to build One Seat and run the simulated booking scenario. Open **AI** and ask to change “Print studio” to “Open studio”. This example uses local React state. The advanced import is a fallback for a separate chat. Keep credentials out of project files.
-
 ## What each starter contains
 
 - **Rust** runs a small `no_std` Rust 2021 function from a React seating planner. The Wasm rustc uses its own linker.
@@ -83,11 +50,11 @@ Use `app.toml` at the root as the source description. The editor and terminal de
 
 Use **Test UI** to exercise `tests/ui.json`, or run `psidk test-ui /path/to/my-hall --json` with Chromium. Review `AGENTS.md`, check `[pages.policy]` in `app.toml` and replace the artwork, screenshots, profile, listing and terms before publishing.
 
-Every starter includes a README, tests, project settings, SDK lock, frontend, site policy, profile, icon, listing and terms. Replace the sample content. Review the complete release directory before sharing it. The examples also include Tickets, which uses a separate locked Cargo profile to compile its three services, client plugin, CLI view, ten schema files, four PQL queries and React UI. See [the dependency pack](prepare-cargo-sdk.md) for the network maintainer workflow. The example supports its pinned dependency graph. Adding dependencies or arbitrary build scripts requires a new profile.
+Every starter includes a README, tests, project settings, SDK lock, frontend, site policy, profile, icon, listing and terms. Replace the sample content. Review the complete release directory before sharing it. The separate [Tickets project](https://github.com/gofractally/tickets) uses the Cargo profile with its own pinned dependencies.
 
 ## Use PsiDE offline in Home
 
-Install Home as a PWA and open PsiDE once while online. Wait for **Offline ready** in the footer. This saves the editor, examples, local Git and web tools. Online builds load language tools on demand. Open **Offline ready** to install either SDK or both for disconnected builds. The dialog shows the additional storage needed and the requirements of the selected project.
+Install Home as a PWA and open PsiDE once while online. Wait for **Offline ready** in the footer. This saves the editor, local Git and web tools. Import each app and its pinned dependencies before going offline. Online builds load language tools on demand. Open **Offline ready** to install either SDK or both for disconnected builds. The dialog shows the additional storage needed and the requirements of the selected project.
 
 | Project | Offline tools |
 | --- | --- |
@@ -100,13 +67,13 @@ Check that the tools you need say **Ready**. Launch Home offline and select **Op
 
 The Cargo lock covers both Tickets implementations. It pins the Rust dependency manifest and the hashes of Clang, wasm-ld and the PSIDK service pack. The Rust ledger can build without downloading those C++ binaries. The C++ driver checks their bytes against the pins before compiling.
 
-The Rust offline installation retains every Cargo input in the selected SDK manifest. Builds prefetch the inputs seen in a representative build. Every dependency still has a directory entry and its original size. If the compiler or a macro needs a file outside that set, PsiDE retries the build once in a fresh filesystem with all inputs verified. This saves transfer and memory during typical builds without limiting which files can be read. Adding dependencies outside the installed Cargo graph still requires a new profile.
+The Rust offline installation retains every Cargo input in the selected SDK manifest. Builds prefetch the inputs seen in a representative build. Every dependency still has a directory entry and its original size. If the compiler or a macro needs a file outside that set, PsiDE retries the build once in a fresh filesystem with all inputs verified. This saves transfer and memory during typical builds without limiting which files can be read. A dependency can be supplied by a pinned source library. A new prebuilt library or compiler capability requires a compatible profile.
 
 ### C++ service support
 
-The C++ starter still builds a freestanding C++20 site module. The Tickets profile uses the network's C++23 PSIDK service pack. It includes target headers for Psibase, PSIO, Boost and libc++, native service wrappers, the service runtime and the libraries needed by Tickets. The linker exports the service entry points `start` and `called`.
+The C++ starter still builds a freestanding C++20 site module. The Tickets profile uses the network's C++23 PSIDK service pack. It includes target headers for Psibase, PSIO, Boost and libc++, and the service runtime. Provider wrappers come from the project’s verified dependencies. The linker exports the service entry points `start` and `called`.
 
-The compiler searches SDK headers first, followed by generated dependency headers under `deps/<account>/cpp/include` and project headers under `libraries/<name>/include`. The `generated/` prefix in `services/tickets.cpp` selects the schema-derived declarations alongside the SDK wrappers. Changes to either set of inputs invalidate the compiler cache. See [Preparing the dependency SDK](prepare-cargo-sdk.md) for the maintainer steps.
+The compiler uses SDK headers, verified provider headers under `deps/<account>/include` and project headers under `libraries/<name>/include`. The `generated/` prefix in `services/tickets.cpp` selects the schema-derived declarations alongside the provider headers. Changes to either set of inputs invalidate the compiler cache. See [Preparing the dependency SDK](https://github.com/gofractally/psisdk/blob/main/tools/prepared-dependencies.md) for the maintainer steps.
 
 The disconnected editor has no Home session, signing authority, Vault or network access. Review and commit locally. Return to Home when connected for GitHub, the App Store and network AI. Anyone with access to that browser profile can see local projects. Browser storage can be cleared or evicted. Keep a separate backup.
 
@@ -135,21 +102,21 @@ Use **Files** to see the physical layout. Cargo finds each Rust library through 
 
 See [Typed dependencies](Dependencies.md) for generated C++ and Rust interfaces, library imports, compatibility checks and CLI examples.
 
-In **Application**, expand **Dependencies** and select **+ Add dependency**. Search the installed SDK, read an API before adding it, and give the account a purpose for the listing. The picker edits the app manifest and marks the project changed. A rebuild includes the new declaration. Adding an account does not grant it permissions, import a Rust crate or install a service. To remove a declaration, reopen the picker and select **In project**. The sidebar keeps references required by a component or a package.
+In **Application**, expand **Dependencies** and select **+ Add dependency**. Search the project’s verified provider exports, read an API before adding it, and give the account a purpose for the listing. The picker edits the app manifest and marks the project changed. A rebuild includes the new declaration. Adding an account does not grant it permissions, import a Rust crate or install a service. To remove a declaration, reopen the picker and select **In project**. The sidebar keeps references required by a component or a package.
 
 Try `setState` under **@tokens**. The `DepositPolicy` enum shows what each value means, with the compiled `u8` beside it. **+ Add note** saves Markdown in project source. To document your own service, build Tickets and open **Services → @tickets → API docs**. Search `assign` and follow its source link to a Rust or C++ annotation. Choose **+ Write docs** for supplemental Markdown.
 
-[Service documentation and examples](API-documentation.md) describes the tags, schema checks and generated `schema/tickets.docs.json`. The SDK accepts matching `service/<account>.docs.json` files next to a package’s schema. The SDK reference is a snapshot. The listing verifier checks generated documentation when it rebuilds the source. It cannot certify that the prose describes all runtime behavior.
+[Service documentation and examples](API-documentation.md) describes the tags, schema checks and generated `schema/tickets.docs.json`. The SDK accepts matching `service/<account>.docs.json` files next to a package’s schema. The project pins the provider reference by Files CID. The listing verifier checks generated documentation when it rebuilds the source. It cannot certify that the prose describes all runtime behavior.
 
 Open **Dependencies → @tokens**, search for `transfer`, expand the action and choose `Address` in its signature to inspect that type. Choose **Client** for plugin calls or **Live queries** for the subscribed view. **Queries** shows the service’s read interface. Available sections depend on the package. Select **Used by** to open a declaring file, or use the back button to return to your previous editor position.
 
-The list merges application component declarations, the account names and purpose strings under `[dependencies]` in `app.toml`, and named Psibase packages and install actions in Cargo manifests. For Tickets this includes @nft, @tokens, @appstore, @home, @accounts, @http, @ipfs and @transact. Its own services appear under **Services**. The references come from the network SDK snapshot and work offline. The package version and digests are in **SDK package**. Undeclared runtime calls cannot be discovered from metadata. An unknown account stays visible even if its interface is unavailable.
+The list merges application component declarations, the account names and purpose strings under `[dependencies]` in `app.toml`, and named Psibase packages and install actions in Cargo manifests. For Tickets this includes @nft, @tokens, @appstore, @home, @accounts, @http, @ipfs and @transact. Its own services appear under **Services**. Pinned provider contracts come from the project and work offline. Use **Review publishers and CIDs** to inspect the package identities. Undeclared runtime calls cannot be discovered from metadata. An unknown account stays visible even if its interface is unavailable.
 
 ## How builds work
 
 PsiDE and `psidk` read the same `app.toml` and run Wasm tools against a virtual filesystem. The editor runs compilation in a browser worker. The terminal uses the native Rust executable. The SDK profile, fingerprint and Files handle in `pside.lock` bind the project to the installed toolchain. Optional `locations` help find the content. The SDK generates `psibase.json`, service mappings and site policy in the deployment folder.
 
-* **Rust** uses a Cargo-compatible subset. SDK preparation resolves the external crates and features. The driver checks each Cargo manifest against that graph, orders the local crates, and runs `rustc` and its procedural macros. Adding new dependencies or changing features requires a new graph. General Cargo workspaces and arbitrary `build.rs` scripts are unsupported.
+* **Rust** uses a Cargo-compatible subset. The driver resolves local source crates, provider exports and supported features against the prepared platform libraries. It orders compiler jobs and runs `rustc` and the pinned procedural macros. General Cargo workspaces and arbitrary `build.rs` scripts are unsupported.
 * **C++** uses Clang and the Wasm linker directly. The standalone template builds a freestanding module. For Tickets, Clang and wasm-ld build the service using the pinned PSIDK headers and libraries. There is no CMake configure step.
 * **Tickets** first builds the API with an empty schema. The generator reflects the service types and writes the real schemas. A second API pass consumes those bytes. The driver links the services, runs Binaryen, embeds and checks the schemas, prepares PQL queries and bundles the UI with SWC and Rollup.
 
@@ -159,39 +126,16 @@ Clean builds, cached builds and Verify use the same release flags. Rust passes L
 
 An upgraded toolchain has a different SDK digest. Keep the original kit when reproducing an older release. To move a working copy forward, select the matching SDK profile, update its lock deliberately and review a clean build and its tests before publishing.
 
-To compare both Tickets implementations run the following command from a prepared SDK with Node.js 22.13 or newer, Playwright Core, Chromium and clpsi. Set `PLAYWRIGHT_CORE`, `CHROME` and `CLPSI_BIN` to select external installations.
+## Parallel builds and verification in psidk
+
+Run these commands with the materialized checkout. Omit `-j` to select a worker limit automatically.
 
 ```sh
-node test/tickets-lto-benchmark.mjs "$PWD" /path/to/new-results
+psidk build ready --out release -j 4
+psidk verify release -j 8 --report json
 ```
 
-Use a separate output directory and set `PSIDE_TEST_ENGINE=webkit` to repeat the comparison with Playwright WebKit. Set `WEBKIT` only when selecting an external WebKit installation matching your Playwright version. PsiDE uses a fresh compiler module for each Rust crate in WebKit. The compiler bytes, job arguments and output checks remain identical.
-
-The destination must be new. The runner records clean build times, worker counts, module sizes, hashes and complete releases. It compares every file from the editor and clpsi, then packs the CLI folder with the editor’s fixed ZIP settings and checks that archive against the browser download. Use each kit’s own matching lock when measuring changes to the compiler. Compare the application sources separately from the SDK pin.
-
-## Parallel builds and verification in clpsi
-
-Run these commands inside the prepared `ide` directory. Omit `-j` to let clpsi choose a worker limit. Set `-j 1` for serial execution or pass `--jobs N` to select an explicit limit from 1 to 256.
-
-```sh
-./bin/clpsi pside build examples/tickets --sdk "$PWD" --out ../tickets
-./bin/clpsi pside build examples/tickets --clean -j 4 --sdk "$PWD" --out ../tickets-clean
-./bin/clpsi pside verify ../tickets-clean --sdk "$PWD" -j 8 --report json
-```
-
-Automatic selection caps the number of available CPUs at 12, reserves 2 GiB of available memory and budgets another 3 GiB per job. It uses one job when it cannot determine memory availability. An explicit override bypasses this estimate. Use a lower limit when memory is tight.
-
-For Cargo projects, `limit` is the maximum number of simultaneous jobs. `peak` counts concurrently dispatched compiler and optimizer calls, excluding cache hits. `fallbacks` counts failed worker dispatches that were retried locally. These fields are also under `jobs` in the verification JSON. Each worker receives a private virtual filesystem. Only the parent writes cache entries or release files. An older SDK without the restricted worker protocol uses serial mode by default.
-
-A job can start once its dependencies finish. Tickets generates schemas from the first API pass. Its servers can link while the API recompiles with these schemas. The plugin and CLI wait for that second pass. Even on a many-core host this graph has at most five simultaneous final targets. Single-threaded linkers and a stable output order preserve release bytes. Verification bypasses the compiler cache at every setting.
-
-To reproduce the worker benchmark, export both browser releases with the LTO comparison above. Then run the benchmark on the same projects. These results include elapsed time, observed concurrency, release hashes and, on macOS and Linux, sampled peak RSS for the Node compiler process.
-
-```sh
-node test/tickets-jobs-benchmark.mjs "$PWD" ../tickets-results ../tickets-jobs
-```
-
-Use `--jobs 1,2,4,8,12,18,auto`, `--languages rust,cpp` or `--modes build,verify` to select subsets. The runner works serially by default. Point it at the same output directory to reuse matching completed cases after an interruption.
+Compiler jobs wait for their inputs. An API can be rebuilt with reflected schemas while independent services link.
 
 ## Compiler cache
 
@@ -199,7 +143,7 @@ Builds and AI build/test tools reuse successful compiler outputs across sessions
 
 Browser storage uses IndexedDB for the current origin. The CLI uses the platform cache directory under `PsiDE/compiler-v1`. To relocate it, set `PSIDE_CACHE_DIR` to an absolute directory outside the project and SDK. Each store retains up to 256 MiB or 2,048 entries and evicts the least recently used entries first. Cached artifacts may contain source strings and paths. They stay local and separate from project snapshots. If storage is unavailable, builds can still run.
 
-Choose **Editor settings → Clean build** to bypass both caches once. **Clear cache and rebuild** removes all projects’ compiler entries for this browser origin and repopulates the current build. The CLI equivalents are `clpsi pside build ... --clean` and `clpsi pside build ... --clear-cache`.
+Choose **Editor settings → Clean build** to bypass both caches once. **Clear cache and rebuild** removes all projects’ compiler entries for this browser origin and repopulates the current build. The CLI equivalents are `psidk build ... --clean` and `psidk build ... --clear-cache`.
 
 **Verify always rebuilds from source** without opening the persistent store or using a previous preview. A local checksum detects damaged cache entries. Anyone with write access to the developer’s profile could replace both bytes and checksum. Use Verify to check the release independently.
 
@@ -219,102 +163,21 @@ This network’s App Store can publish a site, its client and CLI modules and it
 
 ## For maintainers
 
-The standalone Node 22+ harness below is for repeatable tests, verifying browser builds and packaging. The browser and terminal wizard start without it.
-
-```sh
-node pside.mjs verify ../hall --record ../hall.pside.json
-node pside.mjs build ../hall --release --out ../hall-build
-node pside.mjs build examples/tickets --out ../tickets-build
-node pside.mjs verify ../tickets-build --report json
-node pside.mjs schema embed INPUT.wasm SCHEMA_DIR FINAL.wasm
-node pside.mjs schema extract FINAL.wasm NEW_DIRECTORY
-node pside.mjs schema verify FINAL.wasm SCHEMA_DIR
-node --test test/*.test.mjs
-```
-
-Use a new output directory outside the source. Rebuilding from a snapshot requires no Git checkout. With --release, a clean locked checkout can also produce a detached Git record beside the release. Checking a detached Git record with --record requires a matching committed SHA-1 tree of regular non-executable files including pside.lock. The schema finalizer operates after optimization, embeds already-generated schema records in a psibase.schemas section and extracts them without executing guest code. The Tickets profile uses Rust macro reflection and a final packaging pass for embedding. The freestanding starter profiles still use explicit schema inputs.
-
-For a source checkout, see [preparing the IDE](SOURCE.md) to restore the pinned SDK. The prepared source ZIP and local kit include all compiler packs and the native macOS arm64 clpsi executable. To stage them again, use prepare-rust.mjs with PSISERVE_ROOT and prepare-cpp.mjs with PSISERVE_LLVM_ROOT pointing to the corresponding prepared Psiserve builds. lock-sdk.mjs computes the four SDK input digests for a new release. Updating them requires regenerating templates, rebuilding the terminal modules and reviewing changes to the lock. The toolchains are development builds and may contain local build paths. Keep the development SDK and its output private. Absolute build paths in the platform libraries survive linking into the generated Tickets binaries.
-
-For a newly prepared dependency pack, see [the packaging tools](cargo-tools/README.md) and [Cargo SDK preparation](prepare-cargo-sdk.md). From a fresh copy of the SDK, run the following before rebuilding the standalone HTML and hosted site.
-
-```sh
-node install-cargo.mjs /path/to/new/pack
-node lock-sdk.mjs
-# The pinned Tickets lock belongs to gofractally/tickets. Check it without rewriting it.
-cmp sdk/cargo.lock examples/tickets/pside.lock
-cp sdk/cargo.lock templates/funding/pside.lock
-cp sdk/rust.lock templates/rust/pside.lock
-node profile-cargo.mjs
-node examples.mjs
-```
-
-The harness also supports `node pside.mjs web` for a loopback server and `node pside.mjs --help` for local operations. Deployment is a dry run unless explicitly enabled. Use a dedicated release directory with no keys or private information. The optional loopback signing bridge is disabled by default.
-
-The platform checkout contains the account modules, Files and App Store changes alongside the IDE source in `packages/user/PsiDE/ide`. SDK maintenance scripts expect a matching prepared Psibase checkout, the pinned Yarn cache and a prepared Psiserve build. pack-browser.mjs emits the offline document from these prepared assets. assemble.mjs with a new folder name and --with-tools creates the hosted app folder.
+See [the source guide](SOURCE.md) for restoring a matching installation. Compiler profiles pin the platform libraries. Provider APIs, fixtures and libraries have independent project pins.
 
 ## Measure data efficiency
 
-Run a project in the local Home preview. Open **Data efficiency** to inspect the session and download JSON. The Test chain panel also reports the service operations in a scripted replay. Its bundled Tickets scenario uses a fixed reference build. Use the project preview to measure changes to your own compiled code.
+Run a project in the local Home preview. Open **Data efficiency** to inspect the session and download JSON. The Test chain panel also reports the service operations in a scripted replay. The scenario supplied by Tickets uses a fixed reference build. Use the project preview to measure changes to your own compiled code.
 
 Compare the same user actions on the same starting state. Check the first load separately from a warm subscription. A refused transaction may still perform reads. Transaction bytes include action arguments. Proofs, schema responses, PQL bodies, UI and history events, plugin deliveries and live answers are shown separately. Adding these stages together double-counts data. Row writes count the value bytes sent to the database before compression. Equal offsets are a clue to large rewrites, and identical answers can accompany legitimate pending and confirmed updates. The optional gzip number compares compiled service modules only. Disk usage depends on the node's storage engine.
 
-### Run from clpsi
+### Run from psidk
 
-Use a trusted, prepared IDE directory as the SDK. From that directory run the following commands with Node.js 22.13 or newer, Playwright Core and Chromium installed. For installations outside the project, set `PLAYWRIGHT_CORE` to the package directory and `CHROME` to the browser executable.
+Use `psidk efficiency ready --json` on a materialized project containing a Home scenario, with a supported browser installed.
 
-```sh
-./bin/clpsi pside efficiency --sdk "$PWD" templates/funding --report json
-./bin/clpsi pside efficiency --sdk "$PWD" examples/tickets
-```
+## Compare Tickets implementations
 
-The runner compiles the project and drives the Home scenario in `tests/home.json` on a disposable chain. It fails if no service measurements are available. `clpsi pside test-ui` includes measurements with the test result. For a controlled comparison of both apps, use `node test/efficiency-benchmark.mjs GIVE_RELEASE TICKETS_RELEASE` with two compiled release directories. Build each Tickets revision with `--clean`, the same SDK and the same language. To use the original Funding schema append `--baseline` after both release directories. The benchmark requires the Tickets source lock to match this SDK and reports the implementation, module hashes and sizes. Compare the same modules with the same compressor. The bundled native replay fixture uses a separate compiler configuration.
-
-## Source and tests for the application chain
-
-PsiDE-test-chain.patch is the backend and clpsi delta on top of the earlier PsiDE starter commit cdc4e5a3bf. The node development archive supplies the combined platform patch starting from the Tickets commit f7e5272f37. Apply one matching patch series in a compatible checkout. Read packages/user/PsiDE/test-chain/README.md there for native replay, the supported host ABI and kit regeneration. The application test chain and command plugin are already compiled in this archive.
-
-With Playwright Core, Chromium and WebKit available, run `node test/chain-browser.mjs PATH_TO_PsiDE.html` and `node test/vim-browser.mjs PATH_TO_PsiDE.html` to test the offline document. The chain check runs a changed assertion, a Vim correction and both browser engines. Also run test/home-browser.mjs for interactive scripts and settings, test/market-browser.mjs for event creation and trading, and test/wasm-verify-browser.mjs with CLPSI_VERIFY_BIN pointing to the new clpsi for cross-host build checks. Each takes the standalone HTML path as its first argument. The test files import Playwright Core from the project or the directory specified by PLAYWRIGHT_CORE. Use `node --test test/*.test.mjs` with Node 22 for the application harness tests.
-
-## Rebuild and check the complete Tickets release
-
-From this directory use Node 22.13+ and the included Apple silicon executable, or a matching build of clpsi. Use an empty parent folder for test output. The following checks also use Playwright Core with Chromium and WebKit.
-
-```sh
-mkdir ../cargo-qa
-./bin/clpsi pside build examples/tickets --out ../cargo-qa/release --sdk "$PWD"
-./bin/clpsi pside verify ../cargo-qa/release --sdk "$PWD" --report json > ../cargo-qa/clpsi.json
-node test/macro-browser.mjs
-CHAIN_SHOTS=../cargo-qa node test/cargo-browser.mjs chromium ../PsiDE.html
-CHAIN_SHOTS=../cargo-qa node test/cargo-browser.mjs webkit ../PsiDE.html
-PROVE_EDIT=1 CHAIN_SHOTS=../cargo-qa node test/cargo-browser.mjs chromium ../PsiDE.html
-node test/cargo-compare.mjs ../cargo-qa
-node test/cargo-tamper.mjs ../cargo-qa
-```
-
-The comparison checks the entire folder, all three verification reports, all five embedded schema sections and ten regenerated schema files against a native reference. The files in `test/native-ticket-reference` are regression fixtures, excluded from the browser build and compiler filesystem.
-
-
-### Compare the ledgers from psidk
-
-Start from the same pinned Tickets source in two new working directories. The C++ copy changes just the service source in `app.toml`. Verify each output against its own source snapshot. Compare each language’s output to the corresponding build from PsiDE.
-
-```sh
-psidk new ../tickets-rust --example tickets --implementation rust
-psidk new ../tickets-cpp --example tickets --implementation cpp
-psidk build ../tickets-rust --out ../rust-release
-psidk build ../tickets-cpp --out ../cpp-release
-psidk verify ../rust-release
-psidk verify ../cpp-release
-```
-
-Maintainers with the test harness installed can additionally run `node test/tickets-parity.mjs ../rust-release ../cpp-release`.
-
-The parity test installs the rebuilt service modules into separate test runtimes. It checks the ten schemas, reference transactions, exact event payloads, access checks and edge cases. Use `TICKETS_IMPL=cpp` with `test/cargo-browser.mjs` or `test/market-browser.mjs` to select the other service in browser tests.
-
-### Refresh the offline API data
-
-With a trusted Psibase checkout and its package mirror, run `node prepare-accounts.mjs` and `node prepare-client-api.mjs ../psibase`. Set `PSIBASE_PACKAGE_DIR` to the installed package mirror. The maintainer tools use the local package index and pinned client identities. Review changes to `prepare-client-api.lock.json` before running any changed plugins. The editor reads static data from `sdk/accounts.json` and `sdk/client-api.json`. Check the result with `node --test test/account-api.test.mjs test/client-api.test.mjs` and `node test/account-browser.mjs`.
+Use a separate copy of the materialized Tickets checkout for each language. In the C++ copy set `source = "services/tickets.cpp"` in the `[service]` table of `app.toml`. Build and verify each project with its own output directory. Compare each implementation against the matching browser release.
 
 ## TypeScript and IntelliSense
 
@@ -347,10 +210,10 @@ The type import generates no runtime code or permissions. A client plugin still 
 
 ### Agent tools
 
-Use `typecheck` for project diagnostics and `intellisense` for symbol queries. Positions accept one-based line and column or a zero-based UTF-16 offset. Rename returns proposed edits for review. On the command line, point `SDK` at a prepared installation and run these commands from this project.
+Use `typecheck` for project diagnostics and `intellisense` for symbol queries. Positions accept one-based line and column or a zero-based UTF-16 offset. Rename returns proposed edits for review. From a materialized PsiDE project run the following commands.
 
 ```sh
-"$SDK/bin/clpsi" pside agent --sdk "$SDK" --project . --tool typecheck
-"$SDK/bin/clpsi" pside agent --sdk "$SDK" --project . --tool intellisense \
+psidk agent --project . --tool typecheck
+psidk agent --project . --tool intellisense \
   --query '{"kind":"diagnostics","path":"ui/desk.mts"}'
 ```

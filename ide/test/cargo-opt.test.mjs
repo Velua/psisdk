@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { optimizeService, optimizerVersion } from "../cargo-opt.mjs";
-import { generateTicketSchemas, schemaPaths } from "../cargo-schema.mjs";
+import { generateTicketSchemas, schemaPaths } from "./fixture-service-schemas.mjs";
 
 const read = (path) => readFile(new URL(path, import.meta.url));
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");

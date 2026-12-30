@@ -12,17 +12,11 @@ const read = key => readFile(join(home, safePath(key)));
 const put = (key,value) => writeFile(join(home,key),JSON.stringify(value,null,2)+"\n");
 const drivers = new Set([
   "sdk/self-assets.json", "sdk/brotli.wasm", "sdk/brotli.mjs",
-  "appstore-rust.mjs", "appstore-web.mjs", "appstore-types.mjs", "sdk/store/declarations.json",
-  "sdk/store/deps.json", "sdk/store/style.mjs", "sdk/account-codec.mjs", "sdk/live-host.mjs",
-  "app-rust.mjs", "app-live.mjs", "client-schema.mjs", "self-host.mjs", "self-assets.mjs", "provenance.mjs", "release-git.mjs",
+  "appstore-web.mjs", "appstore-types.mjs",
+  "sdk/store/style.mjs", "sdk/account-codec.mjs", "sdk/live-host.mjs",
+  "app-live.mjs", "client-schema.mjs", "self-host.mjs", "self-assets.mjs", "provenance.mjs", "release-git.mjs",
   "files.mjs", "git.mjs", "project.mjs", "verify.mjs",
 ]);
-// A platform recipe is available only when its complete supplemental graph
-// has been prepared against the same base compiler and platform libraries.
-for (const file of ["sdk/cargo/app-rust.json", "sdk/store-rust/manifest.json"]) {
-  try { await read(file); drivers.add(file); }
-  catch (e) { if (e.code !== "ENOENT") throw e; }
-}
 const cargoInputs = JSON.parse(await read("sdk/cargo-inputs.json"));
 for (const path of cargoInputs) drivers.add(path);
 for (const path of drivers)

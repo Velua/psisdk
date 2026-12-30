@@ -47,11 +47,11 @@ Use local gas measurements to size a job. Do not use these numbers for consensus
 
 ## Reproduce the comparison
 
-Run `psidk web` from a full installation and export a clean build of each Tickets implementation into `refs/rust/browser.zip` and `refs/cpp/browser.zip`. Then run the following from this repository using a new output directory each time.
+Run `psidk web` from a full installation and export a clean build of each Tickets implementation into `refs/rust/browser.zip` and `refs/cpp/browser.zip`. The measurements above use historical sources and tools. To repeat the comparison with the current harness, materialize the same Tickets checkout and its pinned dependencies in `ready` and use a new output directory each time.
 
 ```sh
-tests/native-tickets.sh "$PWD/sdk/psidk" results "$PWD/refs"
-PSIDK_METER_VERIFY=1 tests/native-tickets.sh "$PWD/sdk/psidk" measured "$PWD/refs"
+tests/native-tickets.sh "$PWD/sdk/psidk" results "$PWD/ready" "$PWD/refs"
+PSIDK_METER_VERIFY=1 tests/native-tickets.sh "$PWD/sdk/psidk" measured "$PWD/ready" "$PWD/refs"
 tests/native-limits.sh "$PWD/sdk/psidk" limit-tests
 ```
 

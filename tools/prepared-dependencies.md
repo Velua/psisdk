@@ -1,64 +1,80 @@
-# Preparing the multi-service SDK
+# Compiler inputs and provider packages
 
-The editor and psidk share one units graph. A project selects local crates through Cargo manifests and selects prepared artifacts through this graph. A normal project build runs offline. The preparation steps below are for SDK maintainers.
+An installed profile contains the tools, the Psibase platform ABI, system libraries and a prepared set of third-party crates. `pside.lock` identifies this compiler profile. A project selects its services, client APIs, additional libraries, runtime assets and simulator separately through `dependencies.lock`. Upgrading another app does not require rebuilding the toolchain.
 
-## What to review
+## Prepare an application
 
-* Pin the Psibase checkout, the provider schema catalog, each standalone client API source tree, the compiler, and the prepared base libraries. For a coordinated deployment, include the interfaces of the providers that will actually run together. An application that requires a newer Files method cannot assume every stock network has it.
-* Generate the [Accounts C++ targets](prepare-accounts.md) from the reviewed headers and compiler. The service and query source files remain in the application. Building Accounts requires the C++ and Rust packs.
-* Build the [Rust supplements](supplements/README.md) with the same compiler and target as the base. A direct crate binding records its version, features and exact compiled filename. The planner resolves enabled optional dependencies and local paths before scheduling the jobs. An unprepared feature set needs a new SDK build.
-* Review the service hashes and scenario metadata in the [simulator](simulator/README.md). Materialize its compressed fixture using the pinned packages. The release contains the fixture and can compile the test-chain modules offline.
-* Review each binary site dependency by its Files handle and SHA-256. The filename under the asset input directory is its SHA-256. A project declares a reference such as `site/example.wasm.handle`. A build and a browser test both verify the referenced bytes. Directory names on the maintainer's machine do not appear in the application descriptor.
+Pin each exported directory by its Files folder CID under `packages` in the consumer’s `dependencies.lock`. The `publisher` field identifies the account. A repository revision and HTTPS locations describe where to find the bytes. The CID covers the complete directory and remains the authority when two locations disagree. Review the publisher and the contents before accepting a new pin.
 
-## Runtime changes
+| Project path | Contents |
+| --- | --- |
+| `deps/<account>/` | The provider’s selected contract, optional live or client API description, bindings and public headers |
+| `libraries/<crate>/` | Rust source and Cargo metadata, including any reflected schema input needed by that crate |
+| `inputs/<name>/` | Other immutable project data, including runtime assets, C++ target descriptions and test fixtures |
 
-The desktop integration adds four client-plugin methods to the pinned Psibase source through [desktop-host.patch](desktop-host.patch). It requires a compatible Supervisor and Vault at runtime. A compilation check does not exercise the host permissions or sign a request.
+Keep consumer tests and custom documentation outside imported folders. Keep each source library in its own root. A library cannot use a relative path to escape into consumer sources. Pin its other source dependencies separately. The planner resolves activated Cargo features, imports and aliases before scheduling compiler jobs. A third-party crate outside the prepared set still needs an appropriate source package or a new prepared compiler profile.
 
-Rebuild the plugin runtime and every precompiled client of that runtime in the same operation. Rust's crate identity can stay the same when the library bytes change. Linking an original consumer alongside a changed runtime then fails even though the package name and version agree. This profile replaces the client runtime, ClientPicture, the NFT API and the Tokens API as a group. It also builds the standalone client APIs against the selected runtime. The packer rejects partial replacements and rewrites explicit base externs.
-
-## Check prepared Rust imports
-
-For the 25 units projects in the acceptance set, the additional [compiler records](base-bindings.json) identify 32 base libraries that otherwise resolve by filename. Each record binds the package version, feature flags and target to the actual compiled bytes. The offline audit loads each project's manifests, verifies the selected archives, replays the SDK planner with the recorded constraints, and requires identical links. A source directory passed to this tool must be a trusted local checkout. This review runs separately from the installed build. The current runtime can still accept a new requirement by unique filename alone.
+A complete checkout can be built offline. To populate missing directories from a local cache, put each verified export under `CACHE/<folder-CID>/` and run these commands from the parent of the source directory.
 
 ```sh
-node tools/check-unit-bindings.mjs "$prepared_units" "$apps"/*/ --output requests.json
+psidk deps fetch source --source CACHE --out ready
+psidk deps check ready
+psidk build ready --out release
+psidk verify release
 ```
 
-To reproduce the records, use the retained Cargo build directory and the separate pinned platform build. The script matches compiler arguments to Cargo fingerprints and archive hashes. It maps original build paths to the supplied directories. Those paths are absent from the review output.
+For pinned exports in public GitHub repositories use `--github` instead of `--source CACHE`. For Files use `--network URL`. Fetch into a new directory. Existing imported folders are verified as a whole, so a partial or edited package fails verification. Compiler jobs do not fetch from the network.
+
+### Site assets
+
+A page can reference a prebuilt WebAssembly dependency with a file such as `site/renderer.wasm.handle`. Its single line contains the Files handle of the module. The pinned input folder has a `unit-assets.json` object whose keys are those file handles. Each value has `sha256` and `bytes` fields. The file with that SHA-256 hex name sits next to the index. The compiler verifies the folder CID, input size, hash, file handle and Wasm encoding before emitting `site/renderer.wasm`. It does not run the module. The browser test compiler performs the same checks. Extra compiled binaries in application sources are refused.
+
+### Simulator
+
+Apps using chain scenarios pin a separate `inputs/simulator` package. It can contain the test-chain engine and locally simulated plugins. Projects can pin the debugger separately under `inputs/debugger`. Each plugin digest must agree with the package’s `live.lock`. The hosted IDE uses a separately pinned kit to compile its own simulator. These fixtures belong to the source being tested. Validation of the bytes does not authenticate a live deployment or confer live account permissions.
+
+## Prepare or reproduce the toolchain
+
+The SDK maintainer can extract generic compiler inputs from a reviewed full installation of the previous combined kit. Use Python 3.11 or newer in a full source checkout with the pinned bootstrap revision available to Git. Work in a new output directory. For a partial donor add `--cpp SECOND_KIT` pointing to a matching install with the C++ assets.
 
 ```sh
-python3 -B tools/recover-bindings.py requests.json "$cargo_build" "$platform_build" "$PWD" > recovered.json
-cmp recovered.json tools/base-bindings.json
+python3 -B tools/generic-sdk.py --input "$previous" --out "$candidate"
 ```
 
-## Current optimization limit
+The command regenerates six profile identities and builds the common, Rust, C++ and units archives. Review the generated kit and `pins/` in the output folder. To refresh this checkout’s tracked inventories and lock files, pass `--write-pins` to a new run. The native executable embeds the reviewed manifests, so build it afterwards. `--reuse PREVIOUS_OUTPUT` may reuse unchanged large archives from a trusted local run.
 
-The pinned base Rust pack contains precompiled WebAssembly objects. The compiler can optimize a project at link time only where it has LLVM bitcode. In particular, a normal app build passing does not establish cross-library LTO. The separate check below currently fails on the base pack because the precompiled `psio` recipe is missing from `libraryProfiles`. Keep this check in the release review.
+### Guest service libraries
+
+The base Cargo and units profiles can share the same rebuilt guest libraries. [The recipe](guest-platform.json) pins the Psibase commit, compiler, Cargo inputs, edited source hashes and resulting archives. The platform retains the token wire types needed by query schemas and resource accounting. The separate Tokens, NFT and Invite service wrappers are imported by projects from provider packages. Other platform services such as deployment and Files remain coupled to the upstream platform library.
+
+For an installation with the reviewed replacement, start with the candidate above. Set `psibase` to a local Git repository containing the pinned upstream objects. The script reads blobs from that commit without using the working tree. The first command checks the inputs without running the compiler.
 
 ```sh
-node --test --test-name-pattern='the pinned platform rlibs' "$installed/ide/test/rust-lto.test.mjs"
+node tools/prepare-guest.mjs "$candidate/kit/ide" "$psibase" --check
+node --stack-size=12288 --max-old-space-size=8192 tools/prepare-guest.mjs "$candidate/kit/ide" "$psibase" "$guest"
+python3 -B tools/generic-sdk.py --input "$previous" --guest "$guest" --out "$review"
+python3 -B tests/test_generic_sdk.py
 ```
 
-A future LTO pack needs all platform recipes, including `psibase_checker_list`, compiled from the same platform revision. Rebuild the dependent libraries, select consistent compiler flags for the browser and native units drivers, and regenerate the inventories before changing any project locks.
+The guest overlay replaces both the main platform library and the service library that links it. The corresponding blob names, prefetch list, profile locks and compiler records are regenerated together. Omitting `--guest` retains the original platform service interfaces.
 
-## Rebuild and check
+### Platform client runtime
 
-Use disposable input trees. For the current target the Psibase checkout is `becb3265e6d1c9854b3ae8d80a005c6088356b3d`. Include the reviewed Ai client API in `packages/user/Ai/client-plugin/api` from `aa4856120b383fa9ed389eef5193d2b5895290dd`. Apply the desktop patch inside that disposable tree. Supply the standalone Git, GitHub and App Store sources as sibling projects under the apps directory. Tickets points at the reviewed source snapshot including its core and shared files.
+To rebuild the platform client runtime, apply [desktop-host.patch](desktop-host.patch) to a clean disposable Psibase checkout at the revision in [inputs.json](../inputs.json). The runtime requires compatible Supervisor and Vault services. Its source inventory is [platform-sources.json](platform-sources.json). Use the matching compiler and target for any [third-party supplements](supplements/README.md).
 
 ```sh
-git -C "$pin" apply "$PWD/tools/desktop-host.patch"
-node --max-old-space-size=10000 tools/prepare-platform.mjs \
-  "$base/ide" "$pin" "$apps" "$tickets" "$platform" --desktop
-python3 tools/extend-units.py "$base_graph" "$prepared_units" \
-  "$platform" "$supplements" --fixture "$kit" --asset "$asset"
+node --max-old-space-size=10000 tools/prepare-platform.mjs "$base/ide" "$pin" "$platform"
+python3 -B tools/extend-units.py "$base_graph" "$prepared_units" "$platform" "$supplements"
 python3 -B tests/test_supplements.py
+python3 -B tests/test_install.py
 node --stack-size=12288 tests/check-client-bindings.mjs "$installed"
-PSI_EDITOR="$installed/ide" node --test tests/cpp-units.mjs \
-  tests/unit-roles.mjs tests/fixture-order.test.mjs
+PSI_EDITOR="$installed/ide" node --test tests/cid-assets.mjs tests/cid-rust.mjs
 ```
 
-Start with the reviewed base units graph and its existing blobs. The command writes an extended manifest, new content-addressed files and the site asset inventory into the staging directory. Keep the platform source digests and supplement recipe with the maintainer record. Compare the regenerated graph with the approved graph before packaging. Use the standard SDK lock process to review changed inputs. The packer checks the complete inventory and lock.
+The installed compiler graph must contain one matching client runtime. Service client crates compile from application sources against this runtime. Old clients prelinked against another version can cause colliding Rust crate IDs even when the package versions agree.
 
-For an existing full install, the independent repack check uses `tools/rebuild.py` for the base and `tools/pack_units.py` for the units profile. Supply `--base-ide` when the installed units tree reuses compiler files from the base. Compare the archive digests and Files handles, including the native inventory. The browser routing table is derived from the checked inputs. It does not include itself in its own digest list.
+Use `tools/rebuild.py` for an independent reproduction from an existing full installation. Use `tools/pack_units.py` with `--base-ide` to verify aliased compiler files and rebuild the units archive. Compare archive SHA-256 digests, Files handles, and actual release files across both tools. The browser routing table excludes its own digest. Its final bytes are checked by the native inventory.
 
-Finally run a clean deployment-folder comparison on the same source and lock across both tools. The editor's Tests view and `psidk test` must run the same checks. For the self-hosted editor, open its generated site, verify the editor package using its own worker, cache the Rust tools, disconnect, and verify a second project. Use [the hosted editor check](../tests/hosted-pside.mjs) for that last step.
+## Limits
+
+Compiler profiles pin ordinary platform encodings and shared library versions. They do not establish that a chain currently runs a particular provider. Before deployment, compare the pinned contracts with the intended chain. Only libraries containing LLVM bitcode participate in cross-library link-time optimization. The presence of a verified WebAssembly object alone does not establish LTO.

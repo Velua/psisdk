@@ -1,3 +1,4 @@
+import { materialize, packageEntries, subtree } from "./provider-packages.mjs";
 import { projectPlan } from './app-plan.mjs';
 import { checkDependencies, dependencyTool } from "./dependency-reads.mjs";
 import {
@@ -12,6 +13,7 @@ function pick(source, id) {
   accountName(id);
   for (const name of [
     "interfaces/" + id + "/service.schema.json",
+    "contract.json",
     "deps/" + id + "/contract.json",
     "service/" + id + ".json",
     id + ".json",
@@ -23,7 +25,33 @@ function pick(source, id) {
 
 // The native host passes immutable snapshots and writes any resulting tree.
 // No SDK module gets filesystem access.
-export async function dependencies(values, tree, send) {
+// Only an explicit public fetch uses this adapter. Yield batches to the
+// native host and resume the very same materialization on the next VM call.
+let active;
+export function dependencies(values, tree, send) {
+  if (!values.github) return execute(values, tree, send);
+  return new Promise((resolve, reject) => {
+    if (values.resume) {
+      if (!active?.receive) throw Error("Unexpected GitHub response");
+      Object.assign(active, {resolve, reject});
+      const receive = active.receive;
+      active.receive = null;
+      receive(tree);
+      return;
+    }
+    if (active || values.action !== "fetch") throw Error("Expected an explicit GitHub fetch");
+    active = {resolve, reject};
+    const batch = requests => new Promise(reply => {
+      active.receive = data => reply(requests.map((_, i) => data.get(String(i))));
+      active.resolve({githubRequests:requests});
+    });
+    execute(values, tree, send, batch).then(
+      result => { active.resolve(result); active = null; },
+      error => { active.reject(error); active = null; },
+    );
+  });
+}
+async function execute(values, tree, send, batch) {
   const {action}=values;
   const partition=prefix=>new Map([...tree].filter(([p])=>p.startsWith(prefix))
     .map(([p,b])=>[p.slice(prefix.length),b]));
@@ -35,9 +63,10 @@ export async function dependencies(values, tree, send) {
           .map(([name, b]) => [name.slice(7), b]),
       )
     : input;
-  if (!files.has("app.toml"))
+  if (action === "cachePlan") return packageEntries(files).map(([mount,pin])=>[mount,pin.handle]);
+  if (!files.has("app.toml") && !(action==="fetch" && files.has("dependencies.lock")))
     throw Error("Expected a project or source-bearing release.");
-  projectPlan(files);
+  if (action !== "fetch" && action !== "list") projectPlan(files);
   const source = values.source ? partition('source/') : null;
   const target = source
     ? {
@@ -65,7 +94,20 @@ export async function dependencies(values, tree, send) {
       }
     : undefined;
   let report, output, message;
-  if (action === "vendor") {
+  if (action === "fetch") {
+    if (!values.out) throw Error("Choose --out NEW_DIR for the resolved project.");
+    readLock(files);
+    const load = batch
+      ? (await import("./provider-github.mjs")).githubReader(batch)
+      : async ({handle}) => {
+      if (source) return subtree(source, handle);
+      if (!values.network) throw Error("Choose --source CACHE, --github or --network URL to fetch " + handle);
+      const { readStore } = await import("./store-read.mjs");
+      return (await readStore(values.network, handle)).files;
+    };
+    output = await materialize(files, load);
+    message = "Verified provider CIDs. Added " + (output.size - files.size) + " files.";
+  } else if (action === "vendor") {
     if (!source)
       throw Error(
         "Choose a library directory with --source and identify its --publisher.",

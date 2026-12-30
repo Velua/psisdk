@@ -72,7 +72,7 @@ onmessage = async (e) => {
             try {
                 if (m.type === "boot") {
                     const { createLab } = await import("./live.mjs");
-                    lab = await createLab((msg) => postMessage({ lab: msg }), m.plugin, m.seed, m.services, m.account);
+                    lab = await createLab((msg) => postMessage({ lab: msg }), m.plugin, m.seed, m.services, m.account, undefined, m.source);
                 }
                 else {
                     if (!lab)
@@ -103,7 +103,8 @@ onmessage = async (e) => {
         }
         if (e.data.runChain) {
             const { execute } = await import("./sdk/test-chain.mjs");
-            postMessage({ chainReport: await execute(e.data.script) });
+            const { simulator } = await import("./provider-packages.mjs");
+            postMessage({ chainReport: await execute(e.data.script, await simulator(requireSource(files))) });
             return;
         }
         if (!files)
@@ -125,9 +126,11 @@ onmessage = async (e) => {
             line: "Source snapshot · " + files.size + " files · included in release",
         });
         const profile = projectPlan(files).manifest.cargo;
-        if ((e.data.nativePreview || profile === "service-v1" || (profile === "funding-v1" && files.has("tests/home.json"))) &&
+        const { fixtureOptions } = await import("./provider-packages.mjs");
+        output.fixture = fixtureOptions(files);
+        if ((e.data.nativePreview || files.has("tests/home.json") || !files.has("tests/adapter.ts")) &&
             profile &&
-            output.account !== "tickets") {
+            !output.fixture?.passes) {
             const { nativeView } = await import("./preview-build.mjs");
             const view = new Map(files);
             for (const [path, data] of output.files)
@@ -142,16 +145,7 @@ onmessage = async (e) => {
                 output.previewError = describe(err);
             }
         }
-        if (profile === "funding-v1" &&
-            output.files.has("server/give.wasm") &&
-            e.data.runServiceChecks) {
-            const { testFunding } = await import("./test-funding.mjs");
-            const { checks, refused, balances, efficiency } = await testFunding(output.files, (line) => postMessage({ seq, line }));
-            output.checkedService = { checks, refused, balances, efficiency };
-        }
-        if (!e.data.nativePreview &&
-            profile === "funding-v1" &&
-            output.account === "give" &&
+        if (!e.data.nativePreview && profile && !files.has("tests/home.json") &&
             files.has("tests/adapter.ts")) {
             const { sourceLayout } = await import("./layout.mjs");
             const preview = new Map(files);
@@ -162,7 +156,7 @@ onmessage = async (e) => {
             const { name, entry } = projectPlan(files).manifest;
             output.preview = (await build(sourceLayout(preview), undefined, undefined, { name, entry })).files.get("site/app.js");
         }
-        if (output.account === "tickets") {
+        if (output.fixture?.passes) {
             const { localView } = await import("./preview-build.mjs");
             try {
                 const view = new Map(files);

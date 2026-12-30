@@ -1,5 +1,4 @@
 import {validateUnitInterfaces,emitUnitInterfaces} from "./units/network/unit-interfaces.mjs";
-import {resolveSiteAssets} from "./units/network/unit-assets.mjs";
 import {hostedUI,finishHostedUI} from './units/network/unit-hosted.mjs';
 import { projectPlan } from './app-plan.mjs';
 // The SDK's own source checker and web compiler run inside the restricted
@@ -15,10 +14,9 @@ const read=async name=>JSON.parse(decode(await localInput(name)));
 let source, release, tools, graph;
 export async function validate(files){
   const sdk=await checkSDK(files);
-  const {account,files:staticFiles}=site(files);
+  const {account,files:staticFiles}=await site(files);
   source=files;
   release=staticFiles;
-  await resolveSiteAssets(release);
   // The web compiler rewrites site/index.html in place.
   const {app, manifest} = projectPlan(source);
   const copied = [...staticFiles].filter(([path, bytes]) => {
@@ -28,7 +26,8 @@ export async function validate(files){
       ? app.pages.source + path.slice(4) : path;
     return source.get(key) === bytes;
   }).map(([path]) => path);
-  return {account,profile:'units',sdk,locked:true,copied,prebuilt:[],opaque:[]};
+  const providers=files.has("dependencies.lock") ? JSON.parse(decode(files.get("dependencies.lock"))).packages ?? {} : {};
+  return {account,providers,shipsSdk:!!hostedUI(source,app)?.sdk,profile:'units',sdk,locked:true,copied,prebuilt:[],opaque:[]};
 }
 export async function plan(log,send){
   graph=await read('sdk/cargo/manifest.json');

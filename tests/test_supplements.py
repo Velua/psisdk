@@ -1,6 +1,8 @@
-"""The plugin runtime and the libraries compiled with it move together."""
+"""A prepared graph contains one client runtime and no application recipes."""
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
+import json
+import tempfile
 import unittest
 
 spec = spec_from_file_location("units", Path(__file__).resolve().parents[1] / "tools/extend-units.py")
@@ -10,39 +12,36 @@ spec.loader.exec_module(units)
 
 class RuntimeTests(unittest.TestCase):
     def setUp(self):
-        self.names = set(units.CLIENT_SET)
-        self.old = {name: ["lib" + name + "-0000000000000000.rlib"] for name in self.names}
-        self.choices = {name: [{"filename": "lib" + name + "-1111111111111111.rlib"}]
-                        for name in self.names}
-        self.entries = {"/deps/" + file: {} for name in self.names for file in
-                        (self.old[name][0], self.choices[name][0]["filename"])}
-        self.externs = {name: self.old[name][0] for name in self.names}
-        self.externs["local"] = "@local"
-        self.graph = {"crates": {"consumer": {"externs": self.externs}}}
+        self.old = "libpsibase_client_plugin-0000000000000000.rlib"
+        self.new = "libpsibase_client_plugin-1111111111111111.rlib"
+        self.entries = {"/deps/" + file: {} for file in (self.old, self.new)}
+        self.original = {units.RUNTIME: [self.old]}
+        self.bindings = {units.RUNTIME: [{"filename": self.new}]}
 
     def replace(self):
-        units.replace_clients(self.graph, self.entries, self.old, self.choices, self.names)
+        units.replace_runtime(self.entries, self.original, self.bindings, {units.RUNTIME})
 
-    def test_each_prelinked_consumer_is_required(self):
-        for name in units.CLIENT_SET[1:]:
-            with self.subTest(name=name):
-                self.names.remove(name)
-                with self.assertRaisesRegex(ValueError, "Rebuild all runtime consumers"):
-                    self.replace()
-                self.names.add(name)
-
-    def test_no_superseded_files_or_edges(self):
+    def test_replaces_only_runtime(self):
         self.replace()
-        self.assertEqual(len(self.entries), len(self.names))
-        for name in self.names:
-            self.assertEqual(self.externs[name], self.choices[name][0]["filename"])
-            self.assertIn("/deps/" + self.externs[name], self.entries)
-        self.assertEqual(self.externs["local"], "@local")
+        self.assertEqual(list(self.entries), ["/deps/" + self.new])
 
     def test_unlisted_second_runtime_rejected(self):
         self.entries["/deps/libpsibase_client_plugin-2222222222222222.rlib"] = {}
-        with self.assertRaisesRegex(ValueError, "Conflicting client library"):
+        with self.assertRaisesRegex(ValueError, "Conflicting client runtime"):
             self.replace()
+
+    def test_ambiguous_runtime_rejected(self):
+        self.bindings[units.RUNTIME].append({"filename": self.old})
+        with self.assertRaisesRegex(ValueError, "Expected one client runtime"):
+            self.replace()
+
+    def test_no_embedded_projects(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            file = Path(tmp) / "base.json"
+            for graph in [{"crates":{}}, {"files":[{"path":"/work/kit/fixture.z"}]}]:
+                file.write_text(json.dumps(graph))
+                with self.assertRaisesRegex(ValueError,"without project recipes"):
+                    units.assemble(file, Path(tmp), [])
 
 
 if __name__ == "__main__":

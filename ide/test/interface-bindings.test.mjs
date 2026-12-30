@@ -1,23 +1,18 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import {consumer,ticketSchema} from "./fixture-providers.mjs";
+import {catalogSchemas} from "../interface-project.mjs";
 import test from "node:test";
 import { generateBindings } from "../interface-bindings.mjs";
 import { PsszSchema } from "../sdk/pql/pssz.js";
 
-const fixture = (name) =>
-  readFile(
-    new URL(
-      "./native-ticket-reference/schema/" + name + ".json",
-      import.meta.url,
-    ),
-  );
-const catalog = JSON.parse(
-  await readFile(new URL("../sdk/interfaces.json", import.meta.url)),
-);
+const app=await consumer("tickets");
+const store=await consumer("appstore");
+const catalog={...await catalogSchemas(store),...await catalogSchemas(app)};
+const bindings=service=>app.get("deps/"+service+"/bindings.json") ?? store.get("deps/"+service+"/bindings.json");
 const pack = (value) => new TextEncoder().encode(JSON.stringify(value));
 const read = (files, path) => new TextDecoder().decode(files.get(path));
 const byName = (s, name) => s.types.types.find((t) => t.name === name).type;
-const tickets = JSON.parse(await fixture("tickets")).schema;
+const tickets = await ticketSchema("tickets");
 
 test("a generated dependency is self-contained and independent of declaration ordering", () => {
   const files = generateBindings(pack(tickets));
@@ -52,15 +47,15 @@ test("a generated dependency is self-contained and independent of declaration or
 });
 
 test("RPC, verifier, token newtypes, history streams and keyword names retain their ABI", async () => {
-  const rpc = generateBindings(await fixture("tickets-rpc"));
+  const rpc = generateBindings(pack(await ticketSchema("tickets-query")));
   assert.match(
     read(rpc, "cpp/include/services/user/TicketsSub1.hpp"),
     /psio::spec::default_val<200>/,
   );
   assert.match(read(rpc, "rust/src/lib.rs"), /#\[psio\(default = 200\)\]/);
-  const verify = generateBindings(await fixture("verify-tkt"));
+  const verify = generateBindings(pack(await ticketSchema("tickets-validate")));
   assert.match(read(verify, "rust/src/lib.rs"), /fn verifySys\(/);
-  const tokens = generateBindings(pack(catalog.tokens));
+  const tokens = generateBindings(pack(catalog.tokens),{bindings:bindings("tokens")});
   assert.match(read(tokens, "rust/src/lib.rs"), /pub struct Kind\(pub u8\);/);
   assert.match(
     read(tokens, "cpp/include/services/user/Tokens.hpp"),
@@ -71,7 +66,7 @@ test("RPC, verifier, token newtypes, history streams and keyword names retain th
     read(store, "rust/src/lib.rs"),
     /pub type Audience = psibase::Audience;/,
   );
-  const relay = generateBindings(pack(catalog.relay));
+  const relay = generateBindings(pack({...tickets, service:"relay",actions:{register:tickets.actions.open}}));
   const header = read(relay, "cpp/include/services/user/Relay.hpp");
   assert.match(header, /register_\(/);
   assert.match(
@@ -80,9 +75,9 @@ test("RPC, verifier, token newtypes, history streams and keyword names retain th
   );
 });
 
-test("the entire SDK catalog emits checked test vectors including invalid encodings", () => {
+test("the locked provider exports emit checked test vectors including invalid encodings", () => {
   for (const s of [...Object.values(catalog), tickets]) {
-    const files = generateBindings(pack(s), { vectors: true });
+    const files = generateBindings(pack(s), { vectors: true, bindings:bindings(s.service) });
     const codec = PsszSchema.fromJson(JSON.stringify(s.types));
     const vectors = JSON.parse(read(files, "vectors/pssz.json"));
     assert.equal(vectors.service, s.service);
@@ -154,4 +149,23 @@ test("untrusted schemas cannot inject source, paths, unknown adapters or recursi
     () => generateBindings(new Uint8Array(2 * 1024 * 1024 + 1)),
     /schema too large/,
   );
+});
+
+test("provider wrapper names require the correct account, header, and wire shape", () => {
+  const schema=pack(catalog.tokens);
+  const original=JSON.parse(new TextDecoder().decode(bindings("tokens")));
+  assert.throws(()=>generateBindings(schema),/unsupported custom type/);
+  for (const change of [
+    b=>b.service="another",
+    b=>b.custom.AccountNumber=b.custom.Tag,
+    b=>b.custom.Tag.header="../private.hpp",
+    b=>b.custom.Tag.cpp="std::size_t; static int x",
+    b=>b.custom.Tag.rust="types::Word()",
+    b=>b.custom.Tag.wire="u8",
+    b=>b.custom.Tag.typescript="any",
+  ]) {
+    const copy=structuredClone(original);
+    change(copy);
+    assert.throws(()=>generateBindings(schema,{bindings:pack(copy)}),/Service bindings/);
+  }
 });

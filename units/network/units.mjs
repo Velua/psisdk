@@ -1,4 +1,4 @@
-import { projectPlan } from "../app-plan.mjs";
+import { rustLibraries, projectPlan } from "../app-plan.mjs";
 export const reflectionSource = `
 use application::service_wasm_interface::psibase::ToServiceSchema;
 type Service = application::service_wasm_interface::Wrapper;
@@ -26,55 +26,6 @@ const validRoot = (path) =>
   /^[a-zA-Z0-9][a-zA-Z0-9_-]*(?:\/[a-zA-Z0-9][a-zA-Z0-9_-]*)*$/.test(path);
 const clients = { plugin: "client/client-plugin.wasm", cli: "cli/cli.wasm" };
 
-// Each prepared file and this manifest are covered by the profile lock.
-// Additional versions must be exported explicitly, including the active
-// feature set. A transitive compiler input is not an implicit alternative.
-function libraries(graph) {
-  const files = new Map();
-  for (const {path} of graph.files) {
-    const m = /^\/deps\/(lib([a-z][a-z0-9_]*)(?:-[0-9a-f]{16})?\.rlib)$/.exec(path);
-    if (m) {
-      if (!files.has(m[2])) files.set(m[2], new Set());
-      files.get(m[2]).add(m[1]);
-    }
-  }
-  return (dep, consumer) => {
-    const name = symbol(dep.package), versions = files.get(name);
-    const info = dep.label + " in " + consumer;
-    const bound = Object.hasOwn(graph.bindings ?? {},name) ? graph.bindings[name] : undefined;
-    if (bound === undefined) {
-      check(versions?.size === 1, "Unknown or ambiguous dependency " + info + ". Use a prepared SDK library or a local path.");
-      return [...versions][0];
-    }
-    if (typeof bound === "string") {
-      check(versions?.has(bound), "Invalid SDK binding " + info);
-      return bound;
-    }
-    check(Array.isArray(bound), "Invalid SDK binding " + info);
-    const compatible = bound.filter(({filename,features,version}) =>
-      versions?.has(filename) && Array.isArray(features) && dep.features.every(f=>features.includes(f)) &&
-      matchesVersion(dep.version, version));
-    check(compatible.length === 1, "No unique SDK binding for " + info + " (" +
-      [dep.version, ...dep.features].filter(Boolean).join(", ") + ")");
-    return compatible[0].filename;
-  };
-}
-
-// Match the exact and partial caret requirements used by the prepared
-// profiles. Unsupported ranges require a new reviewed binding.
-function matchesVersion(requirement, version) {
-  if (requirement === undefined || requirement === "*") return true;
-  if (!version || !/^\d+\.\d+\.\d+$/.test(version)) return false;
-  if (requirement.startsWith("=")) return requirement.slice(1) === version;
-  if (!/^\^?\d+(?:\.\d+){0,2}$/.test(requirement)) return false;
-  const wanted = requirement.replace(/^\^/,"").split(".").map(Number);
-  const actual = version.split(".").map(Number);
-  for (let i=0; i<wanted.length; i++) {
-    if (actual[i] !== wanted[i]) return actual[i] > wanted[i] && wanted.slice(0,i).some(Boolean);
-  }
-  return true;
-}
-
 const isClient = role => role === "worker" || Object.hasOwn(clients,role);
 const isIndex = role => /^index\.[1-9][0-9]{0,2}$/.test(role) && Number(role.slice(6)) <= 252;
 const isServer = role => ["service", "query", "validate"].includes(role) || isIndex(role);
@@ -87,11 +38,25 @@ function serviceFile(app, deployment, role) {
   return {output:path, account:app.account+suffix};
 }
 
+// A test kit is an authenticated data mount. Project code never chooses
+// a host path or loads a native module as part of assembling the fixture.
+export function kitFiles(project, root, kit) {
+  const files = [];
+  check(project.has(kit+"services.json"), "Missing locked test kit services.json.");
+  check(![...project.keys()].some(path=>path.startsWith(root+"/kit/")), "Source must not override the locked test kit.");
+  for (const path of project.keys()) {
+    if (!path.startsWith(kit)) continue;
+    check(/^[a-zA-Z0-9_+-]+\.(z|json)$/.test(path.slice(kit.length)), "Invalid test kit input " + path);
+    files.push(path);
+  }
+  return files;
+}
+
 export function unitPlan(project, graph) {
   const {manifest,app,deployment} = projectPlan(project);
   const {units} = manifest;
   check(Array.isArray(units) && units.length && units.length <= 64, "Expected 1–64 Rust units.");
-  const library = libraries(graph), seen = new Map(), roles = new Set(), roots = new Set();
+  const library = rustLibraries(graph), seen = new Map(), roles = new Set(), roots = new Set();
   const plan = [];
   for (const unit of units) {
     const { name, root, role, entry, requirements, features } = unit;
@@ -143,16 +108,16 @@ export function unitPlan(project, graph) {
       if (part !== "schema.bin") decoder.decode(data);
       files.push(file);
     }
-    const hasKit = name === "pside-test-chain" && root === "test-chain";
-    if (hasKit) {
-      check(graph.files.some(file => file.path === "/work/kit/services.json"), "The SDK is missing the prepared test-chain kit.");
-      check(![...project.keys()].some(path=>path.startsWith(root+"/kit/")), "Source must not override the prepared test-chain kit.");
+    if (unit.kit) {
+      check(role === "library" && !plan.some(prev=>prev.kit), "Expected one test-chain library.");
+      files.push(...kitFiles(project,root,unit.kit));
     }
     seen.set(alias, unit);
     plan.push({name,root,entry,role,externs,files,cfg:features.map(f=>'feature="'+f+'"'),
       ...(isServer(role) ? serviceFile(app,deployment,role) : {}),
       ...(role === "worker" ? {output:unit.output} : {}),
-      ...(hasKit ? {kit:true} : {})});
+      ...(unit.kit ? {kit:unit.kit} : {}),
+      ...(unit.pkgVersion ? {pkgVersion:unit.pkgVersion} : {})});
   }
   check(roles.size || plan.some(u=>u.role === "worker"), "Declare a service, plugin or CLI output.");
   return plan;
@@ -161,7 +126,7 @@ export function unitPlan(project, graph) {
 // Read the service schema from its own Rust wrapper with the same isolated
 // reflection host as the standard SDK. Never trust a sidecar supplied by source.
 async function service(project, driver, unit, files, hasQuery) {
-  const { generateBindingSchemas } = await import("./cargo-schema.mjs");
+  const { generateBindingSchemas } = await import("../cargo-schema.mjs");
   const { optimizeService } = await import("./cargo-opt.mjs");
   const { embedSchemas, verifySchemas } = await import("./schema.mjs");
   const app = projectPlan(project).app.account;
@@ -194,22 +159,27 @@ async function service(project, driver, unit, files, hasQuery) {
   files.set(stem + ".schema.json", encode(schema));
 }
 
+export async function mountUnit(driver, unit, project) {
+  for (const path of unit.files) {
+    const bytes = project.get(path);
+    if (path.endsWith("/schema.bin")) {
+      const { loadSchema } = await import("./sdk/pql/pql-prepare.js");
+      loadSchema(bytes);
+    }
+    const target=unit.kit && path.startsWith(unit.kit) ? unit.root+"/kit/"+path.slice(unit.kit.length) : path;
+    driver.fs.writeFile(driver.root + "/" + target, bytes);
+  }
+}
+
 export async function compileUnits(project, driver, graph, log = () => {}) {
   check(driver.units.size === 0, "Rust unit driver must start empty.");
   const plan = unitPlan(project, graph);
   const files = new Map();
   for (const unit of plan) {
-    for (const path of unit.files) {
-      const bytes = project.get(path);
-      if (path.endsWith("/schema.bin")) {
-        const { loadSchema } = await import("./sdk/pql/pql-prepare.js");
-        loadSchema(bytes);
-      }
-      driver.fs.writeFile(driver.root + "/" + path, bytes);
-    }
+    await mountUnit(driver, unit, project);
     const { name, root, entry, role, externs } = unit;
     const type = isClient(role) ? "cdylib" : "rlib";
-    driver.units.set(name, { root, entry, externs, types: [type], package: { description: name }, cfg: unit.cfg });
+    driver.units.set(name, { root, entry, externs, types: [type], package: { description: name }, cfg: unit.cfg, pkgVersion:unit.pkgVersion });
     log("Rust  " + role + " · " + name);
     const bytes = await driver.compile(name, type);
     if (isServer(role))

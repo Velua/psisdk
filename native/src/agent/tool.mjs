@@ -1,4 +1,3 @@
-import { projectPlan } from './app-plan.mjs';
 // Loaded only into PsiSDK's private V8 isolate. Use the same workspace,
 // permission checks, git draft and prompt loop as PsiDE. Rust controls all
 // host I/O. Model output is data, never executable source or a host command.
@@ -65,12 +64,6 @@ async function check(tree, options = {}) {
     }
     const {report, files} = await build(tree, !!options.verifyDraft);
     if (options.verifyDraft) return report;
-    if (projectPlan(tree).manifest.cargo === "funding-v1" && files.has("server/give.wasm")) {
-      const {testFunding} = await import("./test-funding.mjs");
-      const {checks, refused, balances, efficiency} = await testFunding(files, log);
-      Object.assign(report, {checks, refused, balances, efficiency});
-      report.message += " " + checks + " service checks, " + refused + " refusals.";
-    }
     const scope = compileScope(tree, files);
     if (scope) report.message += " " + scope;
     if (options.test) {
@@ -163,7 +156,7 @@ async function start(args, tree) {
   if (tool === "exec_command")
     return projectTool(tree, {tool,cmd:v.query,workdir:v.path}, {git});
   if (tool === "example") return example(v, args.network);
-  const index = await workspaceIndex();
+  const index = await workspaceIndex("", signal, tree);
   // The pinned SDK guide predates the standalone Rust command. Adapt its
   // usage examples without changing the SDK bytes or any project file.
   index.guide = index.guide.replaceAll("clpsi pside agent", "psidk agent");
@@ -256,7 +249,7 @@ async function catalog(index) {
   index.names = [...new Set([...index.names,...listed.keys()])].sort();
   index.more = more;
   index.lookup = (name, query, offset) => {
-    const id = String(name).replace(/^@/, "").toLowerCase().replace(/^profile$/, "profiles");
+    const id = String(name).replace(/^@/, "").toLowerCase();
     if (!names.has(id) && !listed.has(id)) throw Error("Account absent from the catalog.");
     const row = names.has(id) ? lookup(id,query,offset) : {account:id,items:[],matching:0,next:null};
     return {...row,source:index.status,listing:listed.get(id) || null};

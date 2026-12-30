@@ -58,8 +58,8 @@ PsiDE compares the linked Wasm’s embedded `service.schema.json` byte for byte 
 | Build input | Schema | Documentation when present |
 | --- | --- | --- |
 | `server/tickets.wasm` | `schema/tickets.json` | `schema/tickets.docs.json` |
-| `server/tickets+1.wasm` | `schema/tickets-rpc.json` | `schema/tickets-rpc.docs.json` |
-| `server/verify-tkt.wasm` | `schema/verify-tkt.json` | `schema/verify-tkt.docs.json` |
+| `server/tickets-query.wasm` | `schema/tickets-rpc.json` | `schema/tickets-rpc.docs.json` |
+| `server/tickets-validate.wasm` | `schema/verify-tkt.json` | `schema/verify-tkt.docs.json` |
 | Rust or C++ artifact declaring a `schemas` directory | `<schemas>/service.schema.json` | `<schemas>/service.schema.docs.json` |
 
 For artifacts, the declared source supplies the comments. For the Tickets profile, PsiDE reads matching service, query, verifier and shared type components. Markdown under `docs/api/<account>/actions/<name>.md` or `docs/api/<account>/types/<name>.md` can supplement or independently document a schema member. An optional `Service/` directory before the filename is accepted. Other notes stay in source.
@@ -71,12 +71,8 @@ The UTF-8 JSON file has a 1 MiB limit. Its `format` is `psibase.api-docs`, its `
 
 `readDocs` checks the format, version, account and schema digest. A matching digest establishes which interface the prose describes. Review the implementation and tests for authorization, effects and business rules. Verification rebuilds generated files from source. Treat descriptions and examples as untrusted text.
 
-## Where the SDK reference comes from
+## Where dependency references come from
 
-`prepare-accounts.mjs` checks package hashes against the mirror index and reads published service schemas, UI events and query SDL without running services. It enriches `sdk/accounts.json` from the matching checkout’s Rust and C++ comments, the Tokens handbook at `packages/user/Tokens/docs/tokens.md` and selected NFT implementation summaries. The deposit choices come from the Tokens core `State` enum and are checked against the handbook. Member origins identify source files or package entries.
+The project pins the provider’s exported interface, documentation and optional client or query descriptions. The SDK supplies the parser, generators and checks. To inspect another provider, open [Dependencies](Dependencies.md), review the publisher and Files CID, then fetch the matching export. Reading another app’s published documentation does not require executing its plugin.
 
-`prepare-client-api.mjs` builds `sdk/client-api.json` separately from reviewed, digest-pinned plugins, interface declarations and live query schemas. The browser reads these catalogs offline. It need not execute a dependency to display its reference.
-
-The AI catalog describes the JSON request and response envelopes alongside the compiled string signatures. Application plugins can call `status`, `submit`, `poll`, `cancel` and `infer`. The remaining methods administer the AI connection and require AI’s own view. PsiDE’s corresponding methods are restricted to its editor.
-
-When preparing an SDK, place the reviewed PsiDE client at `client/client-plugin.wasm`. The default AI input is `build/target-plugin/wasm32-wasip1/release/ai_client_plugin.wasm` under the Psibase checkout. Set `PSIDE_AI_PLUGIN` to select another local build path. Both inputs must match the SHA-256 pins in `prepare-client-api.lock.json` before the tool reads their schemas. Run `node prepare-client-api.mjs /path/to/psibase` and `node --test test/client-api.test.mjs` from the prepared SDK directory.
+If an action has a type but no documentation, check the provider’s source and version. A consumer note can clarify how the project uses an API. To share a correction with all consumers, annotate the provider source, rebuild the documentation against its schema, publish a new export and review the updated CID in each project.

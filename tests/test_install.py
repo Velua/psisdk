@@ -14,7 +14,6 @@ from unittest.mock import patch
 TOOLS = Path(__file__).resolve().parents[1] / "tools"
 sys.path.insert(0, str(TOOLS))
 import pack
-import examples
 
 
 class TestRelease(unittest.TestCase):
@@ -31,15 +30,18 @@ class TestRelease(unittest.TestCase):
                      "ide/sdk/cargo/crates", "ide/sdk/rust/rustc.wasm"):
             self.add(name)
         self.add("ide/sdk/cargo.lock")
-        self.add("ide/examples/tickets/pside.lock")
-        source = dict(repository=examples.REPOSITORY, commit="1" * 40,
-                      fingerprint=examples.fingerprint({"pside.lock": examples.digest(b"fixture")}))
-        catalog = [dict(folder="tickets", files=["pside.lock"], source=source)]
-        (self.tree / "ide/examples/index.json").write_text(json.dumps(catalog))
+        self.add("ide/examples/index.json")
+        (self.tree / "ide/examples/index.json").write_text("[]")
 
-    def test_no_pack_on_cache_drift(self):
-        self.add("ide/examples/tickets/unreviewed")
-        with self.assertRaisesRegex(ValueError, "pinned source"):
+    def test_no_bundled_examples(self):
+        self.add("ide/examples/demo/app.toml")
+        with self.assertRaisesRegex(ValueError, "Application examples"):
+            self.assemble()
+        self.assertFalse(self.dist.exists())
+
+    def test_no_application_binaries(self):
+        self.add("ide/sdk/unit-assets/library.wasm")
+        with self.assertRaisesRegex(ValueError, "application inputs"):
             self.assemble()
         self.assertFalse(self.dist.exists())
 

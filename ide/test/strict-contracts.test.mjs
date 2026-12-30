@@ -2,7 +2,9 @@ import { projectPlan } from "../app-plan.mjs";
 import { interfaceModules } from "../typed-interfaces.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { home, readTree } from "../host.mjs";
+import {consumer,withProviders} from "./fixture-providers.mjs";
+import {folderHandle,subtree} from "../provider-packages.mjs";
+import {pinInterface,writeLock} from "../interface-project.mjs";
 import { createProject } from "../project.mjs";
 import { checkTypes, languageSession } from "../typecheck.mjs";
 import { clientTypes } from "../typed-interfaces.mjs";
@@ -23,9 +25,9 @@ test("a strict template rejects a type error even when the JavaScript would be i
 });
 
 test("an agent sees the pinned token service and cannot omit payment details",async()=>{
-  const project=await readTree(home+"/examples/tickets");
+  const project=await pinInterface(await withProviders(new Map(),await consumer("tickets"),"tokens"),{account:"tokens",methods:["transfer"]});
   const path="ui/payment.ts";
-  // Use the real SDK contract, without executing a plugin or sending a transaction.
+  // Use the actual provider contract, without executing a plugin or sending a transaction.
   project.set("app.toml",bytes('account = "tickets"\n[pages]\nentry = ' + JSON.stringify(path)));
   const program = `import type { Service, Address, Quantity } from "@psibase/tokens";
 export function pay(tokens: Pick<Service,"transfer">, from: Address, to: Address, amount: Quantity) {
@@ -53,6 +55,10 @@ test("client declarations reject invalid wire names and compare with the built p
     ["deps/demo/client-api.json",bytes(JSON.stringify(schema))],
     ["ui/test.ts",bytes('import type {Methods} from "@psibase/demo"; const a: Methods["add"]["args"] = {name: 2};')],
   ]);
+  await assert.rejects(interfaceModules(project),/Pin deps/);
+  writeLock(project,{format:1,interfaces:{},libraries:{},packages:{"deps/demo":{
+    publisher:"demo",handle:await folderHandle(subtree(project,"deps/demo"))
+  }}});
   const checked=await checkTypes(project);
   assert.match(checked.message,/TS2322/);
   assert.throws(()=>clientTypes({methods:[{name:"bad();",args:[],result:"bool"}]}),/identifier/);

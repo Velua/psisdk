@@ -8,6 +8,8 @@ Read `app.toml` and `pside.lock` before editing. The root `app.toml` is the sing
 
 The SDK checks the lock before interpreting the layout. Its `handle` identifies exact content. Optional `locations` are retrieval hints. Use the same installed SDK profile in PsiDE and psidk. Resolve mismatches by installing the requested SDK or deliberately migrating and retesting. Never rewrite a digest, path or handle to bypass a mismatch.
 
+Read `dependencies.lock` before changing imports. Each package has a Files folder CID. Use verified exports under `deps/<account>` for contracts and headers, `libraries/<crate>` for Rust sources and `inputs/<name>` for fixtures and assets. For missing mounts use **Dependencies** in PsiDE or `psidk deps fetch` with an explicitly selected source and a fresh destination. Preserve the provider's exact bytes, including any embedded starter locks. A Git revision helps find the bytes. The CID verifies them. An import by name alone cannot select a provider. Keep provider edits in the provider repository and review a new pin before accepting a change. Check the target chain separately before deployment. Always use clean Verify to check reproducibility.
+
 For a multi-service project, follow the local Cargo dependency graph and the prepared SDK versions and features. Reuse service types via path dependencies. Keep each client library on the SDK's selected plugin runtime. Declare indexers such as `[index.1]` in the root manifest. Check typed service imports with the dependency tools against the intended providers. Preserve the reasons for client-only dependencies. Report an unavailable feature, library or provider mismatch instead of weakening checks.
 
 Use one explicit `<script type="module" src="/ui/approve.ts"></script>` in a secondary page such as `site/approve.html`. Check for its generated `site/approve.js`. Place browser worker sources under `ui/workers/`. Treat the signed-out preview as a UI check. Verify the built files, run the project's tests and check actual account and permission interactions separately.
@@ -29,7 +31,7 @@ Keep the generated Cargo manifests, lock and profile paths intact. Check each Ca
 | `ui/main.tsx`, `ui/index.html` | React entry and matching root element. Use a module script with source `/ui/main.tsx`. |
 | `ui/queries/*.graphql` | At least one selection against the client schema. Use unique filename stems. |
 
-Modules can be inline or use a relative `#[path = "..."]` next to the crate root. Use the dependencies add or update tool with a short `reason` for each external account. PsiDE writes this purpose under `[dependencies]` in `app.toml`. A pinned interface in `dependencies.lock` supplies types. Home and the target service authorize calls. Check SDK contracts with the dependencies tool. Keep generated schemas, Wasm, build scripts and compiled libraries out of source inputs.
+Modules can be inline or use a relative `#[path = "..."]` next to the crate root. Use the dependencies add or update tool with a short `reason` for each external account. PsiDE writes this purpose under `[dependencies]` in `app.toml`. A pinned interface in `dependencies.lock` supplies types. Home and the target service authorize calls. Check pinned contracts with the dependencies tool. Keep generated schemas, Wasm, build scripts and compiled libraries out of source inputs.
 
 ## Ledger, events and the two query roots
 

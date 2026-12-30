@@ -7,8 +7,7 @@ import {
   builtAccounts,
 } from "../account-api.mjs";
 import { projectInfo } from "../app-view.mjs";
-import { readTree } from "../host.mjs";
-import { fileURLToPath } from "node:url";
+import { consumer } from "./fixture-providers.mjs";
 const enc = (s) => new TextEncoder().encode(s);
 test("one project API per service even when exporting schema copies", () => {
   const schema = enc('{"schema":{"service":"tickets"}}');
@@ -32,16 +31,15 @@ test("one project API per service even when exporting schema copies", () => {
   }
 });
 test("Tickets combines component, policy and Cargo dependencies, excluding local implementations", async () => {
-  const files = await readTree(
-    fileURLToPath(new URL("../examples/tickets", import.meta.url)),
-  );
-  const { index, clients } = await apiCatalog();
+  const files = await consumer("tickets");
+  const { index, clients, issues } = await apiCatalog(files);
+  assert.deepEqual(issues, []);
   const rows = linkedAccounts(files, projectInfo(files).parts, index);
   assert.deepEqual(rows.map((r) => r.name).sort(), [
     "accounts",
     "appstore",
     "home",
-    "http",
+    "httpserver",
     "ipfs",
     "nft",
     "tokens",
@@ -53,9 +51,19 @@ test("Tickets combines component, policy and Cargo dependencies, excluding local
     const api = new Map(
       apiSections(index.accounts[name], clients.accounts[name]),
     );
-    assert(api.get("Actions")?.length, name);
-    assert(api.get("Client")?.length, name);
-    assert(api.get("Queries")?.length, name);
+    if (name === "appstore") {
+      // There is a Cargo hint, but this project doesn't lock the provider.
+      assert.equal(api.size, 0);
+    } else {
+      assert(api.get("Actions")?.length, name);
+      assert.equal(api.has("Client"), false);
+      assert.equal(index.accounts[name].handle,
+        JSON.parse(new TextDecoder().decode(files.get("dependencies.lock"))).packages["deps/" + name].handle);
+    }
+    if (name === "tokens") {
+      assert(api.get("Queries")?.length);
+      assert(api.get("Live queries")?.length);
+    }
   }
   assert(
     rows.find((r) => r.name === "nft").sources.includes("services/tickets.cpp"),

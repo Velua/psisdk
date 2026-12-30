@@ -16,7 +16,7 @@ import {
   volume,
 } from "../cargo-driver.mjs";
 import { validateCargo } from "../cargo.mjs";
-import { schemaPaths } from "../cargo-schema.mjs";
+import { schemaPaths } from "./fixture-service-schemas.mjs";
 import { buildWithArtifacts } from "../verify.mjs";
 const encode = (s) => new TextEncoder().encode(s);
 const json = (b) => JSON.parse(new TextDecoder().decode(b));
@@ -63,12 +63,16 @@ test("rustc sees only the selected dependency outputs and its own scratch direct
   assert.ok(fs.readFile("/out/other.wasm"));
 });
 
-test("the locked Cargo plan has seven local compilation units and no app binaries", async () => {
+test("the locked Cargo plan has seven application units plus source imports and no SDK app binaries", async () => {
   assert.equal(profile(files), "cargo");
   assert.equal(await checkSDK(files), json(files.get("pside.lock")).sdk);
   assert.equal(graph.incomplete, undefined);
   const plan = await resolveUnits(files, graph, tools);
-  assert.equal(plan.size, 7);
+  assert.equal([...plan.values()].filter(u=>u.role!=="library").length,7);
+  for (const name of ["tokens-client-api","nft-client-api","client-picture"]) {
+    assert.equal(plan.get(name)?.root,"libraries/"+name);
+    assert.equal(plan.get("tickets-client-plugin").externs[name.replaceAll("-","_")],"@"+name);
+  }
   const ready = new Set();
   for (const [name, unit] of plan) {
     for (const dep of unit.dependencies) assert(ready.has(dep));
@@ -78,7 +82,7 @@ test("the locked Cargo plan has seven local compilation units and no app binarie
   for (const part of graph.files) {
     assert.doesNotMatch(
       part.path,
-      /^\/work\/Tickets\/|^\/deps\/(?:lib)?(?:r_)?(?:tickets|verify_tkt)/,
+      /^\/work\/Tickets\/|^\/deps\/(?:lib)?(?:r_)?(?:tickets|verify_tkt|tokens_client_api|nft_client_api|client_picture)/,
     );
     assert.match(part.sha256, /^[0-9a-f]{64}$/);
   }
@@ -107,7 +111,7 @@ test("TOML, recipe conflicts and attempted build script injection fail before co
         '\nother="3"\n',
     ),
   );
-  await assert.rejects(resolveUnits(changed, graph, tools), /Manifest changed/);
+  await assert.rejects(resolveUnits(changed, graph, tools), /Unknown or ambiguous dependency other/);
   const removed = new Map(files);
   removed.delete("services/verify_tkt.rs");
   await assert.rejects(resolveUnits(removed, graph, tools), /Missing .*verify_tkt[.]rs/);

@@ -235,7 +235,7 @@ test("Tickets requires its source crate even when a prebuilt client is supplied"
   const app = await readTree(
     fileURLToPath(new URL("../examples/tickets/", import.meta.url)),
   );
-  assert.equal(projectPlan(app).manifest.cargo, "tickets-v2");
+  assert.equal(projectPlan(app).manifest.cargo, "service-v1");
   app.delete("client/tickets_plugin.rs");
   app.set("client/client-plugin.wasm", miniWasm);
   const report = await verifyBundle(withSource(app, new Map([["client/client-plugin.wasm", miniWasm]])));

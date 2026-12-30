@@ -1,18 +1,25 @@
 // These frontends ship separate ES modules or custom approval routes. The
 // SDK owns each recipe. No script or tool from the project runs at build time.
-const entries = new Map([
-  ["git", "ui/app.ts"], ["github", "ui/app.ts"],
-  ["appstore", "ui/src/main.tsx"], ["pside", "ui/desk.mts"]
-]);
 const decoder = new TextDecoder("utf8", {fatal:true});
 const encode = data => new TextEncoder().encode(JSON.stringify(data,null,2)+"\n");
 
-export function hostedUI(source,app) {
-  if (!source.has("appstore/developer.json") || !entries.has(app.account)) return false;
-  if (app.pages?.entry!==entries.get(app.account) || !source.has("ui/index.html") ||
+// Profiles only select built-in operations. A project can neither supply
+// a command nor substitute a compiler or a host-side module.
+export function hostedUI(source, app) {
+  if (!source.has("pages.json")) return false;
+  const recipe=JSON.parse(decoder.decode(source.get("pages.json")));
+  const switches=["offline","approval","sdk"];
+  if (recipe?.format!==1 || !["modules","bundle"].includes(recipe.layout) ||
+      Object.keys(recipe).some(k=>!["format","layout",...switches].includes(k)) ||
+      switches.some(k=>Object.hasOwn(recipe,k) && typeof recipe[k]!=="boolean") ||
+      (recipe.sdk && !recipe.offline) || (recipe.layout==="bundle" && recipe.offline) ||
+      (recipe.layout!=="bundle" && recipe.approval))
+    throw Error("Invalid or unsupported site recipe in pages.json.");
+  if (!app.pages?.entry?.startsWith("ui/") || !source.has(app.pages.entry) ||
+      !source.has("appstore/developer.json") || !source.has("ui/index.html") ||
       !app.units.some(u=>u.role==="plugin" && u.source==="client-plugin"))
-    throw Error("Expected a self-hosted module entry and client-plugin for "+app.account+".");
-  return true;
+    throw Error("A module site requires a UI entry, developer record and client plugin.");
+  return recipe;
 }
 
 function required(files,path) {
@@ -21,17 +28,18 @@ function required(files,path) {
   return value;
 }
 
-async function compiledAppStore(source,files,add,log) {
+async function compiledBundle(source,files,add,log,app,recipe) {
   const { compiledLiveSchema } = await import("../../app-live.mjs");
   const { buildAppStoreUI } = await import("../../appstore-web.mjs");
   const { emitModule } = await import("../../typecheck.mjs");
   const { binary,sdl } = await compiledLiveSchema(required(files,"client/client-plugin.wasm"));
   const published = required(source,"client-plugin/api/schema.bin");
   if (published.length!==binary.length || published.some((v,i)=>v!==binary[i]))
-    throw Error("App Store query schema differs from the compiled plugin. Refresh client-plugin/api/schema.bin.");
+    throw Error("Published live query schema differs from the compiled plugin. Refresh client-plugin/api/schema.bin.");
   add("schema/live.bin",binary);
   add("schema/live.graphql",sdl);
-  for (const [path,bytes] of await buildAppStoreUI(source,files,log)) add(path,bytes);
+  for (const [path,bytes] of await buildAppStoreUI(source,files,log,app)) add(path,bytes);
+  if (!recipe.approval) return;
   for (const name of ["approve.html","approve.css"])
     add("site/"+name,required(source,"approval/"+name));
   add("site/approve.js",await emitModule("approval/approve.ts",required(source,"approval/approve.ts")));
@@ -39,7 +47,7 @@ async function compiledAppStore(source,files,add,log) {
 
 // Plain modules are emitted under their project-relative ES import names.
 // Template files stay source data, even when the suffix is .ts.
-export async function emitHostedModules(source,account,add) {
+export async function emitHostedModules(source,recipe,add) {
   const { emitModule } = await import("../../typecheck.mjs");
   for (const name of [...source.keys()].sort()) {
     if (!name.startsWith("ui/")) continue;
@@ -47,7 +55,7 @@ export async function emitHostedModules(source,account,add) {
     const data=source.get(name);
     if (/^(?:sdk|units|__offline__)\//.test(path) || ["offline.js","_csp","_spa"].includes(path))
       throw Error("A project cannot override a generated SDK input "+name);
-    if (account==="pside" && /^(?:examples|templates)\//.test(path)) add("site/"+path,data);
+    if (recipe.sdk && /^(?:examples|templates)\//.test(path)) add("site/"+path,data);
     else if (/\.d\.[cm]?ts$/.test(path)) continue;
     else if (/\.(?:mts|tsx?)$/.test(path)) {
       const target=path.replace(/\.mts$/,".mjs").replace(/\.tsx?$/,".js");
@@ -58,7 +66,8 @@ export async function emitHostedModules(source,account,add) {
 
 export async function finishHostedUI(source,app,files,log=()=>{}) {
   const account=app.account;
-  if (!hostedUI(source,app)) return;
+  const recipe=hostedUI(source,app);
+  if (!recipe) return;
   const { releaseIdentity } = await import("../../release-git.mjs");
   const { pluginSchema,pssz,comments } = await import("../../client-schema.mjs");
   const text=path=>decoder.decode(required(source,path));
@@ -76,25 +85,25 @@ export async function finishHostedUI(source,app,files,log=()=>{}) {
   const sources=[...source.keys()].filter(p=>/^client-plugin\/(?:api\/)?src\/.+\.rs$/.test(p)).sort();
   add("schema/client.json",encode(client));
   add("schema/client-api.json",encode(pssz(client,comments(sources.map(text)))));
-  if (account==="appstore") return compiledAppStore(source,files,add,log);
-  await emitHostedModules(source,account,add);
+  if (recipe.layout==="bundle") return compiledBundle(source,files,add,log,app,recipe);
+  await emitHostedModules(source,recipe,add);
   const queries=[...source.keys()].filter(p=>/^client-plugin\/queries\/[a-z-]+\.graphql$/.test(p));
   if (queries.length!==1) throw Error("Expected one client plugin live query document.");
   const { liveArtifacts } = await import("../../app-live.mjs");
-  for (const [path,bytes] of await liveArtifacts(plugin,source.get(queries[0]),account!=="pside"))
+  for (const [path,bytes] of await liveArtifacts(plugin,source.get(queries[0]),!recipe.sdk))
     add(path,bytes);
-  if (account==="git") {
-    const { gitOffline } = await import("../../self-host.mjs");
+  if (recipe.offline && !recipe.sdk) {
+    const { offlineModules } = await import("../../self-host.mjs");
     add("site/icon.svg",required(source,"appstore/img/icon.svg"));
-    await gitOffline(files,text("offline-worker.js"),text("ui/index.html"),add);
+    await offlineModules(files,text("offline-worker.js"),text("ui/index.html"),add,account);
   }
-  if (account==="pside") {
+  if (recipe.sdk) {
     const { sdkAssets, ideOffline } = await import("../../self-assets.mjs");
     const { localInput } = await import("../../project.mjs");
     required(files,"cli/cli.wasm");
     for (const name of ["files-handle.wasm","reader.wasm"]) add("site/"+name,await localInput(name));
     const assets=await sdkAssets(files,add,log,emitUnitSDK);
-    refreshStarterLocks(files);
+    await refreshStarterCatalog(files);
     await ideOffline(files,text("offline-worker.js"),text("ui/index.html"),assets);
   }
   log("Built "+account+" UI and live queries from "+snapshot.tree);
@@ -145,4 +154,27 @@ export function refreshStarterLocks(files) {
     const lock=group==="units" ? "site/units/network/sdk/units.lock" : "site/sdk/"+group+".lock";
     files.set(path,required(files,lock));
   }
+}
+
+// The assembled SDK may have different locks to the builder. Describe the
+// hosted copy after re-locking, preserving the source snapshot and Git origin.
+export async function refreshStarterCatalog(files, fingerprint) {
+  refreshStarterLocks(files);
+  const index="site/examples/index.json";
+  if (!files.has(index)) return;
+  fingerprint ??= (await import("../../files.mjs")).fingerprint;
+  const catalog=JSON.parse(decoder.decode(files.get(index)));
+  const seen=new Set();
+  for (const item of catalog) {
+    if (!/^[A-Za-z0-9_-]+$/.test(item.folder) || seen.has(item.folder) || !Array.isArray(item.files))
+      throw Error("Invalid hosted starter catalog");
+    seen.add(item.folder);
+    const base="site/examples/"+item.folder+"/";
+    const copy=new Map(item.files.map(name => [name,required(files,base+name)]));
+    if (copy.size!==item.files.length || !copy.has("app.toml") ||
+        [...files.keys()].some(name=>name.startsWith(base) && !copy.has(name.slice(base.length))))
+      throw Error("Incomplete hosted starter catalog for "+item.folder);
+    item.source={...item.source, fingerprint:await fingerprint(copy)};
+  }
+  files.set(index,encode(catalog));
 }

@@ -52,11 +52,48 @@ pub(crate) fn site_sources(source: &str) -> Result<BTreeSet<String>> {
     Ok(sources)
 }
 
+struct ProviderPolicy {
+    csp: String,
+    settings: Vec<u8>,
+}
+
+impl ProviderPolicy {
+    fn new(network: Option<&str>, github: bool) -> Result<Self> {
+        let mut connect = "connect-src 'self'".to_owned();
+        let network = network.map(|address| -> Result<String> {
+            let url = reqwest::Url::parse(address).context("Expected a network origin")?;
+            let name = url.domain().context("Use a domain with service subdomains")?;
+            let origin = url.origin().ascii_serialization();
+            ensure!(
+                (url.scheme() == "https" || (url.scheme() == "http" && name == "localhost"))
+                    && url.port() != Some(0)
+                    && address.strip_suffix('/').unwrap_or(address).eq_ignore_ascii_case(&origin)
+                    && name.len() <= 248
+                    && name.split('.').all(|s| !s.is_empty() && s.len() <= 63 &&
+                        !s.starts_with('-') && !s.ends_with('-') &&
+                        s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')),
+                "Expected an HTTPS network origin or http://localhost:PORT, without a path or credentials"
+            );
+            let host = origin.split_once("://").context("Invalid network origin")?.1;
+            connect.push_str(&format!(" {}://ipfs.{host}", url.scheme()));
+            Ok(origin)
+        }).transpose()?;
+        if github {
+            connect.push_str(" https://api.github.com https://raw.githubusercontent.com");
+        }
+        Ok(Self {
+            csp: CSP.replacen("connect-src 'self'", &connect, 1),
+            settings: serde_json::to_vec(&serde_json::json!({"network":network,"github":github}))?,
+        })
+    }
+}
+
 struct Site {
     ide: PathBuf,
     host: String,
     sources: BTreeSet<String>,
     tests: bool,
+    providers: ProviderPolicy,
 }
 
 impl Site {
@@ -65,6 +102,9 @@ impl Site {
             && let Some(bytes) = crate::browser_cmd::asset(key)
         {
             return Some((mime(key), bytes.to_vec()));
+        }
+        if key == "provider-policy.json" && !self.tests {
+            return Some(("application/json", self.providers.settings.clone()));
         }
         if matches!(key, "target.json" | "ai/session") {
             return Some(("application/json", b"null\n".to_vec()));
@@ -113,11 +153,12 @@ impl Site {
             },
             None => ("403 Forbidden", "text/plain", Vec::new(), false),
         };
+        let policy = &self.providers.csp;
         write!(
             stream,
             "HTTP/1.1 {status}\r\n\
             Content-Type: {mime}\r\nContent-Length: {}\r\n\
-            Content-Security-Policy: {CSP}\r\n\
+            Content-Security-Policy: {policy}\r\n\
             X-Content-Type-Options: nosniff\r\n\
             X-Frame-Options: DENY\r\n\
             Cross-Origin-Resource-Policy: same-origin\r\n\
@@ -180,7 +221,8 @@ fn request<'a>(raw: &'a str, host: &str) -> Option<(&'a str, bool)> {
     found_host.then_some((key, head))
 }
 
-pub fn serve(ide: &Path, port: u16) -> Result<()> {
+pub fn serve(ide: &Path, port: u16, network: Option<&str>, github: bool) -> Result<()> {
+    let providers = ProviderPolicy::new(network, github)?;
     let sources = site_sources(std::str::from_utf8(&crate::sdk_read(
         ide,
         "site-sources.mjs",
@@ -192,6 +234,7 @@ pub fn serve(ide: &Path, port: u16) -> Result<()> {
         host: listener.local_addr()?.to_string(),
         sources,
         tests: false,
+        providers,
     };
     println!("PsiDE  http://{}/", site.host);
     println!("Local editing, builds and tests only. Signing and deployment are disabled.");
@@ -226,6 +269,7 @@ impl TestSite {
             ide: ide.to_owned(),
             host: listener.local_addr()?.to_string(),
             tests: true,
+            providers: ProviderPolicy::new(None, false)?,
             sources: site_sources(std::str::from_utf8(&crate::sdk_read(
                 ide,
                 "site-sources.mjs",
@@ -273,6 +317,33 @@ mod tests {
 
     const HOST: &str = "127.0.0.1:4184";
 
+    #[test]
+    fn provider_connections_are_opt_in() -> Result<()> {
+        assert_eq!(ProviderPolicy::new(None, false)?.csp, CSP);
+        let local = ProviderPolicy::new(Some("http://localhost:49651"), false)?;
+        assert!(
+            local
+                .csp
+                .contains("connect-src 'self' http://ipfs.localhost:49651;")
+        );
+        let remote = ProviderPolicy::new(Some("https://files.example/"), true)?;
+        assert!(remote.csp.contains("connect-src 'self' https://ipfs.files.example https://api.github.com https://raw.githubusercontent.com;"));
+        let public = ProviderPolicy::new(None, true)?;
+        assert!(!public.csp.contains("ipfs."));
+        for value in [
+            "http://example.org",
+            "https://a@host",
+            "https://name/path",
+            "https://name?arg",
+            "https://name#fragment",
+            "https://*.example.org",
+            "http://localhost:1234;",
+            "https://127.0.0.1",
+        ] {
+            assert!(ProviderPolicy::new(Some(value), false).is_err(), "{value}");
+        }
+        Ok(())
+    }
     #[test]
     fn browser_requests_and_mime_types() {
         assert_eq!(
@@ -363,6 +434,7 @@ mod tests {
             ide: PathBuf::from("."),
             host: HOST.into(),
             tests: false,
+            providers: ProviderPolicy::new(None, false)?,
             sources: site_sources(
                 "export const siteSources = [\n // modules\n \"index.html\", \"desk.mjs\",\n];",
             )?,
