@@ -386,26 +386,32 @@ impl Session {
         if op == 13 {
             return finality::inspect(&self.input);
         }
-        if op == 10 {
+        // 10 audits every detached signature. 21 authenticates linked
+        // ranges, checking all changes and the final commitment of each range.
+        if op == 10 || op == 21 {
             if self.input.len() != 96 || self.verifier.is_some() {
                 return Err("Expected genesis, policy and finalized anchor".into());
             }
             let chain = self.input[..32].try_into().unwrap();
             let policy = self.input[32..64].try_into().unwrap();
             let anchor = self.input[64..].try_into().unwrap();
-            self.verifier = Some(match &self.replay {
+            let mut verifier = match &self.replay {
                 None if chain == anchor => finality::Verifier::new(chain, policy)?,
                 Some(r) if chain == r.chain => finality::Verifier::resume(r, policy, anchor)?,
                 _ => return Err("Unexpected chain or anchor".into()),
-            });
+            };
+            if op == 21 {
+                verifier.authenticate_ranges();
+            }
+            self.verifier = Some(verifier);
             return Ok(Value::Null);
         }
         if op == 17 {
             return Ok(json!(self
                 .verifier
-                .as_ref()
+                .as_mut()
                 .ok_or("No header verifier")?
-                .advanced()));
+                .advanced()?));
         }
         if op == 18 {
             self.verifier.take().ok_or("No header verifier")?;

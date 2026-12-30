@@ -99,9 +99,9 @@ const first = direct[0], last = direct.at(-1);
 const carriers = new Set(handoffs.map(h => h.end.height));
 if (mode === "--rotation") assert(handoffs.length, "Expected BFT producer rotation");
 
-function before(target) {
+function before(target, opcode = 10) {
     const w = worker();
-    w(10, Buffer.concat(pins));
+    w(opcode, Buffer.concat(pins));
     for (const r of rows) {
         if (r.height === target.height) return w;
         w(11, carriers.has(r.height) ? r.wire : pack({...r.packet, commits: null}));
@@ -139,6 +139,13 @@ assert.equal(complete(17), true);
 const chain = complete(12);
 assert.equal(chain.witnessId, rows.at(-1).id);
 assert.equal(chain.id, row(chain.height).id);
+// Both validation paths must select the same certified block, signer sets
+// and handoff. Exercise both explicit range sealing and direct finish.
+const linked = worker();
+linked(21, Buffer.concat(pins));
+for (const r of rows) linked(11, r.wire);
+assert.equal(linked(17), true);
+assert.deepEqual(linked(12), chain);
 const endProof = checkTip(last);
 if (last === rows.at(-1)) assert.deepEqual(chain, endProof);
 const noProof = before(last);
@@ -150,6 +157,12 @@ function reject(name, target, edits, pattern) {
     const data = pack({...target.packet, ...edits});
     assert.throws(() => w(11, data), pattern, name);
     assert.throws(() => w(12), /No header verifier/, name);
+    const range = before(target, 21);
+    assert.throws(() => {
+        range(11, data);
+        range(17);
+    }, pattern, name + " in linked range");
+    assert.throws(() => range(12), /No header verifier/);
     rejected.push(name);
 }
 const flip = bytes => {
@@ -157,6 +170,10 @@ const flip = bytes => {
     result[result.length - 1] ^= 1;
     return result;
 };
+// A missing interior header breaks the ancestry before the endpoint.
+const gap = before(first, 21);
+assert.throws(() => gap(11, row(first.height + 1).wire), /extend verified chain/);
+assert.throws(() => gap(12), /No header verifier/);
 const commits = first.packet.commits;
 assert(commits.length >= 2);
 reject("bad producer signature", first, {signature: flip(first.packet.signature)}, /signature invalid/);
@@ -167,12 +184,50 @@ reject("wrong block", first, {num: first.height + 1}, /Missing ancestor|out of r
 reject("old votes", last, {commits}, /signature invalid|Not a valid producer/);
 for (const {start, end} of handoffs) {
     const proof = checkTip(end);
+    const badStart = before(start, 21);
+    assert.throws(() => badStart(11, pack({...start.packet, signature:flip(start.packet.signature)})),
+        /signature invalid/);
+    const badEnd = before(end, 21);
+    assert.throws(() => badEnd(11, pack({...end.packet, signature:flip(end.packet.signature)})),
+        /signature invalid/);
+    // A legal earlier joint certificate in the end header proves only
+    // its named block. A later final block must confirm the handoff.
+    if (start.height < end.height && start.proof?.next && start.proof.for === start.height &&
+        start.height >= end.commit) {
+        const earlier = pack({...end.packet, num:start.height, commits:start.packet.commits,
+            next:start.packet.next});
+        const carried = before(end, 21);
+        carried(11, earlier);
+        const indirect = carried(12);
+        assert.equal(indirect.id, start.id);
+        assert.equal(indirect.witnessId, end.id);
+        assert.notEqual(indirect.handoff?.id, start.id);
+        if (row(end.height + 1)?.proof?.for === end.height + 1) {
+            const extension = before(end, 21);
+            extension(11, earlier);
+            extension(11, row(end.height + 1).wire);
+            assert.equal(extension(12).handoff.id, start.id);
+        }
+    }
     assert.deepEqual([...proof.nextProducers].sort(), [...start.set].sort());
     reject("missing transition proof", end, {commits: null}, /Missing BFT proof/);
     reject("missing next quorum", end, {next: null}, /nextCommits required/);
     reject("insufficient next quorum", end, {next: end.packet.next.slice(0, 1)}, /Not enough confirmations/);
     reject("bad next signature", end, {next: [flip(end.packet.next[0]), ...end.packet.next.slice(1)]},
         /signature invalid/);
+}
+// With no proof for the scanned tail, report the actual earlier
+// authenticated carrier rather than the most recently fetched header.
+if (last.height > first.height + 1 && !carriers.has(last.height)) {
+    const sparse = worker();
+    sparse(21, Buffer.concat(pins));
+    for (const r of rows) {
+        sparse(11, r === last ? pack({...r.packet,commits:null}) : r.wire);
+        if (r === last) break;
+    }
+    const prior = sparse(12);
+    assert(prior.height < last.height && prior.witnessHeight < last.height);
+    assert.equal(prior.witnessId, row(prior.witnessHeight).id);
 }
 if (handoffs.length) {
     const {start, end} = handoffs.at(-1);

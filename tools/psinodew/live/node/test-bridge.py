@@ -79,6 +79,21 @@ class Live(unittest.TestCase):
         ]:
             with self.subTest(stream=stream):
                 status, raw = self.byte_get(f"/sync/{stream}/2/{last-1}")
+                if stream == "delta" and status == 410:
+                    # A long-running producer may have compacted the genesis
+                    # delta. Confirm that directly and compare a retained tail.
+                    with self.assertRaises(bridge.DeltaUnavailable):
+                        bridge.get(args, "state-delta/2")
+                    first = bridge.height(args) - 3
+                    status, raw = self.byte_get(f"/sync/delta/{first}/2")
+                    self.assertEqual(status, 200)
+                    expected = bytearray()
+                    for height in range(first, first + 2):
+                        part = bridge.get(args, f"state-delta/{height}")
+                        expected.extend(struct.pack("<I", len(part)))
+                        expected.extend(part)
+                    self.assertEqual(raw, expected)
+                    continue
                 self.assertEqual(status, 200)
                 offset = 0
                 for i in range(2, last+1):

@@ -12,7 +12,7 @@
 <small id="live-rule"></small>
 <button id="live-toggle" class="run">Pause sync</button>
 <details><summary>About this connection</summary>
-<p>This device verifies producer signatures against the pinned chain. Under BFT, a block needs a quorum of signed commits. A change of producers requires approval by both groups. Under CFT the signed commit height supplies finality. A provider can delay or withhold newer blocks.</p>
+<p>This device checks every header link. During catch-up, one verified commit covers earlier blocks in the same chain. Producer changes are checked separately. BFT requires a quorum from each active group. CFT uses the producer’s signed commit height. A provider can delay or withhold newer blocks.</p>
 <p>Each mode has its own saved history in IndexedDB. Closing the window pauses work. Browser storage can be evicted.</p>
 </details>
 </aside>

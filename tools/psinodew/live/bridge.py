@@ -2,7 +2,7 @@
 """Loopback-only adapter from a private psinode socket to the installed web client."""
 import argparse
 import hashlib
-from http.client import HTTPConnection
+from http.client import HTTPConnection, HTTPException
 from http.server import ThreadingHTTPServer
 import json
 from pathlib import Path
@@ -37,19 +37,26 @@ class Local(HTTPConnection):
         self.sock.connect(self.path)
 
 
+def read_record(conn, path, limit):
+    response = conn.getresponse()
+    if response.status == 404 and re.fullmatch(r"state-delta/[0-9]+", path):
+        raise DeltaUnavailable()
+    if response.status != 200:
+        raise ValueError("Unavailable native record")
+    size = response.length
+    if size is not None and not 0 < size <= limit:
+        raise ValueError("Invalid native record size")
+    data = response.read(limit + 1)
+    if not 0 < len(data) <= limit or (size is not None and len(data) != size):
+        raise ValueError("Invalid native record size")
+    return data
+
+
 def get(node, path, limit=LIMIT):
     conn = Local(node)
     try:
         conn.request("GET", ADMIN + path, headers={"Connection":"close","Accept-Encoding":"identity"})
-        response = conn.getresponse()
-        if response.status == 404 and re.fullmatch(r"state-delta/[0-9]+",path):
-            raise DeltaUnavailable()
-        if response.status != 200:
-            raise ValueError("Unavailable native record")
-        data = response.read(limit + 1)
-        if not 0 < len(data) <= limit:
-            raise ValueError("Invalid native record size")
-        return data
+        return read_record(conn, path, limit)
     finally:
         conn.close()
 
@@ -80,19 +87,36 @@ def batch(node,kind,first,count):
         raise ValueError("Invalid range")
     if kind=="headers":
         return get(node,f"state-delta/{first}/signed-headers/{count}")
-    # Bound memory even during a busy genesis. A successful response may
-    # contain a shorter prefix, with only complete frames.
-    data=bytearray()
-    for n in range(first,first+count):
-        suffix = "/signed-block" if kind=="blocks" else ""
-        part = get(node,f"state-delta/{n}{suffix}",LIMIT-4)
-        if len(data)+4+len(part)>LIMIT:
-            break
-        data.extend(struct.pack("<I",len(part)))
-        data.extend(part)
-        if len(data)>=8<<20:
-            break
-    return data
+    # Keep one request ahead on a second local connection. Read each
+    # response in order so the next record never needs its own body buffer.
+    # The sockets are private to this batch, even on a short response.
+    suffix = "/signed-block" if kind=="blocks" else ""
+    data = bytearray()
+    lanes = [Local(node) for _ in range(min(2, count))]
+
+    def send(i):
+        path = f"state-delta/{first+i}{suffix}"
+        lanes[i % len(lanes)].request("GET", ADMIN + path, headers={"Accept-Encoding":"identity"})
+
+    try:
+        for i in range(len(lanes)):
+            send(i)
+        for i in range(count):
+            conn = lanes[i % len(lanes)]
+            part = read_record(conn, f"state-delta/{first+i}{suffix}", LIMIT-4)
+            if len(data)+4+len(part)>LIMIT:
+                break
+            data.extend(struct.pack("<I",len(part)))
+            data.extend(part)
+            del part
+            if len(data)>=8<<20:
+                break
+            if i + len(lanes) < count:
+                send(i + len(lanes))
+        return data
+    finally:
+        for conn in lanes:
+            conn.close()
 
 
 class Follower(App):
@@ -133,7 +157,7 @@ class Follower(App):
             self.send_error(410,"Try signed block replay")
         except (BrokenPipeError,ConnectionResetError):
             pass
-        except (OSError,ValueError,KeyError,TypeError):
+        except (OSError,HTTPException,ValueError,KeyError,TypeError):
             self.send_error(502,"Native record unavailable")
         finally:
             self.server.slots.release()

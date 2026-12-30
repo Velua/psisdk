@@ -24,6 +24,7 @@ const server=createServer(async (req,res)=>{
         }
         const actual=await fetch(new URL(path,site),{redirect:"error"});
         if (actual.status===410 && path.startsWith("/sync/delta/")) {
+            requests.push({path,status:410});
             res.writeHead(410).end();
             return;
         }
@@ -32,7 +33,7 @@ const server=createServer(async (req,res)=>{
         if (path.startsWith("/sync/")) requests.push({path,bytes:data.length});
         if (damage==="signature" && path.startsWith("/sync/headers/")) data[data.length-1]^=1;
         if (damage==="frame" && path.startsWith("/sync/headers/")) data.writeUInt32LE(0);
-        if (damage==="delta" && path.startsWith("/sync/delta/")) data[data.length-1]^=1;
+        if (damage==="delta" && (path.startsWith("/sync/delta/") || path.startsWith("/sync/blocks/"))) data[data.length-1]^=1;
         res.writeHead(200,{"Content-Type":actual.headers.get("content-type"),"Content-Length":data.length});
         res.end(data);
     } catch(e) { console.error(e);res.writeHead(502).end(); }

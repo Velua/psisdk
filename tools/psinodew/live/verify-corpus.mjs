@@ -56,6 +56,19 @@ for (const [name, height] of [["signed", 4], ["proofs", 9]]) {
     const raw = [];
     for (const b of blocks) raw[b.number] = fresh(11, packet(b.number));
     const proof = fresh(12);
+    const range = worker();
+    range(21, chainId, policy, chainId);
+    for (const b of blocks) range(11, packet(b.number));
+    assert.deepEqual(range(12), proof);
+    const last = worker();
+    last(21, chainId, policy, chainId);
+    for (const b of blocks) {
+        if (b.number === height + 1) break;
+        last(11, packet(b.number));
+    }
+    const invalid = Buffer.from(packet(height + 1));
+    invalid[invalid.length - 1] ^= 1;
+    assert.throws(() => { last(11, invalid); last(12); }, /signature invalid/);
     assert.equal(proof.height, height);
     assert.equal(proof.id, at(height).id);
     assert.equal(proof.witnessHeight, height + 1);
@@ -102,6 +115,11 @@ for (const [name, height] of [["signed", 4], ["proofs", 9]]) {
         assert.throws(() => retired(11, packet(9, "badOldKey")), /signature invalid/);
     }
 
+    const resumedRange = recover();
+    resumedRange(21, chainId, policy, anchor);
+    for (let n = prior; n <= height + 1; ++n) resumedRange(11, packet(n));
+    assert.equal(resumedRange(17), true);
+    assert.deepEqual(resumedRange(12), proof);
     const resumed = recover();
     resumed(10, chainId, policy, anchor);
     for (let n = prior; n <= height + 1; ++n) resumed(11, packet(n));

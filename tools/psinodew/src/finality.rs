@@ -59,6 +59,7 @@ pub(super) fn inspect(genesis: &[u8]) -> Result<Value> {
     }))
 }
 
+#[derive(Clone)]
 struct Pending {
     id: Checksum256,
     state_hash: Checksum256,
@@ -77,7 +78,20 @@ impl From<&BlockHeaderState> for Pending {
     }
 }
 
+// One provisional endpoint, even when the server sends a proof for every
+// block. Keep its own parent and committed block: the latter can be older
+// than the carrier and may leave the rolling commit window before flush.
+struct Endpoint {
+    parent: BlockHeaderState,
+    carrier: BlockHeaderState,
+    signature: Vec<u8>,
+    committed: Pending,
+    certificate: Option<Vec<u8>>,
+}
+
 struct Witness {
+    carrier: Checksum256,
+    author: AccountNumber,
     id: Checksum256,
     producers: Rc<ProducerSet>,
     signers: Vec<AccountNumber>,
@@ -114,6 +128,8 @@ pub(super) struct Verifier {
     expected_delta: Option<StateDeltaRef>,
     pending: VecDeque<Pending>,
     finalized: Option<Witness>,
+    linked: bool,
+    endpoint: Option<Endpoint>,
     // Publish a handoff only after the carrier itself has become final.
     handoffs: VecDeque<(u32, Value)>,
     failed: bool,
@@ -148,6 +164,8 @@ impl Verifier {
             expected_delta: None,
             pending: VecDeque::new(),
             finalized: None,
+            linked: false,
+            endpoint: None,
             handoffs: VecDeque::new(),
             failed: false,
         })
@@ -192,9 +210,15 @@ impl Verifier {
             expected_delta: Some(reference),
             pending: VecDeque::from([Pending::from(&r.prev)]),
             finalized: None,
+            linked: false,
+            endpoint: None,
             handoffs: VecDeque::new(),
             failed: false,
         })
+    }
+
+    pub(super) fn authenticate_ranges(&mut self) {
+        self.linked = true;
     }
 
     pub(super) fn push(&mut self, bytes: &[u8]) -> Result<()> {
@@ -257,19 +281,31 @@ impl Verifier {
             blockId: id,
             header: signed.block.header,
         };
-        validate_block_signature(&self.system, &self.prev, &info, &signed.signature)
-            .map_err(msg)?;
+        // The announcement supplies the next verifier code. Authenticate it
+        // under the *previous* authority before loading any of those bytes.
+        let announcement = info.header.newConsensus.is_some();
+        if !self.linked || announcement {
+            validate_block_signature(&self.system, &self.prev, &info, &signed.signature)
+                .map_err(msg)?;
+        }
         let next = BlockHeaderState::next(&self.system, &self.writer, &self.prev, info, None)
             .map_err(msg)?;
-        let consensus = JointConsensus {
-            current: next.producers.consensus.clone(),
-            next: next.next_producers.as_ref().map(|set| PendingConsensus {
-                consensus: set.consensus.clone(),
-                blockNum: next.next_producers_block_num,
-            }),
-        };
         let h = &next.info.header;
-        if h.consensusState != psibase::sha256(&psio::to_pssz(&consensus)) {
+        let expected =
+            if announcement || self.prev.ends_joint_consensus() || self.expected_delta.is_some() {
+                let consensus = JointConsensus {
+                    current: next.producers.consensus.clone(),
+                    next: next.next_producers.as_ref().map(|set| PendingConsensus {
+                        consensus: set.consensus.clone(),
+                        blockNum: next.next_producers_block_num,
+                    }),
+                };
+                psibase::sha256(&psio::to_pssz(&consensus))
+            } else {
+                // BlockHeaderState::next shares both sets until a boundary.
+                self.prev.info.header.consensusState
+            };
+        if h.consensusState != expected {
             return Err("Signed header consensus commitment mismatch".into());
         }
         if h.blockNum > 2 && (h.commitNum == h.blockNum) != next.single_producer() {
@@ -287,25 +323,61 @@ impl Verifier {
         {
             self.pending.pop_front();
         }
-        if bft {
-            if let Some(aux) = &signed.auxConsensusData {
-                self.confirm(&next, aux)?;
+        let boundary = next.ends_joint_consensus();
+        if self.linked && boundary && !announcement {
+            validate_block_signature(&self.system, &self.prev, &next.info, &signed.signature)
+                .map_err(msg)?;
+        }
+        let certificate = signed.auxConsensusData;
+        let committed = if bft {
+            if let Some(aux) = &certificate {
+                let (num, _, _) = native_bft::confirm_counts(aux).map_err(msg)?;
+                let held = self
+                    .pending
+                    .iter()
+                    .find(|block| get_block_num(&block.id) == num);
+                // A resumed follower need not reconstruct confirmations older
+                // than its trusted prefix. Never omit a mandatory joint proof.
+                if self.linked && !boundary && num <= get_block_num(&self.anchor) {
+                    None
+                } else {
+                    Some(held.ok_or("Missing ancestor for BFT commit")?.clone())
+                }
             } else if next.needs_irreversible_signature() {
                 return Err("Missing BFT proof at the end of a producer change".into());
+            } else {
+                None
             }
-        } else if signed.auxConsensusData.is_some() {
+        } else if certificate.is_some() {
             return Err("Unexpected consensus data under CFT".into());
-        } else if h.blockNum > 2 {
-            if let Some(committed) = self
-                .pending
+        } else {
+            self.pending
                 .front()
-                .filter(|b| get_block_num(&b.id) == h.commitNum)
+                .filter(|b| h.blockNum > 2 && get_block_num(&b.id) == h.commitNum)
+                .cloned()
+        };
+        if let Some(held) = committed {
+            if !self.linked || boundary || announcement {
+                // A handoff cannot defer authorization to the committee it installs.
+                self.certify(&next, &held, certificate.as_deref())?;
+                if self
+                    .endpoint
+                    .as_ref()
+                    .is_some_and(|e| get_block_num(&e.committed.id) <= get_block_num(&held.id))
+                {
+                    self.endpoint = None;
+                }
+            } else if self
+                .endpoint
+                .as_ref()
+                .is_none_or(|e| get_block_num(&e.committed.id) <= get_block_num(&held.id))
             {
-                self.record(Witness {
-                    id: committed.id,
-                    producers: next.producers.clone(),
-                    signers: vec![h.producer],
-                    next: None,
+                self.endpoint = Some(Endpoint {
+                    parent: self.prev.clone(),
+                    carrier: next.clone(),
+                    signature: signed.signature,
+                    committed: held,
+                    certificate,
                 });
             }
         }
@@ -328,13 +400,36 @@ impl Verifier {
         }
     }
 
-    fn confirm(&mut self, carrier: &BlockHeaderState, aux: &[u8]) -> Result<()> {
-        let (num, _, _) = native_bft::confirm_counts(aux).map_err(msg)?;
-        let held = self
-            .pending
-            .iter()
-            .find(|block| get_block_num(&block.id) == num)
-            .ok_or("Missing ancestor for BFT commit")?;
+    // A provisional endpoint never reaches finish(), the state engine or
+    // durable storage without the producer signature and (for BFT) quorum.
+    fn flush(&mut self) -> Result<()> {
+        if let Some(e) = self.endpoint.take() {
+            validate_block_signature(&self.system, &e.parent, &e.carrier.info, &e.signature)
+                .map_err(msg)?;
+            self.certify(&e.carrier, &e.committed, e.certificate.as_deref())?;
+        }
+        Ok(())
+    }
+
+    fn certify(
+        &mut self,
+        carrier: &BlockHeaderState,
+        held: &Pending,
+        certificate: Option<&[u8]>,
+    ) -> Result<()> {
+        let num = get_block_num(&held.id);
+        if carrier.producers.algorithm == ConsensusAlgorithm::Cft {
+            self.record(Witness {
+                carrier: *carrier.block_id(),
+                author: carrier.info.header.producer,
+                id: held.id,
+                producers: carrier.producers.clone(),
+                signers: vec![carrier.info.header.producer],
+                next: None,
+            });
+            return Ok(());
+        }
+        let aux = certificate.ok_or("Missing BFT certificate")?;
         let h = &carrier.info.header;
         if carrier.needs_irreversible_signature() && held.state_hash != h.consensusState {
             return Err("BFT proof belongs to a different producer change".into());
@@ -380,6 +475,8 @@ impl Verifier {
             })));
         }
         self.record(Witness {
+            carrier: *carrier.block_id(),
+            author: carrier.info.header.producer,
             id: held.id,
             producers: held.producers.clone(),
             signers: signers(&proof.commits)?,
@@ -390,15 +487,17 @@ impl Verifier {
 
     // A network hint may be newer than every available certificate.
     // Preserve the streaming verifier across ranges that contain no proof.
-    pub(super) fn advanced(&self) -> bool {
-        !self.failed
+    pub(super) fn advanced(&mut self) -> Result<bool> {
+        self.flush()?;
+        Ok(!self.failed
             && self
                 .finalized
                 .as_ref()
-                .is_some_and(|proof| get_block_num(&proof.id) > get_block_num(&self.anchor))
+                .is_some_and(|proof| get_block_num(&proof.id) > get_block_num(&self.anchor)))
     }
 
-    pub(super) fn finish(&self) -> Result<Value> {
+    pub(super) fn finish(&mut self) -> Result<Value> {
+        self.flush()?;
         if self.failed {
             return Err("Finality verification failed previously".into());
         }
@@ -416,13 +515,12 @@ impl Verifier {
         if height < get_block_num(&self.anchor) {
             return Err("Finality would roll back a verified anchor".into());
         }
-        let h = &self.prev.info.header;
         let bft = proof.producers.algorithm == ConsensusAlgorithm::Bft;
         let mut result = json!({
             "chainId": hex(&self.chain), "policy": hex(&self.policy),
             "consensus": if bft { "bft" } else { "cft" }, "height": height, "id": hex(&proof.id),
-            "witnessHeight": h.blockNum, "witnessId": hex(self.prev.block_id()),
-            "producer": h.producer.to_string(), "producers": names(&proof.producers),
+            "witnessHeight": get_block_num(&proof.carrier), "witnessId": hex(&proof.carrier),
+            "producer": proof.author.to_string(), "producers": names(&proof.producers),
             "signers": proof.signers.iter().map(ToString::to_string).collect::<Vec<_>>(),
             "required": if bft { proof.producers.threshold() } else { 1 }
         });

@@ -86,12 +86,16 @@ async function advance(config,store,invoke,hint,report) {
     // become the target for the state engine.
     const trust=new Uint8Array(96);
     trust.set(idBytes(chain)); trust.set(idBytes(policy),32); trust.set(idBytes(anchor),64);
-    invoke(10,trust);
+    // Range validation still verifies every hash link. Native execution
+    // independently checks each block signature in both replay modes.
+    invoke(21,trust);
     const headers=new Map();
     let bytes=0,retained=0,target=after;
     for (;;) {
         const first=target+1;
-        target=Math.min(hint,target+320);
+        // Amortize finality and checkpoint costs across multiple wire
+        // requests. Keep execution batches small for interruption recovery.
+        target=Math.min(hint,target+(deltaOnly?2048:320));
         for await (const [n,signed] of frames(base,"headers",first,target)) {
             const stripped=invoke(11,signed);
             if (deltaOnly && n>after+1) {
@@ -109,7 +113,8 @@ async function advance(config,store,invoke,hint,report) {
         }
     }
     const proof=invoke(12);
-    if (proof.witnessHeight!==target || proof.chainId!==chain || proof.policy!==policy ||
+    if (proof.witnessHeight>target || proof.witnessHeight<proof.height ||
+        proof.chainId!==chain || proof.policy!==policy ||
         proof.height>target || proof.height<=oldFinal || proof.height<3) throw Error("Unexpected finality witness");
     const tip=proof.id, through=deltaOnly?proof.height-1:1;
     const end=deltaOnly?through:proof.height;
