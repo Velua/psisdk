@@ -8,7 +8,7 @@ import subprocess
 import sys
 
 HERE = Path(__file__).resolve().parent
-PIN = 'becb3265e6d1c9854b3ae8d80a005c6088356b3d'
+PIN = '7bcb9f233ad3e6ac648e6627c89936587731245c'
 source, out = (Path(p).resolve() for p in sys.argv[1:])
 PSIO = 'c9504032f069cdb49c6d6b7f6cf6a7add4a0413d'
 native = out / 'psinode-native/src'
@@ -124,16 +124,6 @@ for path in native.rglob('*.rs'):
 shutil.copyfile(HERE/'portable/platform.rs',native/'platform.rs')
 with (native/'lib.rs').open('a') as f:
     f.write('\npub mod platform;\n')
-
-# These RPC types are omitted from psibase on wasm. Keep the native refusal wire fields.
-rpc = (source/'rust/psibase/src/rpc.rs').read_text()
-for name in ['PushRefusal', 'PushRefusalError']:
-    start = rpc.index('pub struct '+name+' {')
-    with (native/'error.rs').open('a') as f:
-        f.write('\n#[derive(serde::Serialize)]\n'+rpc[start:rpc.index('\n}',start)+2]+'\n')
-    patch('error.rs', 'psibase::'+name+' {', name+' {')
-with (native.parent/'Cargo.toml').open('a') as f:
-    f.write('serde={version="1",features=["derive"]}\n')
 
 # Drain completed logs inline at the same barrier where native waits for a worker.
 # Keep the node's write log, make(), reference checks and apply unchanged.

@@ -2,6 +2,7 @@ pub mod config;
 mod error;
 mod host;
 mod meter;
+pub mod stack_meter;
 mod runtime;
 pub use crate::admission::{Scope, VmOptions};
 pub use config::{

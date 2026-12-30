@@ -3,6 +3,7 @@
 use super::*;
 use k256::ecdsa::{signature::hazmat::PrehashSigner, Signature, SigningKey};
 use psibase::{services::accounts::NewAccountMode, Claim, MethodNumber, Producer, TimePointSec};
+use psinode_native::block_context::StatedGas;
 use psinode_native::prover::Prover;
 
 fn account(name: &str) -> AccountNumber {
@@ -17,8 +18,11 @@ impl Keys {
             0x05, 0x2b, 0x81, 0x04, 0x00, 0x0a, 0x03, 0x22, 0x00,
         ];
         spki.extend_from_slice(key.verifying_key().to_encoded_point(true).as_bytes());
+        static VERIFIER: std::sync::OnceLock<Checksum256> = std::sync::OnceLock::new();
         Claim {
-            service: account("verify-k1"),
+            verifier: *VERIFIER.get_or_init(|| {
+                psibase::CodeByHashRow::of_module(&service("verify-k1"), 0, 1).codeHash
+            }),
             rawData: spki.into(),
         }
     }
@@ -114,22 +118,11 @@ fn deploy(version: u8) -> Action {
 fn authorized(height: u32, head: Checksum256) -> SignedTransaction {
     use psibase::claim_gas::{budget, DEFAULT_PAIR};
     let key = test_key(if height == 7 { 22 } else { 12 });
-    let mut claim = Keys::claim(&key);
-    let code_hash = psibase::CodeByHashRow::of_module(&service("verify-k1"), 0, 1).codeHash;
-    claim.service = AccountNumber::new(u64::from_le_bytes(psibase::code_id(&code_hash)));
+    let claim = Keys::claim(&key);
     let actions = match height {
         3 => vec![deploy(1)],
         5 => vec![deploy(2)],
-        7 => vec![action(
-            "producers",
-            "producers",
-            "setProducers",
-            psio::to_pssz(&(vec![Producer {
-                name: account("alice"),
-                auth: Keys::claim(&test_key(43)),
-                finality: None,
-            }],)),
-        )],
+        7 => vec![action("alice", "producers", "takeKey", psio::to_pssz(&()))],
         _ => vec![action(
             "keyholder",
             "keyholder",
@@ -256,13 +249,13 @@ fn boot(keys: &Keys, proofs: bool) -> Vec<SignedTransaction> {
         ));
         startup.push(action("setcode", "setcode", "init", psio::to_pssz(&())));
         startup.push(action(
-            "producers",
+            "alice",
             "auth-sig",
             "setKeys",
             psio::to_pssz(&(key_spec(21), key_spec(22))),
         ));
         startup.push(action(
-            "producers",
+            "alice",
             "accounts",
             "setAuthServ",
             psio::to_pssz(&(account("auth-sig"),)),
@@ -352,8 +345,14 @@ pub(crate) fn produce(producer: &mut Node, proofs: bool) -> (Vec<SignedBlock>, V
             let bc = producer.db.get_block_context().unwrap().clone();
             for (i, tx) in txs.into_iter().enumerate() {
                 if !tx.proofs.is_empty() {
-                    let (_, checked) =
-                        bc.verify_proofs(tx.transaction.bytes(), &tx.proofs, None, None, &[]);
+                    let (_, checked) = bc.verify_proofs(
+                        tx.transaction.bytes(),
+                        &tx.proofs,
+                        None,
+                        None,
+                        &[],
+                        StatedGas::Held,
+                    );
                     bc.proofs_checked(checked.unwrap());
                 }
                 let (trace, result) = bc.push_transaction(tx, height != 2 || i != 0, true);

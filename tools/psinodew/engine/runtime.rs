@@ -2,7 +2,7 @@ use super::claim_draws;
 use super::error::{CallError, HostFailure, HostMemoryError, TrapKind};
 use super::host::Import;
 use super::meter::{self, Mode};
-use crate::admission::{admit_for_a_claim, admit_with, Refusal, Scope, VmOptions};
+use crate::admission::{admit_with, Refusal, Scope, VmOptions};
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::mem::MaybeUninit;
@@ -183,13 +183,8 @@ impl<'a, T: 'static> ModuleCache<'a, T> {
         }
         let bytes = code().map_err(ObtainError::Code)?;
         let mode = self.runtimes.mode;
-        let admit = if mode == Mode::Claim {
-            admit_for_a_claim
-        } else {
-            admit_with
-        };
-        let admitted =
-            admit(&bytes, options, key.vm_version, scope).map_err(ObtainError::Refused)?;
+        let admitted = admit_with(&bytes, options, key.vm_version, scope).map_err(ObtainError::Refused)?;
+        let bytes = super::stack_meter::with_costs(&bytes, &admitted.costs).map_err(ObtainError::Compile)?;
         let engine = &self.runtimes.engine;
         wasmi::Module::validate(engine, &bytes).map_err(|e| ObtainError::Compile(e.to_string()))?;
         let (instrumented, pages) = meter::prepare(&bytes, &admitted.costs, mode)

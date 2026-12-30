@@ -4,10 +4,10 @@ set -euo pipefail
 pin=$(cd "${1:?usage: generate.sh /path/to/psibase /new/vector/directory}" && pwd)
 out=${2:?A new output directory is required}
 here=$(cd "$(dirname "$0")" && pwd)
-ref=becb3265e6d1c9854b3ae8d80a005c6088356b3d
+ref=7bcb9f233ad3e6ac648e6627c89936587731245c
 psio_source=${PSIO_SOURCE:-"$pin/external/psio"}
 psio=c9504032f069cdb49c6d6b7f6cf6a7add4a0413d
-test "$(git -C "$pin" rev-parse HEAD)" = "$ref" || { echo "Expected Psibase $ref" >&2; exit 1; }
+test "$(git -C "$pin" rev-parse --verify "$ref^{commit}")" = "$ref" || { echo "Expected Psibase $ref" >&2; exit 1; }
 test "$(git -C "$psio_source" rev-parse HEAD)" = "$psio" || { echo "Expected psio $psio under external/psio" >&2; exit 1; }
 mkdir "$out"
 out=$(cd "$out" && pwd)

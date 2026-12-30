@@ -28,7 +28,7 @@ fn compile_real_services() {
             .unwrap_or_else(|e| panic!("{}: {e:?}", path.display()));
         count += 1;
     }
-    assert_eq!(count, 19);
+    assert_eq!(count, 20);
 }
 
 fn gas_run(wasm: &[u8], gas: u64, argument: i32) -> (bool, u64) {
@@ -295,4 +295,44 @@ fn claim_growth_gate_respects_maximum_and_the_last_host_budget() {
     assert!(guest.alloc(1).is_err());
     assert!(guest.grows().refused);
     assert_eq!(guest.memory().len(), 3 * 65536);
+}
+
+#[test]
+fn type_changing_tail_calls_keep_the_callers_stack_charge() {
+    let wasm = wat::parse_file(pin().join("doc/consensus/vectors/tail-calls/types.wat")).unwrap();
+    let options = VmOptions::default();
+    let runtime = Runtimes::<()>::with_defaults(false, &[]).unwrap();
+    let cache = ModuleCache::new(&runtime, 1, None);
+    let key = CodeKey::new([0; 32], &options, 2);
+    let compiled = cache
+        .obtain(
+            &key,
+            &options,
+            Scope::Module,
+            || Ok::<_, String>(wasm),
+            None,
+        )
+        .unwrap();
+    let mut guest = cache
+        .instantiate(&key, &compiled, || (), InstanceLimits::of(&options))
+        .unwrap();
+    let single = [Val::I32(17)];
+    let pair = [Val::I32(0), Val::I32(17)];
+    for (name, args, needed) in [
+        ("same", &single[..], 280),
+        ("another", &pair[..], 312),
+        ("same_through_the_table", &single[..], 280),
+        ("another_through_the_table", &pair[..], 312),
+        ("under_another_index", &single[..], 280),
+    ] {
+        guest.set_stack_remaining(needed - 1);
+        let trap = call(guest.store.as_context_mut(), name, args, true).unwrap_err();
+        assert_eq!(trap.trap_kind(), Some(TrapKind::StackOverflow), "{name}");
+        guest.set_stack_remaining(needed);
+        assert_eq!(
+            call(guest.store.as_context_mut(), name, args, true).unwrap(),
+            17,
+            "{name}"
+        );
+    }
 }

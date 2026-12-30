@@ -27,7 +27,8 @@ def strip_comments(code):
 manifest = stage / "psizam/Cargo.toml"
 deps = '''
 wasmi = { version = "=2.0.5", default-features = false, features = ["stable","simd","std","portable-dispatch","validate","deterministic","prefer-btree-collections"] }
-wasmparser = { version = "=0.228.0", default-features = false, features = ["std","simd","features","validate","prefer-btree-collections"] }
+wasmparser = { version = "=0.263.0", default-features = false, features = ["std","validate","features","simd","prefer-btree-collections"] }
+guest-parser = { package = "wasmparser", version = "=0.228.0", default-features = false, features = ["std","simd","features","validate","prefer-btree-collections"] }
 wasm-encoder = { version = "=0.228.0", default-features = false }
 '''
 toml = manifest.read_text()
@@ -35,6 +36,7 @@ if "wasmi =" not in toml:
     assert "[dependencies]" in toml
     manifest.write_text(toml.replace("[dependencies]", "[dependencies]" + deps, 1))
 
+write("stack_meter", read("stack_meter"))
 write("host", read("host").replace("use wasmtime::ValRaw;", "use super::runtime::ValRaw;"))
 err = read("error").split("pub(crate) fn message(")[0]
 err = err[:err.index("    pub(crate) fn of(trap:")] + err[err.index("    pub fn name("):]

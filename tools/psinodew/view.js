@@ -13,7 +13,7 @@ function chooseSource() {
     element("results").hidden=true;
     element("custom").hidden=source!=="custom";
     label("description", {
-        proofs:"9 blocks · Deploy and upgrade a service, then change the producer set and signing key.",
+        proofs:"9 blocks · Deploy and upgrade a service, then rotate a producer’s signing key.",
         signed:"4 blocks · Two producers create subaccounts and read their records.",
         vectors:"6 blocks · Insert, replace and remove rows across multiple transactions.",
         custom:"Choose a set of native files from one chain.",

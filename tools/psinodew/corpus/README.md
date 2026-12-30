@@ -16,7 +16,7 @@ All three chains begin at height 2. The totals include genesis and automatic blo
 
 * `vectors` uses the node's own state-delta test service. Its transactions insert, replace, edit and remove rows, including creation and removal inside one block. One producer-side transaction fails after writing. Its writes roll back and the transaction is excluded from the block.
 * `signed` boots the pinned Rust system modules, including Transact, Accounts, Producers, SetCode and verify-k1. Alice and Bob sign blocks. They use auth-any to create and read subaccounts.
-* `proofs` adds auth-sig and uses signed transactions. Genesis registers a replacement signing key with proof of possession. Block 3 deploys a test service through SetCode. The native producer checks its return value is 1 in block 4. Block 5 upgrades the service, which returns 2 in blocks 6, 8, 9 and 10. Block 7 changes the two-producer schedule to Alice alone with the replacement key. Bob signs block 8, then Alice signs 9 and 10 with her new key.
+* `proofs` adds auth-sig and uses signed transactions. Genesis registers a replacement signing key with proof of possession. Block 3 deploys a test service through SetCode. The native producer checks its return value is 1 in block 4. Block 5 upgrades the service, which returns 2 in blocks 6, 8, 9 and 10. In block 7 Alice signs a transaction calling `producers.takeKey` to rotate her producer key. Bob remains on the schedule and signs block 8. Alice signs blocks 9 and 10 with her new key. Both transaction and producer claims name the stored verify-k1 code by its full 32-byte hash. Transaction proofs use the node's held gas budget.
 
 Each negative control is an alternative block to try against the same predecessor before applying the valid block. All three fail native validation with `signature invalid`.
 
@@ -40,7 +40,7 @@ All hashes use SHA-256 and lowercase hex.
 
 The generator uses the pinned node's Cargo lock, test Wasms and state-delta test helpers. It extracts both Git commits to a temporary directory and adds only an integration-test target. It does not alter either checkout. It needs Git, tar, Bash, native Rust build tooling and cached Cargo dependencies. The verified toolchain is Rust 1.100.0.
 
-Use a Psibase checkout at `becb3265e6d1c9854b3ae8d80a005c6088356b3d` and psio at `c9504032f069cdb49c6d6b7f6cf6a7add4a0413d` under `external/psio`, or set `PSIO_SOURCE` to that separate checkout. Once the locked Cargo dependencies are cached, run from this directory with a new output path.
+Use a Psibase checkout containing `7bcb9f233ad3e6ac648e6627c89936587731245c` and psio at `c9504032f069cdb49c6d6b7f6cf6a7add4a0413d` under `external/psio`, or set `PSIO_SOURCE` to that separate checkout. Once the locked Cargo dependencies are cached, run from this directory with a new output path.
 
 ```sh
 ./generate.sh /path/to/psibase ./reproduced
@@ -53,4 +53,4 @@ The three vector folders are browser test inputs. Keep `generate.sh`, `oracle.rs
 
 ## Optional multichunk case
 
-Set `PSINODEW_STRESS=1` when running `generate.sh` to also generate `stress/`, using the complete workload from the native state-delta test. It contains six blocks and 17 transactions. Block 3's 2,201,206-byte delta has an IPFS reference digest distinct from its raw SHA-256 digest. The generator asserts that distinction and runs the same replay, delta join and tip checks. This case shares genesis with `vectors/` and then follows a different history. Keep the generated stress files outside the repository and demo.
+Set `PSINODEW_STRESS=1` when running `generate.sh` to also generate `stress/`, using the complete workload from the native state-delta test. It contains six blocks and 17 transactions. Block 3's 2,201,230-byte delta has an IPFS reference digest distinct from its raw SHA-256 digest. The generator asserts that distinction and runs the same replay, delta join and tip checks. This case shares genesis with `vectors/` and then follows a different history. Keep the generated stress files outside the repository and demo.

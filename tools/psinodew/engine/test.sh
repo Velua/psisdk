@@ -29,4 +29,4 @@ printf '\n#[cfg(test)] mod protocol_tests { include!("protocol_tests.rs"); }\n' 
 cd "$trial/psizam"
 export PSINODEW_PIN="$pin" CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$trial/target}"
 cargo check --offline --target wasm32-unknown-unknown
-cargo test --offline --lib engine::runtime::protocol_tests -- --nocapture
+cargo test --offline --lib -- --nocapture

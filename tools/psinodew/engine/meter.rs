@@ -1,6 +1,6 @@
 use super::config::claim_weights;
 use wasm_encoder::{BlockType, Encode, Instruction::*};
-use wasmparser::{FunctionBody, Operator, Parser, Payload};
+use guest_parser::{FunctionBody, Operator, Parser, Payload};
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 include!("weights.rs");
