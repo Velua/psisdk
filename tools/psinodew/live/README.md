@@ -43,9 +43,9 @@ Choose **Working storage** and **Apply and restart sync** to change the backend.
 
 OPFS page sizes are 16, 32, **64** or 128 KiB. Cache limits are 8, **32**, 64 or 128 MiB. The bold values are defaults. The limit covers cached pages. The rest of Wasm memory, network buffers and browser overhead are additional. **Page cache activity** reports reads, writes, hits, misses, evictions and peak cached bytes. Progress events expose the active `backend`, `fallback`, `memoryBytes` and, for OPFS, `pager` counters and `scratchBytes`.
 
-The [worker host](../opfs.mjs) takes an exclusive handle to one of eight reusable scratch files. It truncates the file before binding a fresh Wasm instance and again on orderly close. An abrupt exit may leave scratch bytes until the next use. Recovery always checks the IndexedDB checkpoint and replays its journal. An offline restore that fits in the page cache can show an empty working file until the next flush. **State saved** counts the checkpoint and journal independently of scratch space.
+The [worker host](../opfs.mjs) takes an exclusive handle to one of eight reusable scratch files. It truncates the file before binding a fresh Wasm instance and again on orderly close. An abrupt exit may leave scratch bytes until the next use. Recovery always checks the IndexedDB checkpoint and replays its journal. When the working set fits in the page cache, the scratch file stays empty through saves and offline restores. **State saved** counts the checkpoint and journal independently of scratch space.
 
-The worker flushes modified pages before attempting each durable commit. An OPFS failure stops sync. After freeing space, resume or select **IndexedDB only** to reopen the last committed head. The two durable backends share the same revision check, so a stale window cannot replace a newer head.
+The worker writes a modified page to OPFS only when it must evict that page to free cache space. It reads the page back on demand. Before a durable commit, it flushes the scratch file only if there have been new writes since the last flush. Saving to IndexedDB leaves resident pages in memory. An OPFS failure stops sync. After freeing space, resume or select **IndexedDB only** to reopen the last committed head. The two durable backends share the same revision check, so a stale window cannot replace a newer head.
 
 ### What the browser trusts
 
@@ -125,7 +125,7 @@ python3 -B live/node/test-checkpoint.py
 PSINODEW_SOCKET="$SOCKET" node pwa/verify.mjs "$OUT/live" installed.json --live http://127.0.0.1:8774/
 ```
 
-The OPFS browser checks package the signed local corpus in a disposable profile and require real synchronous OPFS access. They verify page writes, cleanup, backend changes, memory isolation, one-delta continuation and offline journal recovery. Separate workers exercise API absence and a simulated disk-full error during flush. The saved head must survive both cases.
+The OPFS browser checks package the signed local corpus in a disposable profile and require real synchronous OPFS access. The corpus fits in the smallest cache. The tests require zero OPFS page reads, writes, flushes and evictions through checkpoint saves, one-delta continuation and offline journal recovery. They also check backend changes, memory isolation and cleanup. With the API unavailable, requiring OPFS must fail and automatic mode must restore the same saved head from IndexedDB.
 
 For an installed BFT producer-change test use the [offline gate](node/MESH.md) on the fresh five-node chain. Set `PSINODEW_GATE="$INSTANCE/gate-1"` alongside `PSINODEW_SOCKET` on the installed-app command. The gate signals after the app reopens offline. The controller changes the real producer set and waits for all five nodes before allowing the browser to reconnect. The marker is a test assertion and never enters the validator. Once the native recording finishes, check the signed stream and rejection cases offline.
 

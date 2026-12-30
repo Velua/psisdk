@@ -1,4 +1,5 @@
-// node live/opfs-bench.mjs WASM CAPTURE [chromium|webkit|firefox] [rounds] [16,32,64,128|heap] [--bft] [--faults]
+// node live/opfs-bench.mjs WASM CAPTURE [chromium|webkit|firefox] [rounds] [16,32,64,128|heap]
+//                         [--cache-mib=8|32|64|128] [--bft] [--faults]
 // A signed CFT or BFT capture contains stream.bin (the original bridge framing),
 // proof.bin, headers.bin, delta.bin, pin.json, native.json, files.json and
 // more/{headers.bin,delta.bin,native.json}. Native IDs and roots stay in Node.
@@ -6,7 +7,9 @@
 // browser profile so OPFS has its normal disk backing, even in headless mode.
 // "heap" runs the same signed sync and paged export using in-memory storage.
 // --bft requires BFT certificates at both sampled successors.
-// --faults adds three separate fault trials on the first selected page size.
+// --cache-mib defaults to 8. Roomy caches must keep every page in memory.
+// --faults uses the first selected page size with a separate 8 MiB cache
+// to force real evictions, even when the main trial fits entirely in RAM.
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {once} from "node:events";
@@ -16,19 +19,21 @@ import {createServer} from "node:http";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {pipeline} from "node:stream/promises";
+import {parseArgs} from "node:util";
 
-const args=process.argv.slice(2);
-const faults=args.at(-1)==="--faults";
-if (faults) args.pop();
-const consensus=args.at(-1)==="--bft"?"bft":"cft";
-if (consensus==="bft") args.pop();
+const {values,positionals:args}=parseArgs({allowPositionals:true,options:{
+    faults:{type:"boolean"},bft:{type:"boolean"},"cache-mib":{type:"string"}
+}});
+const faults=values.faults, consensus=values.bft?"bft":"cft";
+const budget=values["cache-mib"]??"8";
+assert(["8","32","64","128"].includes(budget),"Expected --cache-mib=8|32|64|128");
 const [wasm, dir, engine="chromium", count="1", pages="16,32,64,128"]=args;
-const heap=pages==="heap", cacheBytes=heap?0:8<<20, rounds=Number(count);
+const heap=pages==="heap", cacheBytes=heap?0:Number(budget)<<20, rounds=Number(count);
 const sizes=heap?[0]:pages.split(",").map(Number);
 assert(wasm && dir && args.length<=5 && ["chromium","webkit","firefox"].includes(engine),
-    "Usage: node live/opfs-bench.mjs WASM CAPTURE [engine] [rounds] [pageKiB,...|heap] [--bft] [--faults]");
+    "Usage: node live/opfs-bench.mjs WASM CAPTURE [engine] [rounds] [pageKiB,...|heap] [--cache-mib=N] [--bft] [--faults]");
 assert(Number.isSafeInteger(rounds) && rounds>0);
-if (heap) assert(!faults,"Fault cases require OPFS");
+if (heap) assert(!faults && !values["cache-mib"],"Fault cases and cache sizes require OPFS");
 else assert(sizes.every(n=>[16,32,64,128].includes(n)) && new Set(sizes).size===sizes.length);
 
 // Appended to the same store and worker scripts as the packaged application.
@@ -43,7 +48,7 @@ async function trial({pageBytes,cacheBytes,chainId,policy,heights,fault,canScan,
     try {
         const stats=(flush=false)=>{
             validator.inspect(flush);
-            return {wasmBytes:info.memoryBytes,cache:info.pager};
+            return {wasmBytes:info.memoryBytes,cache:info.pager,scratchBytes:info.scratchBytes};
         };
         const initial=stats();
         if (pageBytes && (!file || info.backend!=="opfs" || info.fallback || info.scratchBytes!==0 ||
@@ -136,7 +141,7 @@ async function trial({pageBytes,cacheBytes,chainId,policy,heights,fault,canScan,
         const firstEnd=now(), afterFirst=stats();
         const continuation=await batch("/more/headers.bin",heights[1]+1-heights[0]);
         const last=await advanceTail("/more/",heights[0],heights[1],continuation,first.anchor);
-        const followEnd=now();
+        const beforeFlush=stats(), followEnd=now();
         const afterSync=stats(true), synced=now(), fileBytes=info.scratchBytes;
         const timings={proofMs:streamStart-started,ingestMs:streamEnd-streamStart,
             firstTailMs:firstEnd-streamEnd,followMs:followEnd-firstEnd,
@@ -166,7 +171,7 @@ async function trial({pageBytes,cacheBytes,chainId,policy,heights,fault,canScan,
         const snapshot={ms:now()-saving,bytes,parts,digest,...stats()};
         if (file?.error) throw file.error;
         return {backend:info.backend,pageBytes,cacheBytes,checkpoint,merged,first,last,timings,fileBytes,
-            initial,afterIngest,afterFirst,afterSync,scans,snapshot,
+            initial,afterIngest,afterFirst,beforeFlush,afterSync,scans,snapshot,
             wasmHighWaterBytes:info.memoryBytes};
     } catch (e) {
         if (fault && observed && !(e instanceof WebAssembly.RuntimeError)) {
@@ -176,7 +181,7 @@ async function trial({pageBytes,cacheBytes,chainId,policy,heights,fault,canScan,
                 if (err instanceof WebAssembly.RuntimeError) throw err;
                 headError=err.message;
             }
-            return {fault,pageBytes,verified,headError,error:e.message,hostError:file.error?.message};
+            return {fault,pageBytes,cacheBytes,verified,headError,error:e.message,hostError:file.error?.message};
         }
         throw file?.error || e;
     } finally { validator.close(); }
@@ -235,6 +240,20 @@ const server=createServer(async (req,res)=>{
 });
 
 const results=[];
+function checkCache({cache:c,scratchBytes},pageBytes,phase) {
+    assert.equal(c.cacheBytes,cacheBytes);
+    assert.equal(c.pageBytes,pageBytes);
+    assert(c.peakResidentBytes<=cacheBytes);
+    assert.equal(c.fileBytes,scratchBytes);
+    assert.equal(c.readBytes,pageBytes*c.reads);
+    assert.equal(c.writeBytes,pageBytes*c.writes);
+    // A full cache can still hold every page. No scratch I/O is justified
+    // until a new page actually displaces a resident one.
+    if (c.peakResidentBytes<cacheBytes || c.evictions===0) {
+        for (const key of ["evictions","writes","reads","writeBytes","readBytes","fileBytes","flushes"])
+            assert.equal(c[key],0,`${phase}: unexpected ${key} without cache pressure`);
+    }
+}
 function check(r,pageBytes) {
     assert.equal(r.pageBytes,pageBytes);
     assert.equal(r.cacheBytes,cacheBytes);
@@ -248,15 +267,18 @@ function check(r,pageBytes) {
         assert.match(head.rowHash,/^[0-9a-f]{64}$/);
     }
     if (!heap) {
+        for (const phase of ["initial","afterIngest","afterFirst","beforeFlush","afterSync","snapshot"])
+            checkCache(r[phase],pageBytes,phase);
+        for (const [index,scan] of r.scans.entries()) checkCache(scan,pageBytes,"scan "+(index+1));
         const cache=r.afterSync.cache;
-        assert(r.fileBytes>cacheBytes);
-        assert.equal(r.fileBytes,cache.fileBytes);
-        assert(cache.writes>0 && cache.reads>0 && cache.evictions>0 && cache.flushes>0);
-        assert.equal(cache.readBytes,pageBytes*cache.reads);
-        assert.equal(cache.writeBytes,pageBytes*cache.writes);
-        assert(r.snapshot.cache.peakResidentBytes<=cacheBytes);
-        assert(r.scans[0].cache.reads>cache.reads);
-        assert(r.scans[1].cache.reads>r.scans[0].cache.reads);
+        assert.equal(cache.writes,r.beforeFlush.cache.writes,"Flush wrote resident pages");
+        assert.equal(cache.evictions,r.beforeFlush.cache.evictions,"Flush evicted resident pages");
+        if (cache.peakLiveBytes>cacheBytes) {
+            assert.equal(cache.peakResidentBytes,cacheBytes);
+            assert(cache.writes>0 && cache.reads>0 && cache.evictions>0 && cache.flushes>0);
+            assert(r.scans[0].cache.reads>cache.reads);
+            assert(r.scans[1].cache.reads>r.scans[0].cache.reads);
+        }
     } else assert.equal(r.backend,"memory");
     assert.match(r.snapshot.digest,/^[0-9a-f]{64}$/);
     if (results.length) {
@@ -286,7 +308,7 @@ try {
         worker.onmessage=({data})=>finish(data.error,data.result);
         worker.onerror=e=>finish(e.message || "Worker failed");
         worker.postMessage(options);
-    }),{...pin,heights,pageBytes,cacheBytes,fault,canScan,consensus});
+    }),{...pin,heights,pageBytes,cacheBytes:fault?8<<20:cacheBytes,fault,canScan,consensus});
     for (let round=1;round<=rounds;round++) {
         // Reverse each pair, then rotate. Four rounds give all four page
         // sizes one turn at each position, including the cold first slot.
@@ -304,6 +326,7 @@ try {
     if (faults) for (const fault of ["write","read","digest"]) {
         const r=await run(sizes[0]<<10,fault);
         assert.equal(r.fault,fault);
+        assert.equal(r.cacheBytes,8<<20);
         assert.equal(r.verified,0);
         assert.equal(r.headError,r.error);
         assert(r.error.includes(fault==="digest"?"OPFS page digest mismatch":"Short OPFS page "+fault),r.error);

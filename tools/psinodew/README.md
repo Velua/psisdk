@@ -40,7 +40,9 @@ Under **Working storage**, **Auto** selects the origin private file system (OPFS
 
 The [storage adapter](storage/rows.rs) uses the pinned [PsiTri radix engine](storage/radix/stage.py) for both pending changes and committed rows in paged mode. Independent snapshots share immutable objects. A single worker owns the [object heap](storage/heap.rs) and an exclusive scratch file. Each read returns an owned key or value. Native traversal code can borrow its operation's copies. A later read can evict any page without invalidating previous results.
 
-The default cache holds 32 MiB of 64 KiB pages. A sparse directory resolves logical addresses in 32 MiB segments. A miss loads only the requested page. The cache protects frequently reused pages with aging counters, up to three quarters of capacity. A clock gives recent accesses a second chance. About five percent of frames serve sequential scans so computing roots and exporting a snapshot leave hot pages in place. Dirty frames are written on eviction or flush. Each reload checks the page against an in-memory digest.
+The default cache can hold 32 MiB of 64 KiB pages. The budget is a ceiling. Frames are allocated as needed. The worker opens a private scratch handle during setup, but reads and writes no OPFS pages as long as the working set fits. An IndexedDB commit never forces resident data into OPFS.
+
+A sparse directory resolves logical addresses in 32 MiB segments. A miss loads only the requested page. The cache protects frequently reused pages with aging counters, up to three quarters of capacity. A clock gives recent accesses a second chance. The cache uses every vacant frame before evicting a page. Under pressure, scans recycle a window of about five percent of frames to protect hot pages. Only eviction writes dirty pages. A commit flushes any previous spills. When the last reference to an object is released, whole pages that become vacant lose their cached data and integrity tags. Each reload checks the page against an in-memory digest.
 
 A new session clears the scratch file and reconstructs the tree from verified IndexedDB records. OPFS limits page residency while IndexedDB supplies atomic recovery. Other memory use includes object references, the page directory, integrity tags, the current operation's decoded objects, and the Wasm runtime. A chain can exceed the cache size. The 1 GiB linear memory limit and local checkpoint size limit still apply.
 
@@ -146,8 +148,10 @@ Use a [signed large-state capture](live/node/large/README.md) or run the capture
 node live/opfs-bench.mjs "$OUT/psinodew.wasm" "$CAPTURE" chromium 4 heap > memory.json
 node live/opfs-bench.mjs "$OUT/psinodew.wasm" "$CAPTURE" chromium 4 16,32,64,128 > pages.json
 node live/opfs-bench.mjs "$OUT/psinodew.wasm" "$CAPTURE" chromium 1 64 --faults > faults.json
+node live/opfs-bench.mjs "$OUT/psinodew.wasm" "$CAPTURE" chromium 1 64 --cache-mib=64 > fits.json
 python3 pwa/package.py "$OUT/psinodew.html" "$OUT/resume" --network "$CAPTURE/pin.json"
-node live/opfs-resume.mjs "$OUT/resume" "$CAPTURE" chromium > resume.json
+node live/opfs-resume.mjs "$OUT/resume" "$CAPTURE" chromium --quota > resume.json
+node live/opfs-resume.mjs "$OUT/resume" "$CAPTURE" chromium --cache-mib=64 > fits-resume.json
 ```
 
-The benchmark rotates page order and holds the OPFS cache at 8 MiB. It includes checkpoint proof and transfer, import, two signed tails with root checks, and a page flush. Compilation, setup, additional digest scans and snapshot export are outside the sync timer. Each trial compares the native and service roots and the block ID at both heights. The separate resume test exercises the packaged PWA, including actual IndexedDB commits, closing the entire browser, offline reopen, delta-only catch-up and a second offline reopen.
+The benchmark rotates page order and defaults to an 8 MiB cache to exercise eviction. Use `--cache-mib=8|32|64|128` to test larger budgets. Each phase with spare capacity must show zero reads, writes, flushes, evictions and scratch bytes. It includes checkpoint proof and transfer, import, two signed tails with root checks, and any required flush of evicted pages. Compilation, setup, additional digest scans and snapshot export are outside the sync timer. Each trial compares the native and service roots and the block ID at both heights. The separate resume test exercises the packaged PWA, including actual IndexedDB commits, closing the entire browser, offline reopen, delta-only catch-up and a second offline reopen. The optional `--quota` probe forces a flush error in a separate 8 MiB worker and checks that the last committed state survives.

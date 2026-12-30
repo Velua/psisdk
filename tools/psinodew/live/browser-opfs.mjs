@@ -75,6 +75,15 @@ try {
         assert.equal(result.mode,mode);
         assert.equal(result.height,height);
         assert.equal(result.restored,restored);
+        if (backend==="opfs") {
+            // The complete working set fits even at 8 MiB. Saving a checkpoint
+            // and replaying its journal must leave resident pages in memory.
+            const {pager}=result;
+            assert(result.stored>0 && pager.peakResidentBytes>0 && pager.peakResidentBytes<=pager.cacheBytes);
+            for (const key of ["reads","writes","flushes","evictions","readBytes","writeBytes","fileBytes"])
+                assert.equal(pager[key],0,mode+" "+result.state+" block "+height+" OPFS "+key);
+            assert.equal(result.scratchBytes,0,"Unexpected scratch file data");
+        }
         for (const key of ["id","serviceRoot","nativeRoot"]) assert.equal(result[key],blocks[height-2][key]);
         records.push({backend,height,restored,mode,state:result.state,id:result.id,pager:result.pager,
             scratchBytes:result.scratchBytes,memoryBytes:result.memoryBytes});
@@ -98,27 +107,25 @@ try {
 
     // Run a disposable worker against the same durable history. Only the
     // OPFS API is perturbed. No app asset or committed record is edited.
-    async function probe(fault) {
-        return page.evaluate(fault=>new Promise((resolve,reject)=>{
+    async function withoutOPFS(backend) {
+        return page.evaluate(backend=>new Promise((resolve,reject)=>{
             const timer=setTimeout(()=>reject(Error("Storage probe timed out")),10000);
-            const quota='Object.defineProperty(FileSystemSyncAccessHandle.prototype,"flush",{value(){throw new DOMException("Simulated disk full","QuotaExceededError");}});\n';
             const absent='Object.defineProperty(navigator,"storage",{value:{}});\n';
-            const client=createReplayer(validator,(fault==="quota"?quota:absent)+bundle.worker);
-            const op=client.follow(network,{backend:fault==="fallback"?"auto":"opfs",progress:async d=>{
+            const client=createReplayer(validator,absent+bundle.worker);
+            const op=client.follow(network,{backend,progress:async d=>{
                 if (!["checking","restored"].includes(d.state)) {
                     await op.stop();
                     clearTimeout(timer);
                     resolve(d);
                 }
             }});
-        }),fault);
+        }),backend);
     }
 
     await page.goto(origin);
     const fresh=await verify("opfs",7,null);
     assert.equal(fresh.pager.pageBytes,64<<10);
     assert.equal(fresh.pager.cacheBytes,32<<20);
-    assert(fresh.pager.writes>0 && fresh.scratchBytes>0);
     assert.match(await page.locator("#live-storage").innerText(),/OPFS working file.*IndexedDB checkpoints/);
 
     // Pause must release and truncate scratch. Switch durable backends with
@@ -131,15 +138,11 @@ try {
         } catch { return false; }
     });
     hint=10;
-    const failure=await probe("quota");
-    assert.equal(failure.state,"error");
-    assert.match(failure.message,/Simulated disk full/);
-    assert.equal(failure.id,fresh.id);
-    const required=await probe("required");
+    const required=await withoutOPFS("opfs");
     assert.equal(required.state,"error");
     assert.match(required.message,/Cannot open OPFS/);
     offline=true;
-    const fallback=await probe("fallback");
+    const fallback=await withoutOPFS("auto");
     assert.equal(fallback.state,"offline",fallback.message);
     assert(fallback.fallback && fallback.backend==="indexeddb" && fallback.restored===7);
     await apply("indexeddb");
@@ -173,7 +176,7 @@ try {
     }
     assert.deepEqual(errors,[]);
     console.log(JSON.stringify({engine,version:context.browser().version(),records,
-        failures:[failure.message,required.message],fallback:fallback.backend,requests},null,2));
+        failures:[required.message],fallback:fallback.backend,requests},null,2));
 } finally {
     await context?.close();
     server.close();

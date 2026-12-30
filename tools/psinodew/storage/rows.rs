@@ -149,6 +149,31 @@ impl DeltaStore {
             Self::Paged(p, _) => p.find(k),
         }
     }
+    /// Compact a committed paged tree by removing its tombstones. The
+    /// immutable source and the new root share surviving external values.
+    /// A cancelled walk or failed write leaves both original roots intact.
+    pub(super) fn compact_paged(&mut self, expected: u32) -> crate::Result<bool> {
+        let Self::Paged(p, _) = self else {
+            return Ok(false);
+        };
+        let mut rows = p.rows.clone();
+        let mut key = p.removed.seek(&[], 0).map_err(crate::Error::runtime)?;
+        let mut count = 0u32;
+        while let Some(k) = key {
+            crate::accounting::check()?;
+            rows.remove(&k).map_err(crate::Error::runtime)?;
+            count += 1;
+            key = p.removed.seek(&k, 1).map_err(crate::Error::runtime)?;
+        }
+        if count != expected || count > p.size {
+            return Err(crate::Error::runtime("Invalid paged tombstone count"));
+        }
+        crate::accounting::check()?;
+        p.rows = rows;
+        p.removed = Tree::default();
+        p.size -= count;
+        Ok(true)
+    }
     pub fn freeze(&self) -> View {
         match self {
             Self::Memory(s) => View::Memory(s.freeze()),

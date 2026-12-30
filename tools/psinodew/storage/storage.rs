@@ -106,6 +106,10 @@ impl Tree {
     }
     fn compact(&mut self) -> Result<()> {
         if self.removed > 256 && self.removed > self.rows.size() / 2 {
+            if self.rows.compact_paged(self.removed)? {
+                self.removed = 0;
+                return Ok(());
+            }
             let mut rows = DeltaStore::new();
             let mut it = self.rows.freeze().begin();
             while !it.is_end() {

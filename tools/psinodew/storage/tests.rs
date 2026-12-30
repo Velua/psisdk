@@ -138,3 +138,31 @@ fn webtri_storage_contract() -> Result<()> {
     assert_eq!(pager::stats(false).unwrap().live_bytes, 0);
     Ok(())
 }
+
+#[test]
+fn paged_compaction_shares_surviving_external_values() -> Result<()> {
+    pager::enable(16384, 1 << 20).map_err(Error::runtime)?;
+    let db = database();
+    let writer = db.start_write_session();
+    let mut root = SharedRoot::null();
+    for n in 0..300u32 {
+        writer.upsert(&mut root, &n.to_be_bytes(), b"delete")?;
+    }
+    let large = vec![42u8; 768 << 10];
+    writer.upsert(&mut root, b"keep", &large)?;
+    let old = root.clone();
+    let before = pager::stats(false).map_err(Error::runtime)?;
+    writer.remove_range(&mut root, b"", b"keep")?;
+    let after = pager::stats(false).map_err(Error::runtime)?;
+    // Copying the surviving record into another tree would exceed this
+    // cache and keep the duplicate alive alongside the old snapshot.
+    assert!(after.live_bytes < before.live_bytes + large.len() as u64);
+    assert_eq!(after.writes, before.writes);
+    let tree = &root.0.as_ref().unwrap().tree;
+    assert_eq!((tree.rows.size(), tree.removed), (1, 0));
+    assert!(writer.get(&root, &0u32.to_be_bytes())?.is_none());
+    assert_eq!(writer.get(&old, &0u32.to_be_bytes())?.unwrap(), b"delete");
+    assert_eq!(writer.get(&root, b"keep")?.unwrap(), large);
+    assert_eq!(writer.get(&old, b"keep")?.unwrap(), large);
+    pager::check().map_err(Error::runtime)
+}

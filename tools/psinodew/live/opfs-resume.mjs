@@ -1,4 +1,4 @@
-// node live/opfs-resume.mjs BUILD/live CAPTURE [chromium|webkit|firefox]
+// node live/opfs-resume.mjs BUILD/live CAPTURE [chromium|webkit|firefox] [--quota] [--cache-mib=N]
 // Run the packaged application unchanged. The server has only signed checkpoint
 // and delta inputs. Never send the native checksum samples to the browser.
 import assert from "node:assert/strict";
@@ -9,7 +9,13 @@ import {readFile,mkdtemp,rm} from "node:fs/promises";
 import {join} from "node:path";
 import {tmpdir} from "node:os";
 import {pipeline} from "node:stream/promises";
-const [site,capture,engine="chromium"]=process.argv.slice(2);
+import {parseArgs} from "node:util";
+const {positionals:[site,capture,engine="chromium"], values}=parseArgs({
+    allowPositionals:true, options:{quota:{type:"boolean"},"cache-mib":{type:"string",default:"8"}}
+});
+assert(["8","32","64","128"].includes(values["cache-mib"]));
+const cacheBytes=Number(values["cache-mib"])<<20;
+let quotaFailure;
 const playwright=await import(process.env.PW || "playwright-core");
 const read=path=>readFile(join(capture,path));
 const json=async path=>JSON.parse(await read(path));
@@ -73,13 +79,13 @@ try {
         offline=disconnected;
         context=await playwright[engine].launchPersistentContext(profile,{offline,headless:true});
         const page=await context.newPage();
-        await page.addInitScript(({key,first})=>{
+        await page.addInitScript(({key,first,cacheBytes})=>{
             if (first) localStorage.setItem(key, JSON.stringify({
-                backend:"opfs",pageBytes:65536,cacheBytes:8<<20
+                backend:"opfs",pageBytes:65536,cacheBytes
             }));
             window.events=[];
             addEventListener("live-progress",e=>window.events.push(e.detail));
-        },{key:"psinodew.mode."+pin.chainId+"."+pin.policy+".storage",first:!disconnected});
+        },{key:"psinodew.mode."+pin.chainId+"."+pin.policy+".storage",first:!disconnected,cacheBytes});
         await page.goto(origin);
         await page.waitForFunction(()=>navigator.serviceWorker.controller!==null);
         return page;
@@ -92,8 +98,13 @@ try {
         for (const key of ["height","id","serviceRoot","nativeRoot"]) assert.equal(r[key],sample[key],key);
         assert.equal(r.backend,"opfs");
         assert.equal(r.pager.pageBytes,65536);
-        assert.equal(r.pager.cacheBytes,8<<20);
-        assert(r.pager.peakResidentBytes<=r.pager.cacheBytes && r.pager.evictions>0);
+        assert.equal(r.pager.cacheBytes,cacheBytes);
+        assert(r.pager.peakResidentBytes<=cacheBytes);
+        if (cacheBytes===8<<20) assert(r.pager.evictions>0);
+        if (r.pager.peakResidentBytes<cacheBytes || !r.pager.evictions) {
+            for(const key of ["reads","writes","flushes","evictions","fileBytes"]) assert.equal(r.pager[key],0,key);
+            assert.equal(r.scratchBytes,0);
+        }
         assert(r.signers.length>=r.required && r.merged.through===through);
         if (restored) assert.equal(r.restored,restored);
         events.push(r);
@@ -101,20 +112,41 @@ try {
     const first=await launch(false);
     await check(first,samples[0]);
     const version=context.browser().version();
-    await context.close();
     const start=requests.length;
+    if (values.quota) {
+        // Use the same committed checkpoint but a disposable worker. In this
+        // deliberately small cache the restore has to spill before reconnect.
+        await first.locator("#live-toggle").click();
+        await first.waitForFunction(()=>document.querySelector("#live-toggle").textContent.includes("Resume"));
+        hint=samples[1].height+1;
+        quotaFailure=await first.evaluate(()=>new Promise((resolve,reject)=>{
+            const timer=setTimeout(()=>reject(Error("Failed to reach the spill barrier")),60000);
+            const failure='FileSystemSyncAccessHandle.prototype.flush=function(){throw new DOMException("Simulated disk full","QuotaExceededError");};\n';
+            const probe=createReplayer(validator,failure+bundle.worker);
+            const run=probe.follow(network,{backend:"opfs",pageBytes:65536,cacheBytes:8<<20,progress:async e=>{
+                if (e.state==="checking" || e.state==="restored") return;
+                clearTimeout(timer);
+                await run.stop();
+                resolve({state:e.state,message:e.message});
+            }});
+        }));
+        assert.equal(quotaFailure.state,"error");
+        assert.match(quotaFailure.message,/Simulated disk full/);
+    }
+    await context.close();
+    const beforeOffline=requests.length;
     const second=await launch(true);
     await check(second,samples[0],samples[0].height);
-    assert.equal(requests.length,start);
+    assert.equal(requests.length,beforeOffline);
     hint=samples[1].height+1;
     offline=false;
     await context.setOffline(false);
     await check(second,samples[1],samples[0].height);
     await context.close();
     await check(await launch(true),samples[1],samples[1].height);
-    assert(requests.slice(start).some(p=>p.startsWith("/sync/delta/")));
+    assert(requests.slice(beforeOffline).some(p=>p.startsWith("/sync/delta/")));
     assert(requests.slice(start).every(p=>/^\/sync\/(headers|delta)\//.test(p)));
-    console.log(JSON.stringify({engine,version,samples,requests,events},null,2));
+    console.log(JSON.stringify({engine,version,cacheBytes,quotaFailure,samples,requests,events},null,2));
 } finally {
     await context?.close();
     server.close();

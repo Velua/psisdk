@@ -24,6 +24,7 @@ pub(super) fn status(db: &Database) -> Result<StatusRow> {
 }
 
 fn checksum(r: &Replay, revision: &ConstRevisionPtr) -> Result<Checksum256> {
+    let _scan = super::Scan::begin();
     let sum = fork_db::build_state_checksum(&r.system, revision).map_err(msg)?;
     Ok(psibase::sha256(&psio::to_pssz(&sum)))
 }
