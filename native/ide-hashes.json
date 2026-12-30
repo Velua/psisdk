@@ -582,7 +582,7 @@
   "sdk/web.lock": "6e6e556d375c679c891cef8d96ecef19479973c0935bd849290ef30ff0af7a9a",
   "self-assets.mjs": "cc7bcb9b4fd6726438acd8cd65426983cce64bfc92ef5506ce61df29f3553af6",
   "self-host.mjs": "d6998b19933b38d975ca06ffe6cb3595de4dca96a0eef9f9fc03d360d388506a",
-  "self-preview.mjs": "b97892fae8ec2e6f544fba325047b4201260bd85801528b87e3ad16bc5eedee8",
+  "self-preview.mjs": "c8306460511459bebe485e415306b5879cde28efc47836f0c58a39e0910ecf5f",
   "service-api.mjs": "58fe914f69f3e3423351bad075dc0e2c2344daec1ae60c8c8219862c7f433970",
   "site-sources.mjs": "a1d8546e9fd7db3602524f471c9b2d415c307b053f85df29ebbc3019524a0784",
   "source-setup.json": "b8f46a28d5e68106450291bc121fcc2fe91e28dbe6431eb4c4f23cebcd81256b",
