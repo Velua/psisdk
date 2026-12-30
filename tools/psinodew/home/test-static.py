@@ -11,11 +11,11 @@ class Static(BaseHTTPRequestHandler):
     def do_GET(self):
         host=self.headers.get('Host','')
         port=self.server.server_port
-        pattern=rf'([a-z0-9][a-z0-9-]*)\.psinodew\.localhost:{port}'
+        pattern=rf'([a-z0-9][a-z0-9-]*)\.([a-z0-9.-]+\.localhost):{port}'
         match=re.fullmatch(pattern,host)
-        if not match:
+        if not match or match.group(2) not in self.server.networks:
             return self.send_error(421)
-        app=match.group(1)
+        app,network=match.groups()
         is_home=app=='home'
         editor=app=='pside' and self.server.editor is not None
         try:
@@ -56,8 +56,8 @@ class Static(BaseHTTPRequestHandler):
         if editor:
             self.send_header('X-Frame-Options','DENY')
         elif kind.startswith('text/html'):
-            frames=f'http://*.psinodew.localhost:{port}' if is_home else "'none'"
-            parents="'none'" if is_home else f'http://home.psinodew.localhost:{port}'
+            frames=f'http://*.{network}:{port}' if is_home else "'none'"
+            parents="'none'" if is_home else f'http://home.{network}:{port}'
             self.send_header('Content-Security-Policy',
                 f"default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; "
                 f"worker-src 'self'; img-src 'self' data:; manifest-src 'self'; frame-ancestors {parents}; frame-src {frames}; "
@@ -86,14 +86,20 @@ if __name__=='__main__':
     parser.add_argument('--root',type=Path,required=True)
     parser.add_argument('--port',type=int,default=8786)
     parser.add_argument('--editor',type=Path,help='Optional static PsiDE root from tools/stage-pages.mjs')
+    parser.add_argument('--network',action='append',help='Loopback suffix (default psinode.devchain.localhost). Repeat for isolated aliases.')
     parser.add_argument('--verbose',action='store_true')
     args=parser.parse_args()
+    networks=args.network or ['psinode.devchain.localhost']
+    label=r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?'
+    if any(len(name)>240 or not re.fullmatch(rf'psinodew?(?:\.{label})*\.localhost',name) for name in networks):
+        parser.error('Use psinode.<network>.localhost for a browser node')
     root=args.root.resolve()
     if not (root/'.psinodew-export.json').is_file():
         parser.error('Expected the parent directory of an exported home/ and frame/')
     with Server(('127.0.0.1',args.port),Static) as server:
+        server.networks=set(networks)
         server.root=root
         server.editor=args.editor.resolve() if args.editor else None
         server.verbose=args.verbose
-        print(f'http://home.psinodew.localhost:{server.server_port}/',flush=True)
+        print(f'http://home.{networks[0]}:{server.server_port}/',flush=True)
         server.serve_forever()

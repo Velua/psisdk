@@ -6,10 +6,11 @@ import {CLIENT_HOST_PROTOCOL, CLIENT_HOST_READY, buildClientPluginMessage, isCli
 import {createClientPluginHost} from "psibase-host/frame";
 import {askChainId} from "psibase-host/chain-id";
 import {ofThisNetwork,serviceFromOrigin,underDock} from "psibase-host/origin";
-import {session,readSession} from "./test-session";
+import {isDockBackgroundRequest} from "psibase-host/background-dock";
+import {session,readSession,submitChecked} from "./test-session";
 import {committed} from "./test-events";
-async function post(path:string, value:unknown) {
-    const {token}=await session(); const res=await fetch("/sandbox/"+path,{method:"POST",credentials:"omit",cache:"no-store",
+async function post(path:"switch"|"seal",value:unknown,token:string) {
+    const res=await fetch("/sandbox/"+path,{method:"POST",credentials:"omit",cache:"no-store",redirect:"error",
         headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify(value)});
     if (!res.ok) throw Error((await res.text()).slice(0,256));
     return res.json();
@@ -21,7 +22,9 @@ async function frame() {
     const u=new URL(location.href);
     u.searchParams.set("host","frame");
     history.replaceState(null,"",u.href);
-    const {hostApps,providers}=await session();
+    let active=await session();
+    let switching=false;
+    const {hostApps,providers}=active;
     const allowed=new Set(hostApps);
     const plugins=new Set(providers);
     const host=createClientPluginHost({
@@ -30,23 +33,33 @@ async function frame() {
             if(remove)throw Error("No test key to remove");
             return [];
         },
-        async identity(origin:string) {
+        async identity(origin:string,expected:string) {
             const app=serviceFromOrigin(origin);
             if(!app||!allowed.has(app)) return {};
-            const {user,token}=await session();
-            return {user,token};
+            const state=await session();
+            if(state.user!==expected)return {};
+            return {user:state.user,token:state.token};
         },
-        async submit(origin:string,user:string,transaction:any,told:string|undefined,checked:any) {
+        // The pinned frame has already bound the namespace to this channel
+        // using sealWhose. No key or grant from a live Vault is available.
+        async seal(op,account,app,name,data) {
+            if(switching||account!==active.user||!allowed.has(app))
+                return {ok:false,code:"refused"};
+            const lease=active;
+            const result=await post("seal",{op,account,app,name,data},lease.token);
+            return lease===active&&!switching?result:{ok:false,code:"refused"};
+        },
+        async submit(origin,user,transaction,told,checked) {
             const app=serviceFromOrigin(origin);
-            if(!(app==="tokens" || (app==="home" && transaction.view==="tokens")) || told!=null ||
-               checked?.branch!=="own" || checked?.evidence.length || transaction.opener!=="tokens" ||
-               checked?.actions.length!==1 || transaction.background)
-                throw Error("Only a confirmed Tokens transfer is available on this test chain.");
-            const a=checked.actions[0];
-            const receipt=await post("submit",{user,sender:String(a.sender),service:String(a.service),
-                method:String(a.method),data:Array.from(a.data)});
+            if(!app||!allowed.has(app)||switching||
+                (transaction.view!==undefined&&(app!=="home"||
+                    (!allowed.has(transaction.view)&&!plugins.has(transaction.view)))))
+                throw Error("This page is no longer active on the test network.");
+            // Use the session this host entered. A pending call must never
+            // fetch a replacement actor's token while awaiting its receipt.
+            const receipt=await submitChecked(active,user,transaction,told,checked);
             committed(receipt);
-            return {block:receipt.height,floor:receipt.height,answers:[new Uint8Array()]};
+            return {block:receipt.height,floor:receipt.height,answers:receipt.answers};
         }
     },askChainId());
     // A service can supply a plugin without having a trusted page. Only
@@ -54,12 +67,18 @@ async function frame() {
     // Ordinary pages, carried or direct, must have a verified document.
     // The stock host still checks origin, view and consent independently.
     const channels=new Map<string,string>();
-    const reads=new Set(["open","close","session","network-name","live","live-stop"]);
+
     window.addEventListener("message",event=>{
         const app=serviceFromOrigin(event.origin);
         if(event.source!==window.parent || !(window.parent===window.top||underDock()) ||
-           !ofThisNetwork(event.origin) || !app || !allowed.has(app) ||
-           !isClientPluginRequest(event.data)) return;
+           !ofThisNetwork(event.origin) || !app || !allowed.has(app)) return;
+        if(!isClientPluginRequest(event.data)) {
+            // Only Home can answer or change the pinned host's per-app
+            // background permission. The host checks the exact page again.
+            if(app==="home"&&window.parent===window.top&&isDockBackgroundRequest(event.data))
+                host.handle(event);
+            return;
+        }
         const req=event.data;
         const key=event.origin+" "+req.channel;
         if(req.action==="open") {
@@ -73,31 +92,33 @@ async function frame() {
         const view=channels.get(key);
         if(!view)return;
         if(req.action==="close")channels.delete(key);
-        if(view!=="home"&&view!=="tokens") {
-            if(req.action==="call") {
-                window.parent.postMessage(buildClientPluginMessage(req.channel,{
-                    kind:"reply",id:req.id,ok:false,source:"host",
-                    message:"This app is read-only on this local test network."
-                }),event.origin);
-                return;
-            }
-            if(!reads.has(req.action))return;
-            // The dock carries page requests on its own origin. Do not
-            // accidentally hand the page Home's complete switcher list.
-            if(app==="home"&&req.action==="session") {
-                void readSession(view).then(({session})=>{
-                    if(channels.get(key)===view)window.parent.postMessage(
-                        buildClientPluginMessage(req.channel,{kind:"session",id:req.id,...session}),event.origin);
-                });
-                return;
-            }
+        // The dock carries requests from individual apps. Don't pass on
+        // the entire account picker to the app when it asks for its user.
+        if(app==="home"&&view!=="home"&&(req.action==="session"||req.action==="accounts")) {
+            void readSession(view).then(({session})=>{
+                if(channels.get(key)===view)window.parent.postMessage(
+                    buildClientPluginMessage(req.channel,req.action==="session"
+                        ? {kind:"session",id:req.id,...session}
+                        : {kind:"accounts",id:req.id,accounts:session.accounts}),event.origin);
+            });
+            return;
         }
+        // Let Supervisor own plugin calls (including approval, continue
+        // and decline). No app gets a direct path to the signing adapter.
         host.handle(event);
     });
     const changed=new BroadcastChannel("psinodew.test.changed");
-    // Only the immediate parent is a session origin for this frame.
-    changed.onmessage=async()=>{for(const app of allowed) await host.reread(app);};
-    window.parent.postMessage({type:CLIENT_HOST_READY, protocol:CLIENT_HOST_PROTOCOL,answers:["session","network-name","accounts","switch-intent","live"]},"*");
+    let tick=0;
+    changed.onmessage=async()=>{
+        const revision=++tick;
+        switching=true;
+        const next=await session();
+        if(tick!==revision)return;
+        active=next;
+        await Promise.all(host.serves().map(app=>host.reread(app)));
+        if(tick===revision)switching=false;
+    };
+    window.parent.postMessage({type:CLIENT_HOST_READY, protocol:CLIENT_HOST_PROTOCOL,answers:["session","network-name","accounts","switch-intent","live","seal"]},"*");
 }
 async function choose() {
     if(window!==window.top) throw Error("Test accounts can only be selected in a window.");
@@ -105,7 +126,7 @@ async function choose() {
     if(q.get("app")!=="home") throw Error("Open Home to switch accounts.");
     const req=q.get("account") || q.get("switch");
     const popup=q.get("popup")==="1" && window.opener;
-    const {accounts,user}=await session();
+    const {accounts,user,token}=await session();
     const target=new URL(q.get("path")||"/",home);
     const close=(outcome:string)=>{
         if(popup) {
@@ -122,7 +143,7 @@ async function choose() {
     };
     for (const name of accounts) if(name!==user && (!req||req===name)) {
         add("Switch to @"+name,async()=>{
-            await post("switch",{from:user,to:name});
+            await post("switch",{from:user,to:name},token);
             const changed=new BroadcastChannel("psinodew.test.changed"); changed.postMessage(true); changed.close();
             close("switched");
         });

@@ -13,13 +13,13 @@ test("browser test identities stay local and only the current actor may send thr
         await page.goto("https://home.psinodew.invalid/");
         const wallet=(await source("test-wallet.mjs")).replace(/^export /gm,"");
         await page.addScriptTag({content:"function createTestWallet(){\n"+wallet+
-            "\nreturn {newActor,signAction};\n}\n"+await source("session.js")});
+            "\nreturn {newActor,signPacked,packActions,checkActions};\n}\n"+await source("session.js")});
         await page.evaluate(async()=>{
             const check=(condition,why)=>{if(!condition)throw Error(why);};
             const actor=await createTestWallet().newActor();
             check(!actor.key.extractable&&actor.publicHex.length===182,"test key isolation");
             let keys,posts=0;
-            const head={height:1,blockId:"ab".repeat(32),headTime:12345,refBlockIndex:1,checker:"cd".repeat(32),claimBudget:1000};
+            const head={maxBlockSize:4<<20,height:1,blockId:"ab".repeat(32),headTime:12345,refBlockIndex:1,checker:"cd".repeat(32),claimBudget:1000};
             const options={
                 chainId:"01".repeat(32),root:"psinodew.invalid",hostApps:["home","tokens"],
                 bootstrap:async publicKeys=>{
@@ -42,7 +42,7 @@ test("browser test identities stay local and only the current actor may send thr
                     const publicKey=await crypto.subtle.importKey("spki",der,{name:"ECDSA",namedCurve:"P-256"},false,["verify"]);
                     check(await crypto.subtle.verify({name:"ECDSA",hash:"SHA-256"},publicKey,signed.slice(end+4),preimage),"local signature");
                     ++posts;
-                    return {...head,height:2};
+                    return {...head,height:2,answersHex:["aa","bb"]};
                 }
             };
             const sessions=await createSessions(options);
@@ -52,21 +52,46 @@ test("browser test identities stay local and only the current actor may send thr
             check((await sessions.handle({...get,caller:"tokens"})).status===403,"denied a foreign caller");
             check((await sessions.handle({...get,mode:"navigate"})).status===403,"no capability by navigation");
             check(sessions.visitor({app:"profiles",caller:"profiles"})===null,"no ambient identity outside allowed apps");
-            const send={user:"alicebob",sender:"655185391661350912",service:"2280627857514299392",method:"8637904085296611328",data:[0,2,3]};
+            const sender="655185391661350912";
+            const first={sender,service:"12",method:"34",data:new Uint8Array(0)};
+            const second={sender,service:"999",method:"56",data:new Uint8Array(65537)};
+            const {packActions}=createTestWallet();
+            const send=packActions([first,second]);
             const req=(body,path="/sandbox/submit")=>({...get,path,method:"POST",
-                headers:[["Authorization","Bearer "+session.token]],body:new TextEncoder().encode(JSON.stringify(body)).buffer});
+                headers:[["Authorization","Bearer "+session.token],["Content-Type","application/octet-stream"],["X-Test-Actor","alicebob"]],
+                body:body instanceof Uint8Array?body.buffer:new TextEncoder().encode(JSON.stringify(body)).buffer});
             const events={...get,path:"/sandbox/events",headers:req(send).headers};
             check((await sessions.handle({...events,headers:[]})).status===403,"events require an active session");
             check((await sessions.handle({...events,caller:"home"})).status===403,"event call from app");
             check((await sessions.handle({...events,search:"?user=carolbob"})).status===403,"no actor selection");
             const result=await (await sessions.handle(events)).json();
             check(result.user==="alicebob" && result.blockId===head.blockId,"actor-bound event head");
+            const malformed=send.slice();
+            new DataView(malformed.buffer).setUint32(4,9,true);
             for(const refused of [{...req(send),caller:"tokens"},{...req(send),headers:[]},
-                req({...send,user:"carolbob"}),req({...send,sender:"1"}),req({...send,service:"2"}),
-                req({...send,method:"3"}),req({...send,data:[-1]})])
+                req(packActions([{...first,sender:"1"}])),req(packActions([first,{...second,sender:"1"}])),
+                req(send.slice(0,16)),req(new Uint8Array()),req(malformed),
+                {...req(send),headers:[...req(send).headers,["X-Test-Actor","carolbob"]]}])
                 check((await sessions.handle(refused)).status===403,"unauthorized action");
             check(posts===0,"nothing signed for another scope");
-            check((await sessions.handle(req(send))).ok&&posts===1,"one authorized signature");
+            const receipt=await (await sessions.handle(req(send))).json();
+            check(receipt.answers.join(",")==="aa,bb"&&posts===1,"one signature and ordered results");
+            const seal=(host,options)=>host.handle(req({
+                op:"ks/seal",app:"home",name:"preferences",account:"alicebob",data:"abc123",...options
+            },"/sandbox/seal")).then(r=>r.json());
+            const stored=await seal(sessions,{});
+            check(stored.ok&&stored.value.sealed!=="abc123","local settings");
+            const open={op:"ks/open",data:stored.value.sealed};
+            const resumed=await createSessions(options);
+            const restored=await (await resumed.handle(get)).json();
+            const load=async overrides=>{
+                const read=req({app:"home",account:"alicebob",name:"preferences",...open,...overrides},"/sandbox/seal");
+                read.headers[0][1]="Bearer "+restored.token;
+                return (await resumed.handle(read)).json();
+            };
+            check((await load({})).value.data==="abc123","settings survive reopen");
+            for(const different of [{name:"other"},{app:"tokens"},{account:"carolbob"},{data:open.data.slice(2)}])
+                check(!(await load(different)).ok,"wrong namespace or changed bytes");
             check((await sessions.handle(req({from:"alicebob",to:"carolbob"},"/sandbox/switch"))).ok,"switch");
             check((await sessions.handle(req(send))).status===403&&posts===1,"old capability refused");
             check((await sessions.handle(events)).status===403,"old event subscription refused");

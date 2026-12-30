@@ -18,7 +18,9 @@ const bundle=await esbuild.build({
     write:false,platform:"node",bundle:true,format:"esm",
     stdin:{resolveDir:here,contents:`
         export {LocalEvents,committed} from "./test-events";
-        export {readSession} from "./test-session";
+        export {readSession,submitChecked} from "./test-session";
+        export {checkSubmit} from "psibase-host/consent";
+        export {packTransaction,packSetAppPath} from "psibase-host/transaction";
         export {accountNumber} from "psibase-codec";
         export {createEventSocket} from "psibase-host/events";
         export {socketCodec,UiEventBody,BlockEvent,BLOCK_EVENT_BIT,eventOf} from "psibase-host/codec";
@@ -36,7 +38,7 @@ const bundle=await esbuild.build({
     }}]
 });
 const sdk=await import("data:text/javascript;base64,"+Buffer.from(bundle.outputFiles[0].contents).toString("base64"));
-const {LocalEvents,committed,readSession,accountNumber,createEventSocket,socketCodec,
+const {LocalEvents,committed,readSession,submitChecked,checkSubmit,packTransaction,packSetAppPath,accountNumber,createEventSocket,socketCodec,
     UiEventBody,BlockEvent,BLOCK_EVENT_BIT,eventOf}=sdk;
 const event=(app,bits,data,kind=1n)=>Buffer.from(UiEventBody.encodeChecked({
     service:accountNumber(app),type:(kind<<56n)|bits,data:Uint8Array.from(data)
@@ -131,4 +133,70 @@ test("stock Supervisor consumes local pushes for independent services without po
     assert.equal(seen.length,3);
     assert.equal(heads.length,3);
     assert.deepEqual(timers,[]);
+});
+
+const action=(service,method,data=Uint8Array.of(4,2))=>({service,method,data});
+const store={enteredAs:async()=>user,background:async()=>true};
+const own={actions:[action("appstore","add")],opener:"appstore",confirm:false};
+const payment=action("market","pay");
+const joined={...own,joined:[{service:"market",how:"once"}],actions:[...own.actions,payment]};
+const file=action("ipfs","setAppPath",packSetAppPath({
+    app:accountNumber("appstore"),path:"settings.dat",
+    id:"bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku"
+}));
+const folder={...own,actions:[action("ipfs","putChunks"),file],under:"ipfs",opener:"ipfs"};
+const background={...own,under:"appstore",background:{words:"Update my list"}};
+const check=(transaction,stores=store)=>checkSubmit(transaction,"appstore",user,stores,"home");
+
+test("only Supervisor-authorized actions reach the local worker, packed in order",async t=>{
+    let sent;
+    t.mock.method(globalThis,"fetch",async(url,{headers,body,credentials,method})=>{
+        assert.equal(url,"/sandbox/submit");
+        assert.equal(headers["X-Test-Actor"],user);
+        assert.equal(headers.Authorization,"Bearer "+token);
+        assert.equal(headers["Content-Type"],"application/octet-stream");
+        assert.equal(method,"POST");
+        assert.equal(credentials,"omit");
+        sent=body;
+        const answers=new DataView(body.buffer,body.byteOffset).getUint32(0,true)===8?["","2a00"]:[""];
+        return Response.json({height:12,blockId:"00".repeat(32),answers});
+    });
+    const standing={...own,opener:"market",actions:[payment],under:"market"};
+    for(const [branch,tx] of Object.entries({own,standing,joined,"app-folder":folder,background})) {
+        const checked=await check(tx);
+        assert.equal(checked.branch,branch);
+        const result=await submitChecked(session,user,tx,undefined,checked);
+        // The pin's independent PSIO codec writes the Tapos and two offsets
+        // before the Action and Claim lists. Only the first list is submitted.
+        const full=packTransaction(tx.actions.map(a=>({...a,sender:user})));
+        const view=new DataView(full.buffer,full.byteOffset,full.byteLength);
+        assert.deepEqual(sent,full.slice(4+view.getUint32(17,true),4+view.getUint32(21,true)));
+        assert.deepEqual(result.answers.map(v=>Array.from(v)),tx.actions.length===2?[[],[42,0]]:[[]]);
+    }
+});
+test("unsupported consent, wrong user, pending account switch and stale grants fail closed",async t=>{
+    const old=await check(own);
+    const calls=t.mock.method(globalThis,"fetch",async(_url,{headers})=>{
+        // A request queued before a switch cannot re-read the new credentials.
+        await Promise.resolve();
+        assert.equal(headers.Authorization,"Bearer local");
+        assert.equal(headers["X-Test-Actor"],"alicebob");
+        return new Response("The active account changed",{status:403});
+    });
+    await assert.rejects(check({...own,confirm:true}),/declined/);
+    await assert.rejects(check({...own,actions:[payment]}),/another service/);
+    await assert.rejects(checkSubmit(joined,"appstore",user,{enteredAs:async app=>app==="appstore"?user:null}),/not-signed-in/);
+    await assert.rejects(check(background,{...store,background:async()=>false}),/background/i);
+    await assert.rejects(check({...folder,actions:[action("ipfs","other")]}),/app-folder/);
+    await assert.rejects(submitChecked({...session,user:"carolbob"},user,own,undefined,old),/changed/);
+    await assert.rejects(submitChecked(session,user,own,"role",old),/Roles/);
+    await assert.rejects(submitChecked(session,user,own,undefined,{...old,evidence:[{}]}),/claims/);
+    await assert.rejects(submitChecked(session,user,own,undefined,undefined),/authorized/);
+    assert.equal(calls.mock.callCount(),0);
+    const state={...session};
+    const pending=submitChecked(state,user,own,undefined,old);
+    state.user="carolbob";
+    state.token="changed";
+    await assert.rejects(pending,/account changed/);
+    assert.equal(calls.mock.callCount(),1);
 });

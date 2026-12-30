@@ -45,11 +45,11 @@ def build(site,pin,checkpoint,*,apps):
         raise ValueError("Expected bundled asset helper")
     session=(HERE/'session.js').read_text()
     wallet=(HERE/'test-wallet.mjs').read_text()
-    wallet=re.sub(r"^export (?=async function (?:newActor|signAction)\()", "", wallet, flags=re.M)
+    wallet=re.sub(r"^export (?=(?:async )?function (?:newActor|packActions|signActions?)\()", "", wallet, flags=re.M)
     if 'export ' in wallet:
         raise ValueError("Unexpected test-wallet export")
     session=('function createTestWallet(){\n'+wallet+
-             '\nreturn {newActor,signAction};\n}\n'+session)
+             '\nreturn {newActor,signPacked,checkActions};\n}\n'+session)
     worker+='\n'+prelude+'\n{\n'+prefix+'\n'+session+'\n'+(HERE/'node.js').read_text()+'\n}'
     entries={
         '/_node/start.js':(prelude+(HERE/'start.js').read_text()).encode(),

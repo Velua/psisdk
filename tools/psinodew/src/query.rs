@@ -12,6 +12,8 @@ use psio::graphql::{self, service::Published};
 use serde_json::{json, Value};
 use std::rc::Rc;
 
+const MAX_GRAPHQL: usize = 64 << 10;
+const SITES: AccountNumber = account!("sites");
 const HTTP: AccountNumber = account!("http");
 const XHTTP: AccountNumber = account!("x-http");
 
@@ -323,53 +325,95 @@ pub(super) fn serve(
     } else {
         let result = read(&bc, XHTTP, HTTP, "getServer", psio::to_pssz(&(account,)))?;
         let server = psio::from_pssz::<Option<AccountNumber>>(&result).map_err(msg)?;
+        let send =
+            |server: AccountNumber, path: &str, bytes: Vec<u8>| -> Result<Option<HttpReply>> {
+                if server.to_string().starts_with("x-") {
+                    return Err("Invalid query service".into());
+                }
+                let mut headers = headers.clone();
+                // Ask Sites to decode verified content with the chain's
+                // decompressor. Encoded replies remain disallowed here.
+                if server == SITES && get {
+                    headers.push(HttpHeader::new("Accept-Encoding", "identity"));
+                }
+                let request = HttpRequest {
+                    host: format!("{raw}.localhost"),
+                    method: if path == "/pql-schema" || get {
+                        "GET"
+                    } else {
+                        "POST"
+                    }
+                    .into(),
+                    target: path.into(),
+                    contentType: match path {
+                        _ if get => "",
+                        "/pql-schema" => "",
+                        "/pql" => "application/octet-stream",
+                        _ => spec["contentType"]
+                            .as_str()
+                            .unwrap_or("application/graphql"),
+                    }
+                    .to_string(),
+                    headers,
+                    body: bytes,
+                };
+                let visitor = if via.is_some() { None } else { user };
+                let ret = read(
+                    &bc,
+                    HTTP,
+                    server,
+                    "serveSys",
+                    psio::to_pssz(&(request, None::<i32>, visitor)),
+                )?;
+                psio::from_pssz::<Option<HttpReply>>(&ret).map_err(msg)
+            };
         let fetch = |path: &str, bytes: Vec<u8>| -> Result<Option<HttpReply>> {
-            let Some(server) = server else {
-                return Ok(None);
-            };
-            if server.to_string().starts_with("x-") {
-                return Err("Invalid query service".into());
+            if let Some(registered) = server {
+                let answer = send(registered, path, bytes)?;
+                if answer.is_some() || registered == SITES {
+                    return Ok(answer);
+                }
             }
-            let request = HttpRequest {
-                host: format!("{raw}.localhost"),
-                method: if path == "/pql-schema" || get {
-                    "GET"
-                } else {
-                    "POST"
-                }
-                .into(),
-                target: path.into(),
-                contentType: match path {
-                    _ if get => "",
-                    "/pql-schema" => "",
-                    "/pql" => "application/octet-stream",
-                    _ => spec["contentType"]
-                        .as_str()
-                        .unwrap_or("application/graphql"),
-                }
-                .to_string(),
-                headers: headers.clone(),
-                body: bytes,
-            };
-            let visitor = if via.is_some() { None } else { user };
-            let ret = read(
-                &bc,
-                HTTP,
-                server,
-                "serveSys",
-                psio::to_pssz(&(request, None::<i32>, visitor)),
-            )?;
-            psio::from_pssz::<Option<HttpReply>>(&ret).map_err(msg)
+            // HttpServer falls through to Sites only if the registered
+            // service did not answer. Its own 404 is final. Keep this
+            // fallback for GET data, never for a query schema probe.
+            if get
+                && path != "/pql-schema"
+                && bc
+                    .db
+                    .kv_get::<psibase::CodeRow, _>(psibase::CodeRow::DB, &psibase::code_key(SITES))
+                    .map_err(msg)?
+                    .is_some_and(|code| code.codeHash != [0; 32])
+            {
+                return send(SITES, path, Vec::new());
+            }
+            Ok(None)
         };
-        if method == "POST" && target == "/graphql" {
+        // Some services also use this URL with their own media types.
+        // Those requests must reach serveSys unchanged.
+        let media = spec["contentType"]
+            .as_str()
+            .unwrap_or("application/graphql")
+            .split(';')
+            .next()
+            .unwrap_or_default()
+            .trim()
+            .to_ascii_lowercase();
+        if method == "POST"
+            && target == "/graphql"
+            && matches!(
+                media.as_str(),
+                "" | "application/graphql" | "application/json"
+            )
+        {
             // Text clients use the same schema published by this revision and
             // run the resulting PQL in the very same guest as binary clients.
             match fetch("/pql-schema", vec![])? {
                 Some(schema)
                     if schema.status == 200 && schema.contentType == "application/octet-stream" =>
                 {
-                    compiled = true;
                     let answer = compile(&schema.body, body, |bytes| {
+                        compiled = true;
                         let res = fetch("/pql", bytes)?.ok_or("No local PQL response")?;
                         if res.status != 200 {
                             return Err(format!("PQL request failed ({})", res.status));
@@ -381,15 +425,26 @@ pub(super) fn serve(
                             return Err(message.clone());
                         }
                     }
-                    let json = answer.unwrap_or_else(|message| {
-                        json!({"errors":[{"message":message}]}).to_string()
-                    });
-                    HttpReply {
-                        status: 200,
-                        contentType: "application/json".into(),
-                        headers: Vec::new(),
-                        body: json.into_bytes(),
-                    }
+                    // A service can publish PQL for part of its schema while
+                    // serving the rest through its text handler. Only retry
+                    // before dispatch. Never retry a refused or failed PQL
+                    // execution, or exceed the text compilation limit.
+                    let fallback = if !compiled && body.len() <= MAX_GRAPHQL {
+                        fetch(target, body.to_vec())?
+                    } else {
+                        None
+                    };
+                    fallback.unwrap_or_else(|| {
+                        let json = answer.unwrap_or_else(|message| {
+                            json!({"errors":[{"message":message}]}).to_string()
+                        });
+                        HttpReply {
+                            status: 200,
+                            contentType: "application/json".into(),
+                            headers: Vec::new(),
+                            body: json.into_bytes(),
+                        }
+                    })
                 }
                 _ => fetch(target, body.to_vec())?.unwrap_or_else(not_found),
             }
@@ -420,7 +475,7 @@ fn compile(
     body: &[u8],
     run: impl FnOnce(Vec<u8>) -> Result<Vec<u8>>,
 ) -> Result<String> {
-    if body.len() > 64 << 10 {
+    if body.len() > MAX_GRAPHQL {
         return Err("GraphQL request exceeds 64 KiB".into());
     }
     let schema = Published::from_bytes(schema).map_err(msg)?.schema;

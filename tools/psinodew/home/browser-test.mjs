@@ -16,7 +16,7 @@ const profile=await mkdtemp(join(tmpdir(),"psinodew-browser-"));
 await mkdir(dest,{recursive:true});
 const server=spawn("python3",["-B",fileURLToPath(new URL("test-static.py",import.meta.url)),
     "--root",folder,"--port","0"],{stdio:["ignore","pipe","inherit"]});
-const observations={browser,base:null,runs:[],writes:[],errors:[],subscriptions:[],sockets:0,outsideRequests:0};
+const observations={browser,base:null,runs:[],writes:[],errors:[],subscriptions:[],sockets:0,outsideRequests:0,settings:[]};
 let context,page,stats,host;
 const installedScripts=new Set();
 const wallet=()=>page.frameLocator('iframe[data-app="tokens"]');
@@ -48,14 +48,20 @@ function attach(p) {
             const {height,blockId,eventServices,events}=await r.json();
             observations.subscriptions.push({height,blockId,eventServices,events:events.length});
         }
+        if(url.pathname==="/sandbox/seal") {
+            const {op,app}=r.request().postDataJSON();
+            const {ok}=await r.json();
+            observations.settings.push({op,app,ok});
+        }
         if(url.pathname==="/sandbox/submit") {
             assert.equal(r.status(),200);
             assert(r.fromServiceWorker());
-            const {height,blockId}=await r.json();
-            observations.writes.push({height,blockId});
+            const {height,blockId,answers}=await r.json();
+            observations.writes.push({height,blockId,actions:answers.length});
         }
         if(r.status()>=400 && !(url.hostname.startsWith("branding.")&&url.pathname==="/pql-schema"&&r.status()===404))
-            observations.errors.push(url.hostname+url.pathname+" "+r.status());
+            observations.errors.push(url.hostname+url.pathname+" "+r.status()+
+                (r.status()===502 ? " "+(await r.text().catch(()=>"")).slice(0,180) : ""));
     });
 }
 async function launch(offline,path) {
@@ -155,6 +161,112 @@ async function catalog(ledger) {
     assert.deepEqual(await saved(),ledger);
     console.log("Offline App Store listing at",observations.listing.height);
 }
+async function useAppStore() {
+    const app=()=>page.frameLocator('iframe[data-app="appstore"]');
+    const multi=()=>page.frameLocator('iframe[data-app="auth-multi"]');
+    const detail="@appstore/app/auth-multi", create="@auth-multi/new.html";
+    const review="Local test review";
+    const onPage=async path=>{
+        const reply=await page.goto(host+path,{waitUntil:"domcontentloaded"});
+        assert(reply.fromServiceWorker());
+        assert.equal(await page.evaluate(()=>navigator.onLine),false);
+    };
+    await app().getByTestId("back").click();
+    await app().getByText("Shared accounts",{exact:true}).first().click();
+    await app().getByTestId("add-app").click();
+    await app().getByTestId("in-dock").waitFor();
+    console.log("App Store added Shared accounts");
+    await app().getByTestId("star-5").click();
+    await app().getByTestId("review-box").fill(review);
+    await app().getByTestId("review-post").click();
+    await app().getByTestId("my-review").waitFor();
+    await app().getByText(review,{exact:true}).first().waitFor();
+    await snap("07-reviewed");
+    await app().getByTestId("open-app").click();
+    await multi().getByText("Which account?",{exact:true}).waitFor();
+    // A new account has no active role yet. Use the app's creation page.
+    await onPage(create);
+    await multi().locator("#handle").fill("sharedlab");
+    await multi().locator("#add-person").fill("carolbob");
+    await multi().locator("#add").click();
+    await multi().getByText("@carolbob",{exact:true}).first().waitFor();
+    await multi().locator("#create").click();
+    await multi().getByText("Shared account created",{exact:true}).waitFor();
+    await multi().getByText("@sharedlab",{exact:true}).first().waitFor();
+    await snap("08-created");
+    console.log("Created sharedlab with invitation to carolbob");
+    // Home keeps its own private grid. Choose a second app which the
+    // starting grid does not include, approve it in Home, wait for Files.
+    const showFuel=()=>page.frameLocator('iframe[data-app="fuel"]')
+        .getByText("Get resources",{exact:true}).first().waitFor();
+    await onPage("@appstore/app/fuel");
+    await app().getByTestId("add-app").click();
+    await app().getByTestId("open-app").click();
+    await page.locator("#carried-add").waitFor();
+    await snap("12-add-to-home");
+    const write=page.waitForResponse(r=>new URL(r.url()).pathname==="/sandbox/submit");
+    // Wait for the asynchronous Files event before terminating the process.
+    // A transaction receipt by itself does not establish event delivery.
+    const pushed=page.waitForResponse(async r=>new URL(r.url()).pathname==="/sandbox/events" &&
+        r.ok() && (await r.json()).eventServices.includes("ipfs"));
+    await page.locator("#carried-add").click();
+    await showFuel();
+    const settings=await (await write).json();
+    assert.equal(settings.answers.length,2);
+    assert.equal((await (await pushed).json()).blockId,settings.blockId);
+    const committed=await saved();
+    assert.equal(committed.at(-1).id,settings.blockId);
+    console.log("Home saved the private app list through Files");
+    // This test owns a disposable profile. Evict only its Home settings
+    // copy so the next offline boot has to read and open the Files record.
+    const prior=observations.settings.length;
+    const evicted=await page.evaluate(()=>{
+        const matches=Object.keys(localStorage).filter(name=>name.startsWith("home.settings.v1.alicebob@"));
+        if(matches.length!==1)return false;
+        const key=matches[0];
+        const held=localStorage.getItem(key);
+        if(!held?.includes('"fuel"'))return false;
+        localStorage.removeItem(key);
+        return true;
+    });
+    assert(evicted,"Expected a device copy of the changed grid");
+    await launch(true,"");
+    const tile=page.locator('button[data-key="fuel"]');
+    await tile.waitFor({state:"attached"});
+    await tile.first().click();
+    await showFuel();
+    await snap("13-resources");
+    console.log("Opened installed Resources from Home after restart");
+    await onPage(detail);
+    await app().getByTestId("in-dock").waitFor();
+    await app().getByText(review,{exact:true}).first().waitFor();
+    await snap("09-installed");
+    await onPage(create);
+    await multi().getByText("@sharedlab",{exact:true}).first().waitFor();
+    await multi().getByText("Invited",{exact:true}).first().waitFor();
+    await snap("10-shared");
+    await onPage("@tokens/");
+    await verify("alicebob","96.0000");
+    await change("alicebob","carolbob");
+    await verify("carolbob","4.0000");
+    await onPage("");
+    await page.locator('button[data-key="tokens"]').first().waitFor();
+    assert.equal(await page.locator('button[data-key="fuel"]').count(),0);
+    await onPage(detail);
+    await actor("carolbob").waitFor();
+    await app().getByTestId("add-app").waitFor();
+    await app().getByText(review,{exact:true}).first().waitFor();
+    await snap("11-other-user");
+    assert.deepEqual(await saved(),committed);
+    console.log("After offline restart, Alice has the app and Carol sees Add app");
+    observations.install={app:"auth-multi",account:"alicebob",review,created:"sharedlab",
+        invited:"carolbob",persisted:true,accountSpecific:true};
+    observations.grid={app:"fuel",reopened:true,accountSpecific:true,restoredFromFiles:true,block:settings.height};
+    assert(observations.settings.some(r=>r.app==="home" && r.op==="ks/seal" && r.ok));
+    assert(observations.settings.slice(prior).some(r=>r.app==="home" && r.op==="ks/open" && r.ok));
+    observations.grid.restoredFromFiles=true;
+    return committed;
+}
 async function saved() {
     return page.evaluate(async()=>{
         const db=(await indexedDB.databases()).find(d=>d.name.startsWith("psinodew-test-v1-"));
@@ -171,6 +283,7 @@ async function saved() {
 try {
     host=(await Promise.race([once(server.stdout,"data").then(([bytes])=>bytes.toString().trim()),
         once(server,"exit").then(()=>{if(!host)throw Error("Static server stopped early");})]));
+    observations.origin=new URL(host).origin;
     await launch(false,"");
     await button(page,"Open Home").waitFor();
     observations.base=await page.locator("#checkpoint").innerText();
@@ -208,6 +321,7 @@ try {
     assert.deepEqual(await saved(),second);
     await launch(true,"@appstore/");
     await catalog(second);
+    const finalLedger=await useAppStore();
     assert.equal(observations.sockets,0);
     assert.equal(observations.outsideRequests,0);
     for(const {height,blockId} of observations.writes) {
@@ -215,12 +329,16 @@ try {
         assert(received.length>0,"Missing event push at "+height);
         for(const row of received) {
             assert.equal(row.height,height);
-            assert.equal(row.events,3);
-            assert.deepEqual(row.eventServices.slice().sort(),["tokens","transact"]);
+            assert(row.events>0);
+            assert(row.eventServices.includes("transact"));
+            if(height<=second.at(-1).number) {
+                assert.equal(row.events,3);
+                assert.deepEqual(row.eventServices.slice().sort(),["tokens","transact"]);
+            }
         }
     }
-    assert.equal(observations.writes.length,2);
-    assert.deepEqual(observations.writes.map(({blockId})=>blockId),second.slice(1).map(b=>b.id));
+    assert.equal(observations.writes.length,7);
+    assert.deepEqual(observations.writes.map(({blockId})=>blockId),finalLedger.slice(1).map(b=>b.id));
     for(const run of observations.runs) {
         assert(run.localPql>0);
         if(run.offline) assert.equal(run.nonWorker+run.leaves,0);

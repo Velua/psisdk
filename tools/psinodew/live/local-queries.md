@@ -1,6 +1,6 @@
-# Local service queries and the Tokens test fork
+# Local service queries and private test transactions
 
-A browser worker with a completed psinodew revision can answer application queries offline. It looks up the registered service via the signed state of `http`, executes the guest's `serveSys` action in a temporary native RPC context, and discards the request's changes. A prepared PQL request goes directly to that guest. For a text query, psinodew reads the published PQL schema at the same revision and uses PSIO to compile the request and decode the response. Services without a published schema can handle the text themselves.
+A browser worker with a completed psinodew revision can answer application queries offline. It looks up the registered service via the signed state of `http`, executes the guest's `serveSys` action in a temporary native RPC context, and discards the request's changes. A prepared PQL request goes directly to that guest. For a text query, psinodew reads the published PQL schema at the same revision and uses PSIO to compile the request and decode the response. Some services publish only part of their schema as PQL. If a text query cannot be compiled, psinodew sends the original request to the same guest's GraphQL handler. A refusal or failure after PQL dispatch is final. The text compiler limits input to 64 KiB. Requests carrying a separate media type, including Files chunk reads, go directly to the guest unchanged.
 
 The worker and its broker are trusted application components. The broker assigns the visitor account from its session. It must never copy an app-provided identity into a query. An app frame must not have access to the raw worker operation interface. A user with a local state replica can inspect that replica outside the app. These filters control the app experience and do not provide confidentiality against the owner of the device.
 
@@ -18,9 +18,9 @@ These operations require a completed head and no pending checkpoint import, expo
 | --- | --- | --- |
 | 43 | Metadata with `account`, `target`, `method`, optional `contentType`, `ifNoneMatch` and trusted `user`, `via`, `picture`, plus body | Local HTTP response with `status`, `contentType`, `headers`, `compiled`, `height`, `id`, `sandbox` and body |
 | 44 | JSON array of application account names | Site catalog from the signed base |
-| 45 | Packed `SignedTransaction` without subjective data | Accepted private revision, trace and journal bytes |
+| 45 | Packed `SignedTransaction` without subjective data | Accepted private revision, trace, ordered `answersHex` and journal bytes |
 | 46 | JSON with `alicebob` and `carolbob` P-256 public keys as hex DER SPKI | Private fixture revision and signing metadata |
-| 47 | The bytes decoded from `journalHex` of an accepted push | Replayed private revision |
+| 47 | The bytes decoded from `journalHex` of an accepted push | Replayed private revision, trace and ordered `answersHex` |
 | 48 | Empty | Native diagnostic roots of the private revision |
 | 49 | One raw Files leaf | Its canonical `cid` and byte count |
 | 50 | JSON with `blockId` and optional trusted `user` | Audience-filtered event bodies for the current private block |
@@ -28,6 +28,8 @@ These operations require a completed head and no pending checkpoint import, expo
 ## Registered routes
 
 After verified static site resolution, the broker can send a GET with the app account and canonical path plus query string to operation 43. The registered guest chooses which routes exist. For example, App Store handles `/listing/tokens/icon`, selects the file, validates the listing and decides whether to return the icon or a conditional response. Missing verified leaves follow the same operation 49 retry flow as queries.
+
+For a GET with no registered handler or no answer from that handler, psinodew asks the chain's Sites service when deployed. An explicit response from the registered service, including a 404, is final. The fallback skips PQL schema probes. Sites can decode its own older compressed assets inside the local node. For example, direct requests for Host components return the same Wasm bytes as the signed capture's packages. The normal restrictions on active content, proxy requests and response headers apply to this path too.
 
 Operation 43 refuses node and broker routes, nested proxies, path traversal, node-local services and GET bodies. The fixed Common API routes provide the checker list, signing head, chain ID and account existence. POST is limited to `/pql` and `/graphql`. Execution uses the native RPC database mode with sockets disabled. A query cannot advance the head.
 
@@ -43,7 +45,15 @@ A broker can push that stream after the journal write succeeds. It must derive `
 
 ## Scope of the private fork
 
-The fork starts at the verified base. Its fixed bootstrap invokes the chain's AuthSig and Tokens actions to make two local accounts, issue 100.0000 test tokens to the first and enable both to receive transfers. These setup calls run with test harness authority. The test accounts must be unused on the base. Each subsequent operation 45 runs the native proof checker and the Transact service, with a single transfer of this test token between the two accounts, signed for the private head. The fork advances by one block and one second per successful push. It cannot be exported or sealed as a signed checkpoint and cannot continue real network sync. It publishes nothing to the chain.
+The fork starts at the verified base. Its fixed bootstrap invokes the chain's AuthSig and Tokens actions to make two local accounts, issue 100.0000 test tokens to the first and enable both to receive transfers. These setup calls run with test harness authority. The test accounts must be unused on the base.
+
+Operation 45 accepts signed transactions targeting any deployed service. Each claim must name a key provisioned for this private fork and its checker. The native proof checker verifies signatures for the private head. Transact invokes the relevant account's authorization checks for every action. The browser's signer additionally requires each top-level action to use the selected local account. A failure in a later action aborts the whole transaction, including its writes and pending events.
+
+Operations 45 through 47 report `maxBlockSize` from the chain configuration. This also bounds the signed envelope accepted from the local broker. Journal entries include extra producer observations. Each successful push advances the private fork by one block and one second. The branch cannot be exported or sealed as a signed checkpoint and cannot continue real network sync. It publishes nothing to the chain.
+
+The result for an applied transaction includes `answersHex`, one hex string per action in order, with an empty string when the action returned nothing. The list is decoded from the single Transact root's return value using the same convention as psicl and Supervisor. The broker must return to a plugin only the answers for the actions it submitted. Never hand an app the raw transaction, full trace or other plugins' answers.
+
+Installing an existing app changes App Store membership for the acting account. Its files come from the verified base's site catalog. Operation 44 continues to resolve that catalog. Deploying new website files into the fork would require a separate catalog and content lifecycle.
 
 Persist the accepted public bootstrap inputs and journal bytes in order, keyed to the base chain and exact base block. Only acknowledge a push after its journal write commits. On failure discard the worker and reopen from the last committed journal. During recovery open the original signed checkpoint first, recreate the fixture with operation 46 and run operation 47 for each accepted transaction. Check height and block ID against each saved receipt. Native replay rechecks the signed proofs and consumes the producer's actual subjective observations, including billed time. Re-submitting only the original signed request can change the resulting block ID.
 
@@ -58,4 +68,8 @@ node live/verify-merged.mjs /path/to/psinodew.wasm /path/to/capture --sandbox \
     --cid-cache /path/to/home/sync/cid
 ```
 
-The test verifies the native reference roots, creates ephemeral browser-compatible test keys, exercises queries under different visitors, checks refusal cases, transfers one token, reloads from the signed checkpoint, compares block IDs, state roots and audience-filtered events, and submits a further signed transfer. With the cache present it also exercises the App Store card query, retries missing leaves and checks that materializing them leaves the objective roots unchanged. It compares the Tokens icon and banner and the verify-384 signer against independent Files resolution and Brotli decoding and verifies both conditional responses and proxy restrictions. This capture contains no screenshots, so the screenshot cases cover missing images and invalid numbers. Run without either flag for the standard signed snapshot and merged-delta regression.
+The test verifies the native reference roots, creates ephemeral browser-compatible test keys and transfers one token. It installs a listed app, hides a preinstalled app, then reverses both changes in the same transaction as another token transfer. It checks action results, per-account visibility, audience-filtered events, block IDs and state roots after journal replay. It writes a synthetic Home preferences payload using the deployed Files service, then verifies the PQL folder grant, GraphQL path and tier, and exact chunk bytes after replay. Negative cases include unauthorized claims and senders, a duplicate installation, and rolling back a successful transfer when a later action fails.
+
+The test checks all eleven Host component digests against the captured network's Host and HostLoginPrompt packages. It exercises ETags, refusal through a proxy and missing paths on the older Sites route. These checks require no network or external content cache.
+
+With the cache present it also exercises the App Store card query, retries missing leaves and checks that materializing them leaves the objective roots unchanged. It compares the Tokens icon and banner and the verify-384 signer against independent Files resolution and Brotli decoding and verifies both conditional responses and proxy restrictions. This capture contains no screenshots, so the screenshot cases cover missing images and invalid numbers. Run without either flag for the standard signed snapshot and merged-delta regression.

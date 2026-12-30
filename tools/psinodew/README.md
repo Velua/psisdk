@@ -4,7 +4,7 @@ Use the [live Psinet PWA](live/README.md) to follow a signed CFT or BFT chain. T
 
 ## PsiDE test networks
 
-The [static browser test network](home/STATIC.md) discovers the checkpoint’s app sites and launches Home, Wallet and App Store on separate origins. Local subscriptions deliver native UI events through the Supervisor protocol. A private branch executes signed transfers in the browser and replays them on restart. The site runs from ordinary static files, independently of the live sync bridge.
+The [static browser test network](home/STATIC.md) discovers the checkpoint’s app sites and launches Home, Wallet and App Store on separate origins. Local subscriptions deliver native UI events through the Supervisor protocol. The local branch executes approved transactions against deployed services, returns per-action results, and replays committed blocks on restart. App Store membership, reviews, and Home grid changes work offline. The site runs from ordinary static files, independently of the live sync bridge.
 
 ## Local file replay
 

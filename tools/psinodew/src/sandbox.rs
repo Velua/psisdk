@@ -30,6 +30,7 @@ pub(super) struct Fork {
     pub head: ConstRevisionPtr,
     pub signing: SigningHead,
     checker: Checksum256,
+    public_keys: [Vec<u8>; 2],
     token: u32,
     events: Vec<CheckedEvent>,
 }
@@ -52,53 +53,69 @@ fn seed(bc: &Rc<BlockContext>, action: Action) -> Result<Vec<u8>> {
         .ok_or("No seed reply".into())
 }
 
-fn check_transaction(tx: &SignedTransaction, fork: &Fork, restoring: bool) -> Result<()> {
-    if tx.subjectiveData.is_some() != restoring || tx.proofs.len() != 1 {
-        return Err("Expected one signed test transaction".into());
+// Constrain the *claims* to this fork's test keys. The native proof checker
+// verifies every signature over the whole transaction. Transact then checks
+// each sender with that account's auth service, including delegations.
+fn check_transaction(tx: &SignedTransaction, fork: &Fork, restoring: bool) -> Result<usize> {
+    if tx.subjectiveData.is_some() != restoring || tx.proofs.is_empty() {
+        return Err("Expected a signed test transaction".into());
     }
     let trx =
         psinode_native::block_context::read_transaction(tx.transaction.bytes()).map_err(msg)?;
-    if trx.tapos.flags != 0
-        || trx.tapos.refBlockIndex != fork.signing.refBlockIndex
-        || trx.claims.len() != 1
-        || trx.claims[0].verifier != fork.checker
-    {
-        return Err("Sign for the current private head with a test account".into());
+    if trx.tapos.flags != 0 || trx.tapos.refBlockIndex != fork.signing.refBlockIndex {
+        return Err("Sign for the current private head".into());
     }
-    let [a] = trx.actions.as_slice() else {
-        return Err("Expected one transfer".into());
-    };
-    if !matches!(a.sender, FROM | TO)
-        || a.service != account!("tokens")
-        || a.method != psibase::MethodNumber::from_name("transfer")
-    {
-        return Err("Only test account Tokens transfers are supported".into());
+    if trx.actions.is_empty() {
+        return Err("Transaction needs at least one action".into());
     }
-    let transfer =
-        psibase::exact_pssz::<psibase::services::tokens::action_structs::transfer>(&a.rawData)
-            .map_err(msg)?;
-    if transfer.token_id != fork.token
-        || transfer.from != Address::own(a.sender)
-        || transfer.to != Address::own(if a.sender == FROM { TO } else { FROM })
+    if trx.claims.len() != tx.proofs.len()
+        || trx.claims.iter().any(|claim| {
+            claim.verifier != fork.checker || !fork.public_keys.contains(&claim.rawData)
+        })
     {
-        return Err("Send only the sandbox token between the two test accounts".into());
+        return Err("Use this fork's test keys for all claims".into());
     }
-    Ok(())
+    Ok(trx.actions.len())
 }
 
-fn provision(bc: &Rc<BlockContext>, input: &[u8]) -> Result<(Checksum256, u32)> {
+// Same rule as psicl PushReply::answers. Read the single Transact root,
+// never inner traces, which can include unrelated nested calls.
+fn action_answers(trace: &psibase::TransactionTrace, count: usize) -> Result<Vec<String>> {
+    let mut roots = trace.action_traces.iter().filter(|r| {
+        r.action.sender == AccountNumber::default()
+            && r.action.service == psibase::TRANSACTION_SERVICE
+    });
+    let (Some(root), None) = (roots.next(), roots.next()) else {
+        return Err("Missing transaction result".into());
+    };
+    if root.raw_retval.is_empty() {
+        return Ok(vec![String::new(); count]);
+    }
+    let values: Vec<Vec<u8>> = psio::from_pssz(&root.raw_retval).map_err(msg)?;
+    if values.len() != count {
+        return Err("Mismatched transaction result count".into());
+    }
+    Ok(values.iter().map(|v| hex(v)).collect())
+}
+
+fn provision(bc: &Rc<BlockContext>, input: &[u8]) -> Result<(Checksum256, u32, [Vec<u8>; 2])> {
     if input.len() > 1024 {
         return Err("Malformed test keys".into());
     }
     let keys: Value = serde_json::from_slice(input).map_err(msg)?;
-    if keys["alicebob"] == keys["carolbob"] {
+    let decode = |name: &str| -> Result<Vec<u8>> {
+        Ok(
+            psio::hex::from_hex_array::<91>(keys[name].as_str().ok_or("Missing test key")?)
+                .map_err(msg)?
+                .to_vec(),
+        )
+    };
+    let public_keys = [decode("alicebob")?, decode("carolbob")?];
+    if public_keys[0] == public_keys[1] {
         return Err("Use distinct test keys".into());
     }
-    for name in ["alicebob", "carolbob"] {
-        let public =
-            psio::hex::from_hex_array::<91>(keys[name].as_str().ok_or("Missing test key")?)
-                .map_err(msg)?;
-        let mut key = KeySpec::of(SubjectPublicKeyInfo(public.to_vec()));
+    for (name, public) in ["alicebob", "carolbob"].into_iter().zip(&public_keys) {
+        let mut key = KeySpec::of(SubjectPublicKeyInfo(public.clone()));
         key.verifier = Some(account!("verify-br1"));
         seed(
             bc,
@@ -133,7 +150,7 @@ fn provision(bc: &Rc<BlockContext>, input: &[u8]) -> Result<(Checksum256, u32)> 
     for who in [FROM, TO] {
         seed(bc, Tokens::pack_from(who).setState(token, STATE_ACCEPT))?;
     }
-    Ok((checker, token))
+    Ok((checker, token, public_keys))
 }
 
 pub(super) fn advance(
@@ -154,12 +171,15 @@ pub(super) fn advance(
     bc.call_start_block().map_err(msg)?;
     let time = bc.current.borrow().header.time;
     let mut result = json!({"sandbox":true,"base":hex(r.prev.block_id())});
-    let (checker, token) = if let Some(old) = fork {
-        if input.len() > (1 << 20) {
+    result["maxBlockSize"] = json!(bc.max_block_size.get());
+    let (checker, token, public_keys) = if let Some(old) = fork {
+        // The journal includes extra producer observations. Only apply
+        // the wire envelope bound to a fresh push, never to its replay.
+        if !restoring && input.len() > bc.max_block_size.get() as usize {
             return Err("Local transaction too large".into());
         }
         let tx = psibase::exact_pssz::<SignedTransaction>(input).map_err(msg)?;
-        check_transaction(&tx, old, restoring)?;
+        let count = check_transaction(&tx, old, restoring)?;
         if !bc.fits(&tx) {
             return Err("Local transaction exceeds block limit".into());
         }
@@ -202,9 +222,10 @@ pub(super) fn advance(
             run
         };
         ran.map_err(msg)?;
+        result["answersHex"] = json!(action_answers(&trace, count)?);
         result["traceHex"] = json!(hex(&psio::to_pssz(&trace)));
         result["trace"] = serde_json::to_value(trace).map_err(msg)?;
-        (old.checker, old.token)
+        (old.checker, old.token, old.public_keys.clone())
     } else {
         let setup = provision(&bc, input)?;
         let checkers = super::query::common(&bc, "/common/checkers")?;
@@ -266,6 +287,7 @@ pub(super) fn advance(
         signing,
         token,
         checker,
+        public_keys,
         events,
     };
     fork.add_events(None, &mut result);

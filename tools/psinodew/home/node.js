@@ -24,20 +24,32 @@ self.homeRequests=function homeRequests() {
             throw Error("Invalid local block");
         return next;
     }
+    function journalBytes(hex) {
+        if(typeof hex!=="string" || hex.length%2 || !/^[a-f0-9]+$/i.test(hex))
+            throw Error("Invalid native journal");
+        const bytes=new Uint8Array(hex.length/2);
+        for(let i=0;i<bytes.length;i++) bytes[i]=Number.parseInt(hex.slice(i*2,i*2+2),16);
+        return bytes;
+    }
     async function commit(op,bytes) {
         if(poisoned) throw Error("Reopen to recover the last saved test block");
         const next=run(op,bytes);
         // A replay must also reproduce subjective billing. The proposed
         // transaction alone does not commit the block's subjective inputs.
-        const stored=op===46?bytes:Uint8Array.from(next.journalHex.match(/../g),v=>parseInt(v,16));
-        const row={number:next.height,id:next.blockId,bytes:stored};
+        let row;
         try {
+            const stored=op===46?bytes:journalBytes(next.journalHex);
+            row={number:next.height,id:next.blockId,bytes:stored};
             await transact("readwrite",blocks=>blocks.add(row));
         } catch(e) {
             poisoned=true;
             throw Error("Block was not saved. Reopen the test network. "+e.message);
         }
         revision=row;
+        // The worker only needs the signing head and return bytes after commit.
+        delete next.journalHex;
+        delete next.trace;
+        delete next.traceHex;
         events({phase:"block",height:row.number,id:row.id,bytes:bytes.length});
         return next;
     }
@@ -71,6 +83,19 @@ self.homeRequests=function homeRequests() {
         const tx=write.then(()=>commit(45,new Uint8Array(bytes)));
         write=tx.catch(()=>{});
         return tx;
+    }
+    // Native execution advances the in-memory revision before the journal
+    // commit completes. Never read that speculative state. Check the tail
+    // again after each await, then run the native read synchronously with
+    // the committed revision. Readers do not queue behind one another.
+    async function committedRead(read) {
+        let tail;
+        do {
+            tail=write;
+            await tail;
+        } while(tail!==write);
+        if(poisoned) throw Error("Reopen the test network");
+        return read(revision);
     }
     async function install() {
         if (tree) return tree;
@@ -141,13 +166,13 @@ self.homeRequests=function homeRequests() {
     async function query(input) {
         const asked=new Set();
         for(;;) {
-            try {return invoke(43,input);}
+            try {return await committedRead(at=>({at,output:invoke(43,input)}));}
             catch(e) {
                 const cid=/^Missing verified chunk (bafkrei[a-z2-7]{52})$/.exec(e.message)?.[1];
                 if (!chunks.has(cid) || asked.has(cid) || asked.size>=128) throw e;
                 asked.add(cid);
                 const data=await verifiedChunk(chunks.get(cid));
-                const stored=invoke(49,data);
+                const stored=await committedRead(()=>invoke(49,data));
                 if (stored.cid!==cid || stored.bytes!==data.length) throw Error("Unable to restore Files data");
             }
         }
@@ -171,10 +196,10 @@ self.homeRequests=function homeRequests() {
             new DataView(frame.buffer).setUint32(0,spec.length,true);
             frame.set(spec,4);
             frame.set(new Uint8Array(body),4+spec.length);
-            const output=await query(frame);
+            const {at,output}=await query(frame);
             const bytes=new DataView(output.buffer).getUint32(0,true);
             details=JSON.parse(decode.decode(output.subarray(4,4+bytes)));
-            if(details.height!==revision.number || details.id!==revision.id) throw Error("Query at unexpected revision");
+            if(details.height!==at.number || details.id!==at.id) throw Error("Query at unexpected revision");
             data=output.subarray(4+bytes);
             events({phase:"query",app,path,bytes:data.length,requestBytes:body.byteLength,
                 height:details.height,id:details.id,status:details.status});

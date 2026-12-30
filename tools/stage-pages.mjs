@@ -44,7 +44,7 @@ try {
     if (!html.includes(slot)) throw Error('The installed IDE lacks the Tests panel');
     const card='<aside style="padding:16px 20px;border-top:1px solid #80808050;font-size:15px">'+
       '<strong>Browser test network</strong>'+
-      '<p style="margin:6px 0 10px">Try transfers between two local accounts in Home and Wallet, even offline.</p>'+
+      '<p style="margin:6px 0 10px">Install apps, switch between two test accounts and submit transactions offline.</p>'+
       '<a style="color:inherit;font-weight:600;text-underline-offset:3px" rel="noopener noreferrer" target="_blank" href="'+
       home.origin+'/_node/install">Open test network</a></aside>';
     html=html.replace(slot,card+slot);

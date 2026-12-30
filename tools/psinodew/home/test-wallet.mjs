@@ -24,13 +24,55 @@ export async function newActor() {
     const spki=new Uint8Array(await crypto.subtle.exportKey("spki",pair.publicKey));
     return {publicHex:hex(spki),key:pair.privateKey};
 }
-// A single test action and a single key claim. Follows Common API's transaction-bytes.ts.
-export async function signAction(actor,{headId,headTime,refBlockIndex,checker,claimBudget,sender,service,method,data}) {
-    if(!(data instanceof Uint8Array) || !claimBudget || !headTime || !actor.key || actor.key.extractable)
+// PSSZ list of Action. The same binary list travels from the checked
+// Supervisor submission through the local worker to native Transact.
+export function packActions(actions) {
+    if(!Array.isArray(actions) || !actions.length) throw Error("Expected at least one action");
+    let at=4*actions.length;
+    for(const {data} of actions) {
+        if(!(data instanceof Uint8Array)) throw Error("Expected action bytes");
+        at+=32+data.length;
+    }
+    const packed=new Uint8Array(at);
+    const view=new DataView(packed.buffer);
+    at=4*actions.length;
+    actions.forEach(({sender,service,method,data},i)=>{
+        view.setUint32(4*i,at,true);
+        packed.set(join(le(28),le(sender,8),le(service,8),le(method,8),le(28)),at);
+        packed.set(data,at+32);
+        at+=32+data.length;
+    });
+    return packed;
+}
+
+// Confirm every action belongs to the locally selected actor before
+// signing the exact bytes approved in Supervisor. No implicit second signer.
+function checkActions(list,actor) {
+    if(list.length<36) return false;
+    const view=new DataView(list.buffer,list.byteOffset,list.byteLength);
+    const table=view.getUint32(0,true);
+    if(!table || table%4 || table/4>list.length/36) return false;
+    let at=table;
+    for(let slot=0;slot<table;slot+=4) {
+        const end=slot+4===table?list.length:view.getUint32(slot+4,true);
+        if(end<at+32 || end>list.length || view.getUint32(at,true)!==28 ||
+            view.getBigUint64(at+4,true)!==BigInt(actor) || view.getUint32(at+28,true)!==28) return false;
+        at=end;
+    }
+    return true;
+}
+
+export async function signAction(actor,options) {
+    return signActions(actor,{...options,actions:[options]});
+}
+export async function signActions(actor,{actions,...options}) {
+    return signPacked(actor,options,packActions(actions));
+}
+async function signPacked(actor,{headId,headTime,refBlockIndex,checker,claimBudget},action) {
+    if(!claimBudget || !headTime || !actor.key || actor.key.extractable)
         throw Error("Invalid local transaction");
     const head=bytes(headId,32);
     if(!head.some(Boolean)) throw Error("Empty block ID");
-    const action=join(le(4),le(28),le(sender,8),le(service,8),le(method,8),le(28),data);
     const claim=join(le(4),le(36),bytes(checker,32),le(36),bytes(actor.publicHex,91));
     const header=join(le(BigInt(headTime)+8n,8),le(0,2),le(refBlockIndex,1),le(claimBudget,2));
     const trx=join(le(21),header,le(21),le(21+action.length),action,claim);
