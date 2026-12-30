@@ -269,7 +269,7 @@ cargo test --release --locked --manifest-path native/Cargo.toml
 tests/native-commands.sh "$PWD/sdk/psidk" checks tickets
 tests/native-tickets.sh "$PWD/sdk/psidk" results tickets
 tests/native-limits.sh "$PWD/sdk/psidk" limits
-# With the units installation and a Dev Store checkout
+# With the units installation and a Dev Store checkout at the commit native-units.sh names
 tests/native-units.sh "$PWD/units-sdk/psidk" devstore units-results
 ```
 

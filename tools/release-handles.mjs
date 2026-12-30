@@ -25,7 +25,7 @@ const local = new Set(["files",
 // retrieval URLs for a set of files that has not been published.
 const filenames = ["release.json", "units.json",
   ...Object.values(release.packs).map(pack => pack.name), units.archive.name];
-for (const os of ["linux-x86_64", "macos-arm64"]) {
+for (const os of ["linux-arm64", "linux-x86_64", "macos-arm64"]) {
   const file = "psidk-" + os + ".tar.gz";
   if (offline && !statSync(join(out,file), {throwIfNoEntry:false})) continue;
   filenames.push(file);
