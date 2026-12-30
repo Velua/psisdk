@@ -1,0 +1,102 @@
+use super::*;
+
+fn database() -> Database {
+    Database::open(
+        Path::new(""),
+        &DatabaseConfig::with_sizes(32 << 20),
+        OpenMode::Temporary,
+    )
+    .unwrap()
+}
+
+#[test]
+fn linked_revisions_survive_compaction_and_rollback() -> Result<()> {
+    let db = database();
+    let writer = db.start_write_session();
+    let mut revision = SharedRoot::null();
+    let mut data = Delta::new();
+    for n in 0..1000u32 {
+        data.put(&n.to_be_bytes(), &n.to_le_bytes())?;
+    }
+    writer.apply(&mut revision, &data, None)?;
+    writer.edit_top_root(false, |root| writer.upsert_tree(root, b"first", &revision))?;
+    writer.remove_range(&mut revision, &0u32.to_be_bytes(), &998u32.to_be_bytes())?;
+    assert!(writer.is_empty(&revision, b"", &998u32.to_be_bytes())?);
+    assert!(writer.get(&revision, &998u32.to_be_bytes())?.is_some());
+    let failed = writer.edit_top_root(false, |root| {
+        writer.remove(root, b"first")?;
+        writer.upsert_tree(root, b"next", &revision)?;
+        Err::<(), _>(Error::runtime("abandon"))
+    });
+    assert!(failed.is_err());
+    let top = writer.get_top_root()?;
+    assert!(writer.get_tree(&top, b"next")?.is_none());
+    let first = writer.get_tree(&top, b"first")?.unwrap();
+    assert_eq!(
+        writer.get(&first, &12u32.to_be_bytes())?,
+        Some(12u32.to_le_bytes().to_vec())
+    );
+    writer.remove_range(&mut revision, b"", b"")?;
+    writer.upsert_tree(&mut revision, b"empty", &SharedRoot::null())?;
+    assert!(writer.get_tree(&revision, b"empty")?.unwrap().is_null());
+    assert!(writer.get_tree(&revision, b"missing")?.is_none());
+    Ok(())
+}
+
+#[test]
+fn views_share_reads_while_publications_are_private() -> Result<()> {
+    let db = database();
+    let writer = db.start_write_session();
+    let mut root = SharedRoot::default();
+    writer.upsert(&mut root, b"head", b"old")?;
+    writer.set_top_root(root.clone())?;
+    let fork = db.clone_view()?.start_write_session();
+    assert!(!db.owns(&fork));
+    fork.upsert(&mut root, b"head", b"new")?;
+    fork.set_top_root(root.clone())?;
+    assert_eq!(
+        writer.get(&writer.get_top_root()?, b"head")?,
+        Some(b"old".to_vec())
+    );
+    assert_eq!(
+        fork.get(&fork.get_top_root()?, b"head")?,
+        Some(b"new".to_vec())
+    );
+    let outside = database().start_write_session();
+    assert!(outside.get(&root, b"head").is_err());
+    assert!(outside.set_top_root(root.clone()).is_err());
+    assert!(outside
+        .upsert_tree(&mut SharedRoot::default(), b"x", &root)
+        .is_err());
+    Ok(())
+}
+
+#[test]
+fn local_writer_holds_one_view_and_releases_on_abort() -> Result<()> {
+    let db = database();
+    let writer = db.start_write_session();
+    let first = writer.begin_local()?.unwrap();
+    assert!(writer.begin_local()?.is_none());
+    let mut root = first.root();
+    writer.upsert(&mut root, b"name", b"value")?;
+    drop(first);
+    assert!(writer.get_local_root().is_null());
+    let second = writer.begin_local()?.unwrap();
+    writer.commit_local(second, root)?;
+    assert_eq!(
+        writer.get(&writer.get_local_root(), b"name")?,
+        Some(b"value".to_vec())
+    );
+    assert!(writer.get(&writer.get_top_root()?, b"name")?.is_none());
+    Ok(())
+}
+
+#[test]
+fn refuses_to_pretend_memory_is_durable() {
+    let result = Database::open(
+        Path::new("state"),
+        &DatabaseConfig::with_sizes(32 << 20),
+        OpenMode::ReadWrite,
+    );
+    assert!(result.is_err());
+}

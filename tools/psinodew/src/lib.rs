@@ -1,0 +1,314 @@
+//! Offline, sequential, pinned-head subset of the psinode replay and delta join paths.
+use psibase::{BlockHeader, Checksum256, SignedBlock};
+use psinode_native::{
+    db::{SharedDatabase, WriterPtr},
+    fork_db::{build_state_checksum, execute_block, set_head_executed, BlockHeaderState},
+    index_threads::{IndexThreads, Spawn},
+    state_deltas::{apply_block_delta, finish_join, StateDeltas},
+    system_context::SystemContext,
+    vm_engine::WasmCache,
+};
+use psinode_storage::{DatabaseConfig, OpenMode};
+use serde_json::{json, Value};
+use std::{cell::RefCell, collections::VecDeque, path::Path, rc::Rc};
+type Result<T> = std::result::Result<T, String>;
+fn msg(e: impl std::fmt::Display) -> String {
+    e.to_string()
+}
+fn hex(bytes: &[u8]) -> String {
+    psio::hex::to_hex(bytes).to_ascii_lowercase()
+}
+
+struct Replay {
+    system: Rc<SystemContext>,
+    writer: WriterPtr,
+    prev: BlockHeaderState,
+    chain: Checksum256,
+    tip: Checksum256,
+    through: u32,
+    last_header: Option<Checksum256>,
+    headers: VecDeque<BlockHeader>,
+    height: u32,
+}
+
+impl Replay {
+    fn new(input: &[u8]) -> Result<Self> {
+        if input.len() != 68 {
+            return Err("Expected chain ID, trusted head and delta boundary".into());
+        }
+        let chain: Checksum256 = input[..32].try_into().unwrap();
+        let tip: Checksum256 = input[32..64].try_into().unwrap();
+        let through = u32::from_le_bytes(input[64..].try_into().unwrap());
+        if psibase::get_block_num(&chain) != 2
+            || through < 1
+            || through >= psibase::get_block_num(&tip)
+        {
+            return Err("Invalid anchor or delta boundary".into());
+        }
+        let shared = SharedDatabase::open(
+            Path::new(""),
+            &DatabaseConfig::with_sizes(32 << 20),
+            OpenMode::Temporary,
+        )
+        .map_err(msg)?;
+        let writer = shared.create_writer();
+        let system = Rc::new(SystemContext::new(
+            shared.clone(),
+            WasmCache::new(128, None).map_err(msg)?,
+        ));
+        if !system.verifies_transaction_proofs() {
+            return Err("Transaction proof checking is required".into());
+        }
+        *system.state_deltas.borrow_mut() = Some(Rc::new(
+            StateDeltas::new(shared.share(), None).map_err(msg)?,
+        ));
+        let index = shared.clone();
+        *system.index_threads.borrow_mut() = Some(Rc::new(IndexThreads::new(Spawn::Inline(
+            Box::new(move |metered| {
+                let cache = if metered {
+                    WasmCache::metered(128, None)?
+                } else {
+                    WasmCache::new(128, None)?
+                };
+                Ok(SystemContext::new(index.clone(), cache))
+            }),
+        ))));
+        let mut prev = BlockHeaderState::initial();
+        prev.revision = Some(shared.get_head());
+        prev.load_auth_state(&system, &writer).map_err(msg)?;
+        Ok(Self {
+            system,
+            writer,
+            prev,
+            chain,
+            tip,
+            through,
+            last_header: None,
+            headers: VecDeque::new(),
+            height: 1,
+        })
+    }
+
+    // As in psinode/src/delta_sync.rs, authenticate the entire header path
+    // before applying a delta. Keep only headers needed to name the requested prefix.
+    fn header(&mut self, bytes: &[u8]) -> Result<Value> {
+        if self.height != 1 || self.through == 1 || self.last_header == Some(self.tip) {
+            return Err("Unexpected header".into());
+        }
+        let id = psibase::packed_header_block_id(bytes).map_err(msg)?;
+        let h: BlockHeader = psibase::exact_pssz(bytes).map_err(msg)?;
+        let parent = self.last_header.unwrap_or(self.chain);
+        if h.previous != parent
+            || psibase::get_block_num(&parent).checked_add(1) != Some(h.blockNum)
+        {
+            return Err("Broken header chain".into());
+        }
+        if h.blockNum >= psibase::get_block_num(&self.tip) && id != self.tip {
+            return Err("Header path missed trusted head".into());
+        }
+        if h.blockNum <= self.through + 1 {
+            self.headers.push_back(h);
+        }
+        self.last_header = Some(id);
+        Ok(Value::Null)
+    }
+
+    fn apply(&mut self, bytes: &[u8]) -> Result<Value> {
+        if self.last_header != Some(self.tip) {
+            return Err("Unanchored header path".into());
+        }
+        let next = self.headers.pop_front().ok_or("No delta expected")?;
+        let join =
+            apply_block_delta(&self.system, &self.writer, bytes, &next, None).map_err(msg)?;
+        self.height += 1;
+        if join.head.header.blockNum != self.height || join.head.blockId != next.previous {
+            return Err("Wrong delta head".into());
+        }
+        if self.headers.is_empty() {
+            finish_join(&self.system, &self.writer, &join.head).map_err(msg)?;
+            self.prev = BlockHeaderState::from_revision(
+                join.head.clone(),
+                &self.system,
+                self.system.shared_database.get_head(),
+            )
+            .map_err(msg)?;
+            self.prev
+                .load_auth_state(&self.system, &self.writer)
+                .map_err(msg)?;
+        }
+        self.row(
+            join.head.blockId,
+            bytes,
+            json!({"kind":"delta","records":join.applied.records}),
+        )
+    }
+
+    fn execute(&mut self, bytes: &[u8]) -> Result<Value> {
+        if self.height < self.through || self.height >= psibase::get_block_num(&self.tip) {
+            return Err("Unexpected block".into());
+        }
+        let block: SignedBlock = psibase::exact_pssz(bytes).map_err(msg)?;
+        let raw = psibase::packed_signed_block_block_bytes(bytes).map_err(msg)?;
+        let id =
+            psibase::packed_header_block_id(psibase::packed_block_header_bytes(raw).map_err(msg)?)
+                .map_err(msg)?;
+        let n = block.block.header.blockNum;
+        if n != self.height + 1 || (n == 2 && id != self.chain) {
+            return Err("Unexpected height or chain ID".into());
+        }
+        if n == psibase::get_block_num(&self.tip) && id != self.tip {
+            return Err("Block missed trusted head".into());
+        }
+        if !psibase::received_body_matches_header(&block.block, raw) {
+            return Err("Invalid block body commitment".into());
+        }
+        let done = execute_block(&self.system, &self.writer, &self.prev, &block)
+            .map_err(|e| msg(e.error))?;
+        if *done.state.block_id() != id {
+            return Err("Block ID or trusted head mismatch".into());
+        }
+        if done.traces.len() != block.block.transactions.len() {
+            return Err("Missing transaction trace".into());
+        }
+        let trace_hash = |mut t: psibase::TransactionTrace| {
+            for a in &mut t.action_traces {
+                remove_time(a)
+            }
+            hex(&psibase::sha256(&psio::to_pssz(&t)))
+        };
+        let traces: Vec<_> = done.traces.into_iter().zip(&block.block.transactions).map(|(t,tx)|{
+            json!({"id":hex(&psibase::packed_transaction_id(tx)), "hash":trace_hash(t)})
+        }).collect();
+        let proofs: Vec<_> = done.proof_traces.into_iter().map(trace_hash).collect();
+        set_head_executed(
+            &self.system,
+            &self.writer,
+            done.state.revision.clone().ok_or("Missing revision")?,
+        )
+        .map_err(msg)?;
+        self.system
+            .shared_database
+            .remove_revisions(&self.writer, &id)
+            .map_err(msg)?;
+        self.prev = done.state;
+        self.height = n;
+        let deltas = self.system.state_deltas.borrow();
+        let delta = deltas.as_ref().unwrap().take_bytes(&id).map_err(msg)?;
+        self.row(
+            id,
+            &delta,
+            json!({"kind":"executed","traces":traces,"proofTraces":proofs,"signatureBytes":block.signature.len()}),
+        )
+    }
+
+    fn row(&self, id: Checksum256, delta: &[u8], mut row: Value) -> Result<Value> {
+        let sum = build_state_checksum(&self.system, &self.system.shared_database.get_head())
+            .map_err(msg)?;
+        let db = psinode_native::db::Database::new(
+            self.system.shared_database.clone(),
+            self.system.shared_database.get_head(),
+        );
+        let _read = db.start_read().map_err(msg)?;
+        let mut rows = Vec::new();
+        for table in [psibase::DbId::Native, psibase::DbId::Service] {
+            let tag = psinode_native::state_delta::number_of(table).ok_or("Missing delta table")?;
+            let mut key = Vec::new();
+            while let Some(record) = db.kv_greater_equal_raw(table, &key, 0).map_err(msg)? {
+                key = record.key.clone();
+                key.push(0);
+                rows.push((tag, record.key, record.value));
+            }
+        }
+        rows.sort_unstable_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
+        row["rowCount"] = json!(rows.len());
+        row["rowHash"] = json!(hex(&psibase::sha256(&psio::to_pssz(&rows))));
+        row["number"] = json!(self.height);
+        row["id"] = json!(hex(&id));
+        row["serviceRoot"] = json!(hex(&sum.serviceRoot));
+        row["nativeRoot"] = json!(hex(&sum.nativeRoot));
+        row["deltaHash"] = json!(hex(&psibase::sha256(delta)));
+        row["deltaId"] = json!(hex(&psinode_native::state_delta::reference(delta).id));
+        row["deltaSize"] = json!(delta.len());
+        if let Some(roots) = sum.eventsRoots {
+            row["eventsHash"] = json!(hex(&psibase::sha256(&psio::to_pssz(&roots))))
+        }
+        Ok(row)
+    }
+
+    fn finish(&self, delta_only: bool) -> Result<Value> {
+        if delta_only {
+            if self.height != self.through
+                || self.height + 1 != psibase::get_block_num(&self.tip)
+                || self.last_header != Some(self.tip)
+                || !self.headers.is_empty()
+            {
+                return Err("Incomplete delta sync".into());
+            }
+        } else if self.prev.block_id() != &self.tip
+            || self.height != psibase::get_block_num(&self.tip)
+        {
+            return Err("Incomplete replay".into());
+        }
+        Ok(json!({"height":self.height,"id":hex(self.prev.block_id()),"anchor":hex(&self.tip)}))
+    }
+}
+
+fn remove_time(a: &mut psibase::ActionTrace) {
+    a.total_time = Default::default();
+    for child in &mut a.inner_traces {
+        if let psibase::InnerTraceEnum::ActionTrace(t) = &mut child.inner {
+            remove_time(t)
+        }
+    }
+}
+
+#[derive(Default)]
+struct Session {
+    input: Vec<u8>,
+    output: Vec<u8>,
+    replay: Option<Replay>,
+}
+thread_local! { static SESSION:RefCell<Session>=RefCell::new(Session::default()); }
+
+impl Session {
+    fn call(&mut self, op: u32) -> Result<Value> {
+        if op == 0 && self.replay.is_none() {
+            self.replay = Some(Replay::new(&self.input)?);
+            return Ok(Value::Null);
+        }
+        let r = self.replay.as_mut().ok_or("Start replay first")?;
+        match op {
+            1 => r.header(&self.input),
+            2 => r.apply(&self.input),
+            3 => r.execute(&self.input),
+            4 | 5 => r.finish(op == 5),
+            _ => Err("Invalid operation".into()),
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn reserve(n: usize) -> *mut u8 {
+    SESSION.with_borrow_mut(|s| {
+        s.input.resize(n, 0);
+        s.input.as_mut_ptr()
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn step(op: u32) -> usize {
+    SESSION.with_borrow_mut(|s| {
+        let result = s.call(op);
+        if result.is_err() || op >= 4 {
+            s.replay = None;
+        }
+        let value = result.unwrap_or_else(|error| json!({"error":error}));
+        s.output = serde_json::to_vec(&value).unwrap();
+        s.output.len()
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn result() -> *const u8 {
+    SESSION.with_borrow(|s| s.output.as_ptr())
+}

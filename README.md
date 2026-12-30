@@ -222,6 +222,10 @@ The options work independently and accept positive integers. Sizes may use bytes
 
 The compiler modules have private WASI mounts, fixed arguments and no network or host subprocess access. With CPU, memory or disk limits, a separate worker builds in private scratch. The parent cleans up after failure and publishes only successful results. The OS enforces CPU and per-file limits. Wasm linear memory is checked on allocation and growth. Process peak RSS is checked every 10 ms. Aggregate disk checks run during input staging, at compiler boundaries and by polling. Temporary spikes are possible. Disk counts exclude preinstalled tools, metadata and unlinked files. The supervising process and final copy are outside the worker's CPU and memory accounting. Use OS quotas and additional process isolation for multi-tenant services.
 
+## Offline node replay
+
+[psinodew](tools/psinodew) replays native signed blocks, joins by verified state deltas, and resumes transaction execution inside a disconnected browser worker. Its standalone demo includes native comparison data and runs independently of application builds.
+
 ## Implementation
 
 The [Rust driver](native/src/build.rs) builds the dependency graph, runs pinned compiler Wasm through Wasmtime, handles reflection passes and controls linking, optimizations, type checking, packaging and verification. The units profile supplies the compiler, platform runtime and shared third-party libraries. Apps select their own API and library sources by Files CID. The [platform source inventory](tools/platform-sources.json) records the inputs for the client runtime. See [prepared dependencies](tools/prepared-dependencies.md) for the application package layout and verification checks.
