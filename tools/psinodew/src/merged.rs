@@ -3,11 +3,11 @@
 use super::{finality::Verifier, hex, msg, proof, state, Replay, Result};
 use psibase::{Block, BlockHeader, Checksum256, SignedBlock};
 use psinode_native::{
-    db::{Database, SharedDatabase},
+    db::{Database, OwnedSession, SharedDatabase},
     fork_db::BlockHeaderState,
-    state_delta::Reader,
-    state_delta_set::{made_of_bytes, set_directory, set_id, Entry, Kind},
-    state_deltas::{apply_set_with_head_delta, finish_join, HeadDelta, SET_WITHIN_CHANGE},
+    state_delta::{stream::Stream, Reader, CHUNK},
+    state_delta_set::{made_of, set_directory, set_id, Entry, Kind},
+    state_deltas::{finish_join, finish_streamed_set, Applied, StreamHead, SET_WITHIN_CHANGE},
     system_context::SystemContext,
     vm_engine::WasmCache,
 };
@@ -22,17 +22,7 @@ pub(super) struct Bootstrap {
     policy: Checksum256,
     verified: proof::Verified,
     successor: Option<BlockHeader>,
-}
-
-fn frame<'a>(data: &mut &'a [u8]) -> Result<&'a [u8]> {
-    let (n, rest) = data.split_at_checked(4).ok_or("Missing set frame length")?;
-    let n = u32::from_le_bytes(n.try_into().unwrap()) as usize;
-    if n == 0 {
-        return Err("Empty set frame".into());
-    }
-    let (item, tail) = rest.split_at_checked(n).ok_or("Truncated set frame")?;
-    *data = tail;
-    Ok(item)
+    import: Option<Import>,
 }
 
 impl Bootstrap {
@@ -71,6 +61,7 @@ impl Bootstrap {
             policy,
             verified,
             successor: None,
+            import: None,
         })
     }
 
@@ -93,64 +84,105 @@ impl Bootstrap {
         Ok(())
     }
 
-    pub fn apply(&self, mut data: &[u8]) -> Result<Option<(Replay, Verifier, usize)>> {
-        if data.len() > LIMIT {
-            return Err("Oversize checkpoint".into());
+    // All writes are speculative until the directory, successor, and
+    // contiguous chain up to the authenticated reveal have been checked.
+    pub fn open(&mut self, directory: &[u8]) -> Result<()> {
+        if self.import.is_some() || self.successor.is_none() {
+            return Err("Unexpected set directory".into());
         }
-        let v = &self.verified;
-        let directory = frame(&mut data)?;
-        if set_id(directory) != v.id {
+        if directory.len() > 8 << 20 || set_id(directory) != self.verified.id {
             return Err("Delta directory differs from attested ID".into());
         }
-        let head = HeadDelta {
-            bytes: frame(&mut data)?,
+        let v = &self.verified;
+        let replay = Replay::empty(self.chain, v.reveal_id, v.reveal - 1)?;
+        let shared = &replay.system.shared_database;
+        let database = Rc::new(Database::new(shared.clone(), shared.get_head()));
+        let session = database
+            .start_write_owned(replay.writer.clone())
+            .map_err(msg)?;
+        if database
+            .kv_get_raw(
+                psibase::StatusRow::DB,
+                &psio::to_key(&psibase::status_key()),
+            )
+            .map_err(msg)?
+            .is_some()
+        {
+            return Err("Cannot overwrite a populated state".into());
+        }
+        self.import = Some(Import {
+            session,
+            database,
+            replay,
+            directory: directory.to_vec(),
+            offset: 0,
+            files: 0,
+            through: v.through,
+            total: Applied {
+                first_block: 2,
+                last_block: 1,
+                ..Applied::default()
+            },
+            decoder: Stream::default(),
+            file: File::default(),
+            own: false,
+        });
+        Ok(())
+    }
+
+    pub fn chunk(&mut self, data: &[u8], own: bool) -> Result<()> {
+        let import = self.import.as_mut().ok_or("Missing set directory")?;
+        if own {
+            let size = self
+                .successor
+                .as_ref()
+                .and_then(|h| h.previousDelta)
+                .ok_or("Missing checkpoint delta commitment")?
+                .size;
+            import.head(data, size)
+        } else {
+            import.chunk(data)
+        }
+    }
+
+    pub fn finish(&mut self) -> Result<Option<(Replay, Verifier, usize)>> {
+        let v = &self.verified;
+        let Import {
+            mut replay,
+            database,
+            session,
+            total,
+            files,
+            file,
+            own,
+            ..
+        } = self.import.take().ok_or("Missing set")?;
+        if !own || file.chunks.is_empty() {
+            return Err("Missing checkpoint delta".into());
+        }
+        let head = StreamHead {
+            reference: made_of(&file.chunks).reference,
             next_header: self
                 .successor
                 .as_ref()
                 .ok_or("Missing checkpoint successor")?,
-            store: None,
+            first_block: v.through,
+            last_block: v.through,
         };
-        let mut entries = Vec::new();
-        let mut files = Vec::new();
-        let mut first = 2;
-        // Reconstruct the canonical directory from actual file contents, in
-        // order. This binds every range, IPFS tree, length and link Tsize.
-        while !data.is_empty() {
-            let bytes = frame(&mut data)?;
-            let reader = Reader::new(bytes).map_err(msg)?;
-            if reader.first_block != first
-                || reader.last_block > v.through
-                || entries.len() >= directory.len() / 32
-            {
-                return Err("Invalid merged delta range".into());
-            }
-            entries.push(Entry {
-                first,
-                last: reader.last_block,
-                // The node's merge schedule isn't a consensus input. These
-                // two scheduler-only fields do not enter the UnixFS link.
-                kind: Kind::Base,
-                reserved: false,
-                made: made_of_bytes(bytes),
-            });
-            files.push(bytes);
-            first = reader.last_block + 1;
-        }
-        if first != v.through + 1 || set_directory(&entries) != directory {
-            return Err("Merged delta files differ from attested directory".into());
-        }
-        let mut replay = Replay::empty(self.chain, v.reveal_id, v.reveal - 1)?;
-        let join = match apply_set_with_head_delta(
+        let join = match finish_streamed_set(
             &replay.system,
             &replay.writer,
-            &files,
+            &database,
+            session,
+            total,
             v.through,
-            &head,
+            head,
         ) {
             Ok(join) => join,
             Err(e) if msg(&e) == SET_WITHIN_CHANGE => return Ok(None),
             Err(e) => return Err(msg(e)),
         };
+        drop(database);
         let shared = &replay.system.shared_database;
         let revision = shared.get_head();
         {
@@ -177,6 +209,146 @@ impl Bootstrap {
         // this exact reveal, even if the provider supplies a later quorum.
         let mut verifier = Verifier::resume(&replay, self.policy, v.reveal_id)?;
         verifier.authenticate_ranges();
-        Ok(Some((replay, verifier, files.len())))
+        Ok(Some((replay, verifier, files)))
+    }
+}
+
+#[derive(Default)]
+struct File {
+    chunks: Vec<(Checksum256, u32)>,
+    size: u64,
+}
+
+impl File {
+    fn add(&mut self, bytes: &[u8], limit: u64) -> Result<()> {
+        if bytes.is_empty()
+            || bytes.len() > CHUNK
+            || self
+                .chunks
+                .last()
+                .is_some_and(|(_, n)| *n as usize != CHUNK)
+        {
+            return Err("Invalid IPFS chunk boundary".into());
+        }
+        self.size = self
+            .size
+            .checked_add(bytes.len() as u64)
+            .filter(|n| *n <= limit)
+            .ok_or("File exceeds its authenticated size")?;
+        self.chunks
+            .push((psibase::sha256(bytes), bytes.len() as u32));
+        Ok(())
+    }
+}
+
+struct Import {
+    session: OwnedSession,
+    database: Rc<Database>,
+    replay: Replay,
+    directory: Vec<u8>,
+    offset: usize,
+    files: usize,
+    through: u32,
+    total: Applied,
+    decoder: Stream,
+    file: File,
+    own: bool,
+}
+
+impl Import {
+    // A canonical delta directory has 17-byte range names and CIDv1
+    // digests. Bound work *before* ingesting a file by its signed Tsize.
+    // On completion compare the whole link using the native encoder.
+    fn limit(&self) -> Result<u64> {
+        let link = &self.directory[self.offset..];
+        let invalid = "Missing or invalid delta directory link";
+        if link.len() < 2 || link[0] != 0x12 {
+            return Err(invalid.into());
+        }
+        let body = link.get(2..2 + link[1] as usize).ok_or(invalid)?;
+        if body.len() < 59 || body.len() > 68 || body[57] != 0x18 {
+            return Err(invalid.into());
+        }
+        let mut size = 0u64;
+        for (i, b) in body[58..].iter().copied().enumerate() {
+            if i == 9 && b > 1 {
+                return Err(invalid.into());
+            }
+            size |= ((b & 127) as u64) << (7 * i);
+            if b < 128 && i + 59 == body.len() {
+                return Ok(size);
+            }
+            if b < 128 {
+                break;
+            }
+        }
+        Err(invalid.into())
+    }
+
+    fn close_file(&mut self) -> Result<()> {
+        let range = self.decoder.result().map_err(msg)?;
+        if range.first_block != self.total.last_block + 1 || range.last_block > self.through {
+            return Err("Invalid merged delta range".into());
+        }
+        let entry = Entry {
+            first: range.first_block,
+            last: range.last_block,
+            kind: Kind::Base,
+            reserved: false,
+            made: made_of(&self.file.chunks),
+        };
+        let encoded = set_directory(&[entry]);
+        let link = &encoded[..encoded.len() - 4]; // omit the UnixFS directory suffix
+        if !self.directory[self.offset..].starts_with(link) {
+            return Err("Merged delta file differs from attested directory".into());
+        }
+        self.offset += link.len();
+        self.files += 1;
+        self.total.last_block = range.last_block;
+        for (sum, n) in self.total.records.iter_mut().zip(range.records) {
+            *sum += n;
+        }
+        self.decoder = Stream::default();
+        self.file = File::default();
+        Ok(())
+    }
+
+    fn chunk(&mut self, input: &[u8]) -> Result<()> {
+        if self.own || input.len() < 9 {
+            return Err("Unexpected merged chunk".into());
+        }
+        let file = u32::from_le_bytes(input[..4].try_into().unwrap()) as usize;
+        let part = u32::from_le_bytes(input[4..8].try_into().unwrap()) as usize;
+        if file == self.files + 1 && part == 0 {
+            self.close_file()?;
+        }
+        if file != self.files || part != self.file.chunks.len() {
+            return Err("Missing or reordered merged chunk".into());
+        }
+        let bytes = &input[8..];
+        self.file.add(bytes, self.limit()?)?;
+        if self.decoder.push(&self.database, bytes).map_err(msg)? != bytes.len() {
+            return Err("Bytes after the end of a merged delta".into());
+        }
+        Ok(())
+    }
+
+    fn head(&mut self, data: &[u8], size: u64) -> Result<()> {
+        if !self.own {
+            self.close_file()?;
+            if self.directory[self.offset..] != set_directory(&[])
+                || self.total.last_block != self.through
+            {
+                return Err("Incomplete merged directory or range".into());
+            }
+            let header = Reader::new(data).map_err(msg)?;
+            if header.first_block != self.through || header.last_block != self.through {
+                return Err("Missing checkpoint block's own delta".into());
+            }
+            self.own = true;
+        }
+        // Only its reference belongs in this database. The checkpoint
+        // already contains the effects of this block.
+        self.file.add(data, size)
     }
 }

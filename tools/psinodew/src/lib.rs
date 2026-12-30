@@ -300,19 +300,49 @@ impl Replay {
             self.system.shared_database.get_head(),
         );
         let _read = db.start_read().map_err(msg)?;
-        let mut rows = Vec::new();
-        for table in [psibase::DbId::Native, psibase::DbId::Service] {
-            let tag = psinode_native::state_delta::number_of(table).ok_or("Missing delta table")?;
-            let mut key = Vec::new();
-            while let Some(record) = db.kv_greater_equal_raw(table, &key, 0).map_err(msg)? {
-                key = record.key.clone();
-                key.push(0);
-                rows.push((tag, record.key, record.value));
+        // The diagnostic digest is the exact PSSZ list of rows. Native
+        // table order (0, 1) and each cursor's key order already match the
+        // wire order. Size the offset table on one walk, then hash record
+        // encodings on the next. No state-sized row vector or packed copy.
+        use sha2::{Digest, Sha256};
+        type Row = (u32, Vec<u8>, Vec<u8>);
+        const WIDTH: usize = <Vec<Row> as psio::pssz::PsszPack<psio::Pssz>>::OFFSET_WIDTH;
+        const _: () = assert!(WIDTH == 4);
+        let walk = |visit: &mut dyn FnMut(Row) -> Result<()>| -> Result<()> {
+            for table in [psibase::DbId::Native, psibase::DbId::Service] {
+                let tag =
+                    psinode_native::state_delta::number_of(table).ok_or("Missing delta table")?;
+                let mut key = Vec::new();
+                while let Some(record) = db.kv_greater_equal_raw(table, &key, 0).map_err(msg)? {
+                    key.clone_from(&record.key);
+                    key.push(0);
+                    visit((tag, record.key, record.value))?;
+                }
             }
+            Ok(())
+        };
+        let mut lengths = Vec::new();
+        walk(&mut |entry| {
+            lengths.push(
+                u32::try_from(<Row as psio::pssz::PsszPack<psio::Pssz>>::pssz_size(&entry))
+                    .map_err(msg)?,
+            );
+            Ok(())
+        })?;
+        row["rowCount"] = json!(lengths.len());
+        let mut hash = Sha256::new();
+        let mut offset = u32::try_from(lengths.len() * WIDTH).map_err(msg)?;
+        for size in lengths {
+            hash.update(offset.to_le_bytes());
+            offset = offset
+                .checked_add(size)
+                .ok_or("Row diagnostic size overflow")?;
         }
-        rows.sort_unstable_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
-        row["rowCount"] = json!(rows.len());
-        row["rowHash"] = json!(hex(&psibase::sha256(&psio::to_pssz(&rows))));
+        walk(&mut |entry| {
+            hash.update(psio::to_pssz(&entry));
+            Ok(())
+        })?;
+        row["rowHash"] = json!(hex(&hash.finalize()));
         row["number"] = json!(self.height);
         row["id"] = json!(hex(&id));
         row["serviceRoot"] = json!(hex(&sum.serviceRoot));
@@ -360,6 +390,8 @@ struct Session {
     replay: Option<Replay>,
     verifier: Option<finality::Verifier>,
     bootstrap: Option<merged::Bootstrap>,
+    export: Option<state::Export>,
+    restore: Option<state::Import>,
 }
 thread_local! { static SESSION:RefCell<Session>=RefCell::new(Session::default()); }
 
@@ -377,6 +409,30 @@ impl Session {
             .into_owned())
     }
     fn call(&mut self, op: u32) -> Result<Value> {
+        if let Some(export) = &self.export {
+            if op != 31 {
+                return Err("Snapshot export in progress".into());
+            }
+            if let Some(hash) = export.digest() {
+                self.export = None;
+                return Ok(json!(hex(&hash)));
+            }
+            return Ok(Value::Null);
+        }
+        if let Some(restore) = &mut self.restore {
+            match op {
+                33 => restore.push(&self.input)?,
+                34 => {
+                    self.restore
+                        .take()
+                        .unwrap()
+                        .finish(self.replay.as_mut().unwrap())?;
+                    self.input = Vec::new();
+                }
+                _ => return Err("Checkpoint recovery in progress".into()),
+            }
+            return Ok(Value::Null);
+        }
         // No signed history, saved state, or existing store can be
         // replaced by a remote set. Only an empty live session can join.
         if op == 22 {
@@ -404,7 +460,15 @@ impl Session {
                     return Ok(Value::Null);
                 }
                 24 if self.replay.is_none() => {
-                    let loaded = bootstrap.apply(&self.input)?;
+                    bootstrap.open(&self.input)?;
+                    return Ok(Value::Null);
+                }
+                25 | 26 if self.replay.is_none() => {
+                    bootstrap.chunk(&self.input, op == 26)?;
+                    return Ok(Value::Null);
+                }
+                27 if self.replay.is_none() && self.input.is_empty() => {
+                    let loaded = bootstrap.finish()?;
                     self.input = Vec::new();
                     let Some((replay, verifier, files)) = loaded else {
                         self.bootstrap = None;
@@ -468,6 +532,18 @@ impl Session {
         }
         let r = self.replay.as_mut().ok_or("Start replay first")?;
         match op {
+            29 if self.verifier.is_none() => {
+                self.input = Vec::new();
+                self.export = Some(state::Export::new(r)?);
+                Ok(Value::Null)
+            }
+            32 if self.verifier.is_none() => {
+                self.restore = Some(state::Import::new(
+                    r,
+                    self.input.as_slice().try_into().map_err(msg)?,
+                )?);
+                Ok(Value::Null)
+            }
             1 => r.header(&self.input),
             2 | 15 => r.apply(&self.input, op == 2),
             3 | 16 => r.execute(&self.input, op == 3, false),
@@ -504,8 +580,15 @@ pub extern "C" fn step(op: u32) -> usize {
         if op == 9 {
             return s.output.len();
         }
-        if op == 6 || op == 11 {
-            let result = if op == 11 {
+        if op == 6 || op == 11 || op == 30 {
+            let result = if op == 30 {
+                match (&mut s.export, &s.replay) {
+                    (Some(cursor), Some(replay)) => cursor.next(replay),
+                    _ => Err("Snapshot export not started".into()),
+                }
+            } else if s.export.is_some() || s.restore.is_some() {
+                Err("Checkpoint operation in progress".into())
+            } else if op == 11 {
                 s.signed_header()
             } else if s.bootstrap.is_some() {
                 Err("Unconfirmed delta set".into())
@@ -526,6 +609,8 @@ pub extern "C" fn step(op: u32) -> usize {
                     s.replay = None;
                     s.verifier = None;
                     s.bootstrap = None;
+                    s.export = None;
+                    s.restore = None;
                     return 0;
                 }
             }
@@ -535,6 +620,8 @@ pub extern "C" fn step(op: u32) -> usize {
         if result.is_err() {
             s.verifier = None;
             s.bootstrap = None;
+            s.export = None;
+            s.restore = None;
             s.replay = None;
         }
         let value = result.unwrap_or_else(|error| json!({"error":error}));

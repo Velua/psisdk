@@ -73,29 +73,50 @@ class NodeStore {
     }
     // Do not await anything inside the callback. The compare and all range
     // deletions, inserts and head changes share a strict read/write transaction.
-    mutate(next, write, session) {
+    mutate(next, write, session, stream) {
         return new Promise((resolve,reject) => {
             const tx = this.db.transaction(["nodes","data"],"readwrite",{durability:"strict"});
             const nodes = tx.objectStore("nodes");
             const check = nodes.get(this.key);
             let cause;
-            check.onsuccess = () => {
-                try {
-                    if (check.result?.rev !== this.state.rev)
-                        throw Error("Another window changed this chain. Reopen it to continue.");
-                    write(tx.objectStore("data"), this.key);
-                    if (!next) {
-                        nodes.delete(this.key);
-                        const active=nodes.get(ACTIVE);
-                        active.onsuccess=()=>{ if (active.result?.key===this.key) nodes.delete(ACTIVE); };
-                    }
-                    else {
-                        next.rev = crypto.randomUUID();
-                        nodes.put(next,this.key);
-                        if (session) nodes.put({...session,key:this.key},ACTIVE);
-                    }
-                } catch (e) { cause=e; tx.abort(); }
+            const data = tx.objectStore("data");
+            const protect = fn => () => {
+                try { fn(); } catch (e) { cause=e; tx.abort(); }
             };
+            const publish = () => {
+                if (!next) {
+                    nodes.delete(this.key);
+                    const active=nodes.get(ACTIVE);
+                    active.onsuccess=()=>{ if (active.result?.key===this.key) nodes.delete(ACTIVE); };
+                } else {
+                    next.rev = crypto.randomUUID();
+                    nodes.put(next,this.key);
+                    if (session) nodes.put({...session,key:this.key},ACTIVE);
+                }
+            };
+            // Apply backpressure with IDB requests inside this transaction.
+            // At most one snapshot write is outstanding. The old head and
+            // all its pages survive an abort, a crash or a stale writer.
+            const writePage = protect(()=>{
+                const {part,hash}=stream();
+                const base=next.head.base;
+                if (!part.length || base.bytes+part.length>1<<30) throw Error("Invalid snapshot size");
+                const put=data.put(part,[this.key,"snapshot",0,base.bytes]);
+                base.bytes+=part.length;
+                if (hash===null) put.onsuccess=writePage;
+                else {
+                    idBytes(hash);
+                    base.hash=hash;
+                    put.onsuccess=protect(publish);
+                }
+            });
+            check.onsuccess = protect(()=>{
+                if (check.result?.rev !== this.state.rev)
+                    throw Error("Another window changed this chain. Reopen it to continue.");
+                write(data,this.key);
+                if (stream) writePage();
+                else publish();
+            });
             tx.onabort = () => {
                 const error = cause || tx.error;
                 reject(error?.name==="QuotaExceededError" ?
@@ -130,24 +151,23 @@ class NodeStore {
         }
         await this.mutate({head,pending:{...pending,ready:true}},()=>{},session);
     }
-    async snapshot() {
+    async *pages() {
         const base = this.state.head.base;
         if (!Number.isSafeInteger(base.bytes) || base.bytes < 1 || base.bytes > (1<<30))
             throw Error("Invalid checkpoint size");
-        const input = new Uint8Array(32+base.bytes);
-        input.set(idBytes(base.hash));
-        for (let pos=0; pos<base.bytes; pos+=CHUNK) {
+        for (let pos=0;pos<base.bytes;) {
             const part = await this.read("snapshot",0,pos);
-            if (part.length !== Math.min(CHUNK,base.bytes-pos)) throw Error("Truncated checkpoint");
-            input.set(part,32+pos);
+            if (!part.length || part.length>base.bytes-pos) throw Error("Truncated checkpoint");
+            pos+=part.length;
+            yield part;
         }
-        return input;
     }
     async commit(task, row, successor, snapshot, delta, header, final, consumed, entries) {
         if (!snapshot && !entries) entries=[[1,row.number+1,header],[2,row.number,delta]];
         const old = this.state.head;
         const height = row.number;
-        const base = snapshot ? {
+        const stream=typeof snapshot==="function" ? snapshot : null;
+        const base = stream ? {height,id:row.id,successor,bytes:0} : snapshot ? {
             height, id:row.id, successor, bytes:snapshot.length,
             hash:Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",snapshot)),
                 b => b.toString(16).padStart(2,"0")).join("")
@@ -159,7 +179,7 @@ class NodeStore {
             if (snapshot) {
                 d.delete(span(k,"snapshot"));
                 d.delete(span(k,"journal"));
-                for (let pos=0;pos<snapshot.length;pos+=CHUNK)
+                if (!stream) for (let pos=0;pos<snapshot.length;pos+=CHUNK)
                     d.put(snapshot.slice(pos,pos+CHUNK),[k,"snapshot",0,pos]);
             } else {
                 for (const [op,n,data] of entries) d.put(data,[k,"journal",op,n]);
@@ -169,7 +189,7 @@ class NodeStore {
                 for (const op of [1,2])
                     d.delete(IDBKeyRange.bound([k,"inbox",op,0],[k,"inbox",op,height+(op===1?1:0)]));
             }
-        });
+        },undefined,stream);
     }
 }
 

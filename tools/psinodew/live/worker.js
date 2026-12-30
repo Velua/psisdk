@@ -52,7 +52,7 @@ async function* frames(base,kind,first,end) {
 
 // Only fall back on an explicit retention gap, never on invalid bytes.
 // Work in short spans so recent data can return to inexpensive delta sync.
-async function* stateFrames(base,deltaOnly,first,end) {
+async function* stateFrames(base,deltaOnly,first,end,anchored) {
     if (!deltaOnly) return yield* frames(base,"blocks",first,end);
     let appliedDelta=false;
     while (first<=end) {
@@ -64,10 +64,86 @@ async function* stateFrames(base,deltaOnly,first,end) {
             return;
         } catch (err) {
             if (!(err instanceof Pruned) || appliedDelta) throw err;
+            if (anchored && end-first<32) throw new Unavailable("Waiting for the next delta");
             const last=Math.min(first+31,end);
             for await (const [n,data] of frames(base,"blocks",first,last)) yield [n,data,true];
             first=last+1;
         }
+    }
+}
+
+// Stream one authenticated directory, its IPFS leaves in file order,
+// then the checkpoint block's own delta. HTTP boundaries have no meaning.
+// A read can split a frame prefix, combine frames or end mid-record.
+async function ingest(base,info,hint,invoke,report) {
+    const controller=new AbortController();
+    let timer, reader, pending=empty, bytes=0;
+    function arm() {
+        clearTimeout(timer);
+        timer=setTimeout(()=>controller.abort(),20000);
+    }
+    async function pull() {
+        let next;
+        arm();
+        try { next=await reader.read(); }
+        catch { throw new Unavailable("Interrupted checkpoint download"); }
+        finally { clearTimeout(timer); }
+        if (next.done) return false;
+        pending=next.value;
+        return true;
+    }
+    async function fill(dest) {
+        for (let offset=0;offset<dest.length;) {
+            if (!pending.length && !await pull()) throw Error("Truncated checkpoint stream");
+            const n=Math.min(dest.length-offset,pending.length);
+            dest.set(pending.subarray(0,n),offset);
+            pending=pending.subarray(n);
+            offset+=n;
+        }
+        bytes+=dest.length;
+        return dest;
+    }
+    try {
+        arm();
+        let response;
+        try {
+            response=await fetch(base+"stream/"+info.through,{credentials:"omit",cache:"no-store",
+                redirect:"error",mode:"same-origin",signal:controller.signal});
+        } catch { throw new Unavailable("Waiting for a connection"); }
+        clearTimeout(timer);
+        if ([410,413].includes(response.status)) return null;
+        if (response.status!==200 || !response.body)
+            throw new Unavailable("Checkpoint stream unavailable ("+response.status+")");
+        reader=response.body.getReader();
+        const prefix=new Uint8Array(5), length=new DataView(prefix.buffer);
+        const leaf=1<<20, scratch=new Uint8Array(leaf+8);
+        let chunks=0;
+        await fill(prefix);
+        const dir=length.getUint32(0,true)-1;
+        if (prefix[4]!==3 || dir<=0 || dir>8<<20) throw Error("Invalid checkpoint directory length");
+        invoke(24,await fill(new Uint8Array(dir)));
+        for (;;) {
+            await fill(prefix);
+            let n=length.getUint32(0,true)-1;
+            if (prefix[4]===1) {
+                if (n<13 || n>1<<30) throw Error("Invalid checkpoint delta length");
+                while (n>0) {
+                    const count=Math.min(n,leaf);
+                    invoke(26,await fill(scratch.subarray(0,count)));
+                    n-=count;
+                }
+                if (pending.length || await pull()) throw Error("Trailing checkpoint bytes");
+                return {...invoke(27),bytes,chunks};
+            }
+            if (prefix[4]!==4 || n<=8 || n>scratch.length) throw Error("Invalid checkpoint chunk");
+            invoke(25,await fill(scratch.subarray(0,n)));
+            if (++chunks===1 || chunks%8===0)
+                report("checking",{phase:"set",at:info.through,hint,received:bytes});
+        }
+    } finally {
+        clearTimeout(timer);
+        controller.abort();
+        reader?.releaseLock();
     }
 }
 
@@ -91,24 +167,22 @@ async function bootstrap({chain,policy,base},invoke,hint,report) {
             continue;
         }
         report("checking",{phase:"set",at:before,hint});
-        const [bundle,first]=await Promise.all([
-            receive(base+"set/"+before,32<<20,[410,413]),
-            receive(base+"headers/"+(before+1)+"/1",32<<20)
-        ]);
+        const first=await receive(base+"headers/"+(before+1)+"/1",32<<20);
         if (first.length<5 || new DataView(first.buffer).getUint32(0,true)!==first.length-4)
             throw Error("Expected one checkpoint successor");
         bytes+=first.length-4;
-        if (!bundle) {
+        const successor=first.subarray(4);
+        invoke(23,successor);
+        const imported=await ingest(base,info,hint,invoke,report);
+        if (!imported) {
             invoke(18);
             continue;
         }
-        bytes+=bundle.length;
-        const successor=first.subarray(4);
-        invoke(23,successor);
-        const imported=invoke(24,bundle);
+        bytes+=imported.bytes;
         if (imported.older) continue;
         return {through:before,first:successor,bytes,handoff:info.handoff,
-            merged:{through:before,id:info.id,files:imported.files,reveal:info.reveal,
+            merged:{through:before,id:info.id,files:imported.files,chunks:imported.chunks,bytes:imported.bytes,
+                reveal:info.reveal,
                 revealId:info.revealId,proven:info.proven,changes:info.changes}};
     }
     return null;
@@ -180,7 +254,7 @@ async function advance(config,store,invoke,hint,report) {
     let journalBytes=previous?.journalBytes ?? 0;
     const journal=[], rows=[];
     let rebuilt=0;
-    for await (const [n,data,rebuild] of stateFrames(base,deltaOnly,after+1,end)) {
+    for await (const [n,data,rebuild] of stateFrames(base,deltaOnly,after+1,end,!!task.merged)) {
         // Keep all rows for small batches. Long batches execute and validate
         // identically but compute state-wide diagnostic hashes only at the end.
         const inspect=end-after<=16 || n===end;
@@ -203,7 +277,7 @@ async function advance(config,store,invoke,hint,report) {
     const head=invoke(deltaOnly?5:4), row=rows.at(-1);
     if (head.anchor!==tip || head.id!==row.id || head.height!==end || row.number!==end)
         throw Error("Unconfirmed state transition");
-    const snapshot=compact?invoke(6):null;
+    const snapshot=compact?savePages(invoke):null;
     task.verifiedAt=Date.now();
     await store.commit(task,row,deltaOnly?tip:null,snapshot,null,null,true,0,journal);
     report(target===hint?"synced":"checking",

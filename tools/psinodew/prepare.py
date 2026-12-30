@@ -69,7 +69,7 @@ strip = "debuginfo"
 ''')
 lock = HERE / 'Cargo.lock'
 shutil.copyfile(lock, out/'Cargo.lock')
-manifest('psinodew', base + 'psinode-native={path="../psinode-native"}\npsinode-storage={path="../psinode-storage"}', '[lib]\ncrate-type=["cdylib"]')
+manifest('psinodew', base + 'sha2="0.11"\npsinode-native={path="../psinode-native"}\npsinode-storage={path="../psinode-storage"}', '[lib]\ncrate-type=["cdylib"]')
 shutil.copytree(HERE / 'src', out / 'psinodew/src', dirs_exist_ok=True)
 subprocess.run([sys.executable,HERE/"extract_bft.py",source,out/"psinodew/src"], check=True)
 subprocess.run([sys.executable,HERE/"extract_proof.py",source,out/"psinodew/src"], check=True)
@@ -168,3 +168,5 @@ patch(delta,'    pub fn bytes(&self, block_id: &Checksum256) -> Result<Option<Ve
     }
 
     pub fn bytes(&self, block_id: &Checksum256) -> Result<Option<Vec<u8>>> {''')
+
+subprocess.run([sys.executable, HERE/"portable/stream.py", native], check=True)

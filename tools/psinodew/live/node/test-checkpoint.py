@@ -2,7 +2,8 @@
 """Check the proof and checkpoint transport without a network or node."""
 import base64
 import hashlib
-from http.client import HTTPConnection
+from contextlib import contextmanager
+from http.client import HTTPConnection, IncompleteRead
 from http.server import ThreadingHTTPServer
 from io import BytesIO
 import json
@@ -44,6 +45,43 @@ def delta(n=511, size=3):
     return websocket(struct.pack("<BI32xQ", 1, n, size) + frame(b"header") + b"own")
 
 
+class Incremental:
+    """Feed the bridge without constructing an entire set or large file."""
+    def __init__(self, segments):
+        self.pending = bytearray()
+        self.segments = iter(segments)
+        self.count = 0
+
+    def read(self, n):
+        if n > 65536:
+            raise AssertionError("Expected a bounded body read")
+        while len(self.pending) < n:
+            segment = next(self.segments, None)
+            if segment is None:
+                break
+            self.pending.extend(segment)
+        part = bytes(self.pending[:n])
+        del self.pending[:n]
+        self.count += len(part)
+        return part
+
+
+def large_stream():
+    yield descriptor()
+    for index in range(34):
+        yield struct.pack(">BBQ", 0x82,127,9+(1<<20))
+        yield struct.pack("<BII",4,0,index)
+        for _ in range(16):
+            yield bytes([index]) * 65536
+    yield chunk(1,0,b"second")
+    yield chunk(2,0,b"")
+    size = 33 << 20
+    yield struct.pack(">BBQ",0x82,127,49+6+size)
+    yield struct.pack("<BI32xQI",1,511,size,6) + b"header"
+    for _ in range(size//65536):
+        yield b"d" * 65536
+
+
 class Set(unittest.TestCase):
     def test_ordered_multichunk_set(self):
         first = bytes(1 << 20)
@@ -73,7 +111,7 @@ class Set(unittest.TestCase):
 
     def test_bounds(self):
         with self.assertRaises(bridge.TooLarge):
-            bridge.read_frame(BytesIO(struct.pack(">BBQ", 0x82,127,bridge.LIMIT+1)))
+            bridge.frame_start(BytesIO(struct.pack(">BBQ", 0x82,127,bridge.LIMIT+1)), bridge.LIMIT)
         with patch.object(bridge,"LIMIT",128), self.assertRaises(bridge.TooLarge):
             bridge.assemble_set(BytesIO(descriptor()+chunk(0,0,bytes(110))+delta()),511)
 
@@ -124,6 +162,82 @@ class Endpoints(unittest.TestCase):
         cls.server.server_close()
         cls.thread.join()
 
+    @contextmanager
+    def stream(self, source):
+        with patch.object(bridge, "set_stream") as mocked:
+            mocked.return_value.__enter__.return_value = source
+            c = HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
+            try:
+                c.request("GET","/sync/stream/511")
+                with c.getresponse() as r:
+                    self.assertEqual(r.status,200)
+                    self.assertEqual(r.getheader("Transfer-Encoding"),"chunked")
+                    self.assertIsNone(r.getheader("Content-Length"))
+                    self.assertEqual(r.getheader("Cache-Control"),"no-store")
+                    self.assertEqual(r.getheader("Cross-Origin-Resource-Policy"),"same-origin")
+                    yield r
+            finally:
+                c.close()
+
+    def test_large_stream(self):
+        # Both a 34 MiB merged file and a 33 MiB own delta exceed the old
+        # response ceiling. Read them in bounded pieces on both sides.
+        with self.stream(Incremental(large_stream())) as r:
+            self.assertEqual(r.read(14),frame(b"\3directory"))
+            for index in range(34):
+                self.assertEqual(r.read(13),struct.pack("<IBII",(1<<20)+9,4,0,index))
+                for _ in range(16):
+                    self.assertEqual(r.read(65536), bytes([index])*65536)
+            for entry,body in ((1,b"second"), (2,b"")):
+                self.assertEqual(r.read(13+len(body)),frame(struct.pack("<BII",4,entry,0)+body))
+            self.assertEqual(r.read(5),struct.pack("<IB",(33<<20)+1,1))
+            for _ in range(33*16):
+                self.assertEqual(r.read(65536), b"d"*65536)
+            self.assertEqual(r.read(1),b"")
+
+    def test_checkpoint_eof(self):
+        raw = descriptor()+chunk()+delta()
+        fp = BytesIO(raw+delta(512))
+        with self.stream(fp) as r:
+            self.assertEqual(r.read(), frame(b"\3directory") + frame(struct.pack("<BII",4,0,0)+b"file")
+                                      + frame(b"\1own"))
+            self.assertEqual(fp.read(),delta(512))
+        for bad in (raw[:-1], descriptor()+chunk()+delta(512), descriptor()+chunk(1),
+                    descriptor()+chunk()+websocket(b"\2private error")):
+            with self.stream(BytesIO(bad)) as r, self.assertRaises(IncompleteRead):
+                r.read()
+
+    def test_early_disconnect(self):
+        closed = threading.Event()
+        reader = Incremental(large_stream())
+        @contextmanager
+        def native(node, checkpoint):
+            try:
+                yield reader
+            finally:
+                closed.set()
+        with patch.object(bridge, "set_stream", native):
+            c=HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
+            try:
+                c.request("GET","/sync/stream/511")
+                with c.getresponse() as r:
+                    self.assertEqual(r.read(14),frame(b"\3directory"))
+            finally:
+                c.close()
+            self.assertTrue(closed.wait(3))
+            self.assertLess(reader.count,32<<20)
+
+    def test_stream_limits(self):
+        with patch.object(bridge,"set_stream") as stream:
+            stream.return_value.__enter__.return_value=BytesIO(descriptor(255))
+            self.assertEqual(self.fetch("/sync/stream/511")[0],410)
+            stream.return_value.__enter__.return_value=BytesIO(descriptor())
+            with patch.object(bridge,"DIRECTORY_LIMIT",8):
+                self.assertEqual(self.fetch("/sync/stream/511")[0],413)
+        with patch.object(bridge,"OWN_DELTA_LIMIT",2):
+            with self.stream(BytesIO(descriptor()+chunk()+delta())) as r, self.assertRaises(IncompleteRead):
+                r.read()
+
     def fetch(self,path,**headers):
         c = HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)
         try:
@@ -140,9 +254,11 @@ class Endpoints(unittest.TestCase):
     def test_unrecognized(self,local):
         for path in ("/sync/proof/newest","/sync/proof/01","/sync/set/1",
                      "/sync/set/4294967295","/sync/proof/4294967296",
+                     "/sync/stream/4294967295","/sync/stream/1","/sync/stream/02",
                      "/sync/set/2/3","/sync/proof/3?anything"):
             self.assertEqual(self.fetch(path)[0],404)
-        self.assertEqual(self.fetch("/sync/set/3",**{"Sec-Fetch-Site":"cross-site"})[0],403)
+        for endpoint in ("set","stream","proof"):
+            self.assertEqual(self.fetch(f"/sync/{endpoint}/3",**{"Sec-Fetch-Site":"cross-site"})[0],403)
         local.assert_not_called()
 
     @patch.object(bridge,"Local")

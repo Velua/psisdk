@@ -14,7 +14,7 @@ let hint,damage="",requests=[];
 const server=createServer(async (req,res)=>{
     try {
         const path=req.url;
-        if (!/^\/(|sync\/(status|(proof|set)\/\d+|(blocks|headers|delta)\/\d+\/\d+)|icon-192.png|manifest.webmanifest)$/.test(path)) {
+        if (!/^\/(|sync\/(status|(proof|stream)\/\d+|(blocks|headers|delta)\/\d+\/\d+)|icon-192.png|manifest.webmanifest)$/.test(path)) {
             res.writeHead(404).end();return;
         }
         if (path==="/sync/status") {
@@ -24,7 +24,7 @@ const server=createServer(async (req,res)=>{
         }
         const actual=await fetch(new URL(path,site),{redirect:"error"});
         if ((actual.status===410 && path.startsWith("/sync/delta/")) ||
-            ([404,410,413].includes(actual.status) && /^\/sync\/(proof|set)\//.test(path))) {
+            ([404,410,413].includes(actual.status) && /^\/sync\/(proof|stream)\//.test(path))) {
             requests.push({path,status:actual.status});
             res.writeHead(actual.status).end();
             return;

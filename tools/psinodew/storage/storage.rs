@@ -392,6 +392,27 @@ impl WriteSession {
             return Ok(());
         };
         self.edit(source, |tree| {
+            // The private write session and the persistent view both use
+            // DeltaStore. Adopt an initial state by its immutable
+            // copy-on-write mark. No second tree of copied values is needed
+            // while sealing an imported set or restoring a saved snapshot.
+            if tree.rows.empty() && tree.children.is_empty() {
+                let mut scan = pending.begin();
+                while !scan.is_end() {
+                    accounting::check()?;
+                    if scan.value().removed {
+                        // A removal in the first merged range is a tombstone
+                        // over an empty tree. Keep the count for compaction.
+                        tree.removed += 1;
+                    } else if scan.key().len() >= Walked::LONGEST {
+                        return Err(Error::runtime("key too large"));
+                    }
+                    scan.advance();
+                }
+                let mark = at.cloned().unwrap_or_else(|| changes.save());
+                tree.rows.restore(&mark.0);
+                return Ok(());
+            }
             let mut it = pending.begin();
             while !it.is_end() {
                 accounting::check()?;

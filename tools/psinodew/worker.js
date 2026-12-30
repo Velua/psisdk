@@ -42,7 +42,7 @@ function validatorAPI(api) {
         const ptr = api.reserve(input.length);
         new Uint8Array(api.memory.buffer,ptr,input.length).set(input);
         let len = api.step(op);
-        if (op===6 || op===11) {
+        if (op===6 || op===11 || op===30) {
             if (len) return new Uint8Array(api.memory.buffer,api.result(),len).slice();
             len=api.step(9);
         }
@@ -50,6 +50,11 @@ function validatorAPI(api) {
         if (result?.error) throw Error(result.error);
         return result;
     };
+}
+
+function savePages(invoke) {
+    invoke(29);
+    return ()=>({part:invoke(30),hash:invoke(31)});
 }
 
 // Rebuild only the small committed tail. Each journal entry is checked again
@@ -61,7 +66,9 @@ async function recover(store, invoke, task) {
     const count = row.number-base.height;
     if (count<0 || count>=32 || (count && (!!base.successor !== !!successor)))
         throw Error("Inconsistent checkpoint journal");
-    invoke(7,await store.snapshot());
+    invoke(32,idBytes(base.hash));
+    for await (const part of store.pages()) invoke(33,part);
+    invoke(34);
     if (count && !successor) {
         for (let n=base.height+1;n<=row.number;n++)
             invoke(16,await store.read("journal",3,n));

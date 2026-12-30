@@ -45,7 +45,7 @@ self.addEventListener("fetch", event => {
     // Pass through only the read-only validation feed. Never cache a
     // purported head or fall back to replaying stale network responses.
     if (/*LIVE*/false && req.method==="GET" && url.href.startsWith(base) &&
-        /^sync\/(status|(proof|set)\/[1-9][0-9]{0,9}|(headers|delta|blocks)\/[1-9][0-9]{0,9}\/[1-9][0-9]{0,2})$/.test(url.href.slice(base.length))) {
+        /^sync\/(status|(proof|stream)\/[1-9][0-9]{0,9}|(headers|delta|blocks)\/[1-9][0-9]{0,9}\/[1-9][0-9]{0,2})$/.test(url.href.slice(base.length))) {
         event.respondWith(fetch(url.href,{cache:"no-store",redirect:"error",credentials:"omit",mode:"same-origin"}));
         return;
     }

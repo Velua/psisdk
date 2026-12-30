@@ -48,6 +48,20 @@ try {
                 check(stopped.height===4 && stopped.checkpoint===2 && stopped.journalBytes>0 && stopped.pendingBytes>0,"checkpoint plus durable tail");
                 check((await replay.status(chain,"full")).height===1,"full validation isolated from joins");
                 check((await replay.status(bundle.samples.vectors.reference.chainId,"delta")).height===1,"chains isolated");
+                // Fail after two replacement pages succeeded. Recovery needs
+                // the old checkpoint, journal AND pending input to survive.
+                const replacing=await open();
+                const {task,row,successor}=replacing.state.head;
+                let writes=0;
+                await reject("failed third checkpoint page",()=>replacing.commit(task,row,successor,()=>{
+                    if (++writes===3) throw Error("page producer failed");
+                    return {part:new Uint8Array(512),hash:null};
+                },null,null,true),/page producer failed/);
+                replacing.close();
+                const recovered=await status();
+                check(writes===3 && recovered.revision===stopped.revision &&
+                    recovered.journalBytes===stopped.journalBytes &&
+                    recovered.pendingBytes===stopped.pendingBytes,"atomic paged checkpoint replacement");
                 const rest=await replay.resume(chain,"delta");
                 compare(rest,ref,"delta");
                 check(rest.replayed===2 && rest.restored===4 && rest.rows[0].number===5,"restart rechecks only committed journal");

@@ -72,7 +72,7 @@ if (network) {
         const time=data.verifiedAt ? new Date(data.verifiedAt).toLocaleString() : "";
         const notes={
             checking:data.phase==="proof"?"Verifying the checkpoint and producer history…":
-                data.phase==="set"?"Loading merged changes through block "+data.at.toLocaleString()+"…":
+                data.phase==="set"?"Loading merged changes through block "+data.at.toLocaleString()+(data.received?" · "+formatBytes(data.received):"")+"…":
                 data.at ? (data.phase==="headers"?"Checking header links · block ":data.phase==="rebuild"?"Rebuilding pruned delta from signed block ":"Applying block ")+data.at+" of "+data.hint+"…":"Checking for finalized blocks…",
             restored:"Local checkpoint restored. Checking for new blocks…",
             offline:(data.id?"Showing saved progress. ":"")+"Sync will resume when the node is reachable.",

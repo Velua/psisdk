@@ -39,12 +39,13 @@ window.addEventListener("online", follower.wake);
 | --- | --- |
 | `sync/status` | A JSON height hint only |
 | `sync/proof/BEFORE` | One raw PSSZ DeltaSetProof for a checkpoint strictly below BEFORE |
-| `sync/set/THROUGH` | Framed UnixFS directory, checkpoint block’s own delta and merged files in range order |
+| `sync/stream/THROUGH` | Streamed directory, indexed IPFS leaves in range order and the checkpoint block’s own delta |
+| `sync/set/THROUGH` | Previous buffered layout for older installations and offline test captures |
 | `sync/headers/FIRST/COUNT` | Header-only SignedBlock values with producer signatures and optional PSSZ BlockConfirm in auxConsensusData |
 | `sync/delta/FIRST/COUNT` | Native state deltas |
 | `sync/blocks/FIRST/COUNT` | Complete signed blocks for execution |
 
-The proof is a single unframed object. Every frame in the other binary responses starts with a 32-bit little-endian byte count. Block, header and delta batches cover at most 256 heights. All binary responses require Content-Length and are bounded at 32 MiB. Use identity encoding. Short responses end at a frame boundary and the next fetch starts at the first missing number. The service worker never caches sync responses. There are no ambient credentials. The default build without `--network` retains its network-denying policy.
+The proof is a single unframed object. Every frame in the other binary responses starts with a 32-bit little-endian byte count. Block, header and delta batches cover at most 256 heights. The proof, batches and legacy set require Content-Length and are limited to 32 MiB per response. A streamed set uses chunked HTTP and can span arbitrarily many IPFS leaves subject to the authenticated directory, record and memory bounds below. Use identity encoding. Short responses end at a frame boundary and the next fetch starts at the first missing number. The service worker never caches sync responses. There are no ambient credentials. The default build without `--network` retains its network-denying policy.
 
 The verifier scans up to 2,048 headers per delta window and 320 per execution window. It can continue across windows when proofs are sparse. The local follower limits the commit distance to 256 blocks, using the native light record suffix size as a resource bound. Delta mode bounds retained header bytes at 32 MiB per attempt. Only the finalized prefix advances the database. Delta sync authenticates each change through the next header, so the applied state ends at the finalized height minus one. Both replay modes execute up to the final block. Long batches compute display digests only at the end. State transition validation is unchanged. A finality witness can be newer than the block it finalizes.
 
@@ -59,11 +60,29 @@ The Wasm entry point uses operation 21 to begin range verification and operation
 A fresh delta session looks up the newest eligible checkpoint. The read-only bridge uses the native delta-set-proof route and the private state-delta-stream WebSocket. Its binary response omits the redundant history and trailing stream. The PWA never opens the admin socket.
 
 1. [The build](../extract_proof.py) takes the pinned node’s `delta_proof::verify` and `snapshot::light_verify` code. The Wasm worker checks the producer history from the pinned genesis in an isolated temporary database. The proof binds the set identifier and its ending height to the authenticated reveal. A height advertised by the provider cannot authorize a checkpoint.
-2. [The importer](../src/merged.rs) checks the directory hash, reads every merged range starting at block 2 and reconstructs the exact UnixFS links from the received bytes. Native `apply_set_with_head_delta` checks the checkpoint block’s own delta against its successor. The importer checks the chain, head and consensus commitments and loads the producer authority for the tail.
-3. The successor starts the linked header range. The range must contain the exact proven reveal ID and establish newer finality. Only then can the worker apply the remaining individual deltas and commit one verified local snapshot. No speculative state is exported. In the Wasm interface operations 22, 23 and 24 take the pins and proof, signed successor and framed set respectively. Operation 18 abandons a pending import.
+2. [The importer](../src/merged.rs) checks the directory hash, reads every merged range starting at block 2 and reconstructs the exact UnixFS links from the received bytes. The [native validation code staged by the build](../portable/stream.py) checks the checkpoint block’s own delta against its successor. The importer checks the chain, head and consensus commitments and loads the producer authority for the tail.
+3. The successor starts the linked header range. The range must contain the exact proven reveal ID and establish newer finality. Only then can the worker apply the remaining individual deltas and commit one verified local snapshot. No speculative state is exported. Operations 22 and 23 take the pins and proof, then the signed successor. Operations 24–27 import the directory, indexed leaves, final block delta fragments and seal the set. Operation 18 abandons the import.
 4. A set that has already been pruned, exceeds the transport bound or lands during a producer change can be skipped. The worker tries at most four progressively earlier checkpoint candidates. Missing proof support or exhaustion returns to ordinary linked-header sync. Invalid proof, directory, file or header bytes stop verification. The full replay modes always execute from their own saved history or genesis.
 
-A saved delta session always extends its own finalized anchor. The bridge overlaps two native reads within each batch and returns complete frames in order. If individual deltas have been pruned, a 410 at the start of the batch permits replay of up to 32 signed blocks at a time. The worker checks execution against the authenticated successor’s delta commitment, retries the delta feed and checkpoints the result. Missing headers, required joint certificates or missing blocks for a gap require another source.
+#### Streaming and memory
+
+The bridge reads native WebSocket payloads in up to 64 KiB pieces. Each application frame starts with its length (little-endian u32, including the tag) and a one-byte tag. HTTP boundaries can fall anywhere. The browser checks the following order and requires clean EOF.
+
+| Tag | Remaining frame contents |
+| --- | --- |
+| 3 | Authenticated UnixFS directory, at most 8 MiB |
+| 4 | File index and leaf index (two little-endian u32s starting at zero), followed by up to 1 MiB of raw bytes. Only the last leaf of a file can be short. |
+| 1 | Checkpoint block’s own delta, limited to 1 GiB and fed to Wasm in pieces of at most 1 MiB |
+
+The worker reuses a leaf buffer. The [incremental native reader](../portable/stream.rs) borrows complete records and keeps the last sort key and any unfinished record across calls. An unfinished record over 32 MiB aborts the import. The importer keeps each current file’s leaf digests and lengths and checks the reconstructed link against the signed directory before moving on. A truncated or reordered input cannot publish state.
+
+The delta record format uses the node’s own Reader. PSSZ is used for the signed envelopes, header linkage, proofs and snapshot metadata. The verifier hashes the original packed header slice using the native block-ID rules. It also decodes owned consensus objects through `exact_pssz`, which enforces the pinned node’s canonical encoding. There are copies at the JS/Wasm boundary, for split records, and for committed database values.
+
+The cursor exports complete records in pages targeting 1 MiB, with a possible overshoot for the last row and metadata. Operations 29–31 open, drain and finish a hashed checkpoint. Operations 32–34 check the expected hash, consume pages and validate the recovered state. A single strict IndexedDB transaction replaces the previous pages and head. One page write is outstanding at a time. A failure rolls back the replacement. A local snapshot is limited to 1 GiB. The working database, validator and scratch space must fit together inside the 1 GiB Wasm memory limit.
+
+#### Staying current
+
+A saved delta session always extends its own finalized anchor. The bridge overlaps two native reads within each batch and returns complete frames in order. When the live tail is briefly unavailable, an anchored delta session with 32 or fewer blocks outstanding waits for the provider. For a longer gap, a 410 at the start of a batch permits replay of up to 32 signed blocks at a time. The worker checks execution against the authenticated successor’s delta commitment, retries the delta feed and checkpoints the result. Missing headers, required joint certificates or missing blocks for a gap require another source.
 
 The live store key includes the chain, policy and mode. File imports cannot seed these keys. Each strict IndexedDB transaction publishes the verified head, successor, finality record and new checkpoint or journal together. The first successful batch writes a checkpoint. Subsequent journals hold fewer than 32 blocks and less than 8 MiB, including authenticated successors for deltas or signed blocks for execution. A restart checks the checkpoint and replays this tail. A failed fetch discards any partially applied working state. Transport failures retry with bounded backoff. A validation failure stops sync, preserving the last durable state. Inspect the provider before selecting **Resume sync**. A stale writer cannot overwrite a newer transaction.
 
@@ -107,4 +126,11 @@ node live/browser-merged.mjs http://127.0.0.1:8775/ native.json chromium
 node live/browser-merged.mjs http://127.0.0.1:8775/ native.json webkit
 ```
 
-Run `node live/verify-merged.mjs "$OUT/psinodew.wasm" CAPTURE` for offline verification. Supply the trusted `pin.json` and independently read `native.json` with height H, ID and both state roots. Save the raw proof before H+1 as `proof.bin` and the corresponding framed set through C as `set.bin`. Concatenate unmodified header responses for C+1 through H+1 into `headers.bin`, and delta responses for C+1 through H into `delta.bin`. Use a height where H+1 is directly certified and newer than the reveal. The test checks the native state, rejects invalid input and verifies that an abandoned import can start again.
+Run `node live/verify-merged.mjs "$OUT/psinodew.wasm" CAPTURE` for offline verification. Supply the trusted `pin.json` and independently read `native.json` with height H, ID and both state roots. Save the raw proof before H+1 as `proof.bin` and the corresponding framed set through C as `set.bin`. Concatenate unmodified header responses for C+1 through H+1 into `headers.bin`, and delta responses for C+1 through H into `delta.bin`. Use a height where H+1 is directly certified and newer than the reveal. The test compares paged and contiguous checkpoint bytes, restores across arbitrary page boundaries, checks the native state, rejects invalid input and verifies that an abandoned import can start again.
+
+The [large-set reproducer](node/large/README.md) creates a signed test chain with a file over 32 MiB. For an ongoing connection supply at least two independently sampled native heads spanning at least 32 blocks. The browser test rejects block replay, a second bootstrap and any mismatch after reload.
+
+```sh
+node live/browser-follow.mjs chromium http://127.0.0.1:8775/ first.json second.json
+node live/browser-follow.mjs webkit http://127.0.0.1:8775/ first.json second.json
+```

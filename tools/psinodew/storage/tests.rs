@@ -100,3 +100,31 @@ fn refuses_to_pretend_memory_is_durable() {
     );
     assert!(result.is_err());
 }
+
+#[test]
+fn adopted_delta_owns_its_keys_and_preserves_old_marks() -> Result<()> {
+    let db = database();
+    let writer = db.start_write_session();
+    let mut changes = Delta::new();
+    changes.put(b"row", b"first")?;
+    let mark = changes.save();
+    changes.put(b"row", b"second")?;
+    let mut marked = SharedRoot::null();
+    let mut latest = SharedRoot::null();
+    writer.apply(&mut marked, &changes, Some(&mark))?;
+    writer.apply(&mut latest, &changes, None)?;
+    changes.put(b"row", b"third")?;
+    changes.clear();
+    assert_eq!(writer.get(&marked, b"row")?, Some(b"first".to_vec()));
+    assert_eq!(writer.get(&latest, b"row")?, Some(b"second".to_vec()));
+    changes.erase(b"row");
+    changes.put(b"other", b"value")?;
+    let mut fresh = SharedRoot::null();
+    writer.apply(&mut fresh, &changes, None)?;
+    writer.apply(&mut marked, &changes, None)?;
+    assert!(writer.get(&marked, b"row")?.is_none());
+    assert!(writer.get(&fresh, b"row")?.is_none());
+    assert_eq!(writer.get(&fresh, b"other")?, Some(b"value".to_vec()));
+    assert_eq!(writer.get(&latest, b"row")?, Some(b"second".to_vec()));
+    Ok(())
+}

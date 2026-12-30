@@ -2242,6 +2242,7 @@ dependencies = [
  "psinode-storage",
  "psio",
  "serde_json",
+ "sha2 0.11.3",
 ]
 
 [[package]]
