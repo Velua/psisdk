@@ -8,7 +8,7 @@ import tomllib
 
 
 ROOT = Path(__file__).resolve().parents[1]
-PLATFORMS = ("macos-arm64", "linux-x86_64")
+PLATFORMS = ("macos-arm64", "linux-x86_64", "linux-arm64")
 
 
 def check(root):

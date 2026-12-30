@@ -14,7 +14,7 @@ import tomllib
 import urllib.request
 
 NATIVE = Path(__file__).resolve().parents[1] / "native"
-TARGETS = ["aarch64-apple-darwin", "x86_64-unknown-linux-gnu"]
+TARGETS = ["aarch64-apple-darwin", "aarch64-unknown-linux-gnu", "x86_64-unknown-linux-gnu"]
 LICENSE = re.compile(r"^(?:UNLICENSE|LICEN[CS]E|NOTICE|COPYING|COPYRIGHT|PATENTS)(?:$|[-_.])", re.I)
 
 # Pinned upstream texts for crates missing license files, and rusty_v8

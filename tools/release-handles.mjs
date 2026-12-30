@@ -21,7 +21,7 @@ const local = new Set(["cargo-driver", "cargo-schema", "cargo", "files",
   "unit-web", "unit-assets", "unit-hosted", "unit-interfaces", "units", "verify"].map(name=>name+".mjs"));
 const filenames = ["release.json", "units.json",
   ...Object.values(release.packs).map(pack => pack.name), units.archive.name,
-  ...["linux-x86_64", "macos-arm64"].map(os => "psidk-" + os + ".tar.gz")];
+  ...["linux-arm64", "linux-x86_64", "macos-arm64"].map(os => "psidk-" + os + ".tar.gz")];
 for (const kind of Object.keys(pins.profiles)) {
   const isUnits = kind === "units";
   const folder = isUnits ? join(kit,"profiles",units.archive.sha256,"ide/units") : join(kit,"ide");
