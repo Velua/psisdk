@@ -1,6 +1,6 @@
 # PsiSDK
 
-Build the same Psibase app in [PsiDE](ide) and from a terminal. The native Rust command downloads the pinned SDK, creates projects, schedules parallel compiler jobs and verifies release bundles offline. **Build and verify offline without installing Node.js, Python, Cargo or LLVM.** Reading a live App Store requires network access and may require sign-in.
+Build the same Psibase app in [PsiDE](ide) and from a terminal. The native Rust command installs the pinned SDK, creates projects, schedules parallel compiler jobs and verifies release bundles offline. **Build and verify offline without installing Node.js, Python, Cargo or LLVM.** Reading a live App Store requires network access and may require sign-in.
 
 ## Which command should I use?
 
@@ -8,19 +8,29 @@ Use **psidk** for projects on your computer. The canonical executable lives in [
 
 Use **clpsi** to call a network account’s client plugin and terminal view. Use `clpsi checkers --help` to inspect the client’s checker commands. The [generic client](https://github.com/gofractally/psibase/tree/7bcb9f233ad3e6ac648e6627c89936587731245c/rust/clpsi) gives no account a built-in host program. Plugin preflight checks inspect inputs. To prove a release matches its sources, run `psidk verify` or use **Verify** in PsiDE.
 
-## Local build for Psinet
+## Local Psinet candidate
 
-This integration uses the broker-selected transaction API from the 0.3 preview. It also requires the separate package named by the project's `platform.lock`. Psinet supplies its build recipe in `tools/platform` under the `claims` profile. Use this branch's binary and matching compiler packs for these projects. The public preview below is a separate release.
+This kit pairs PsiSDK 7ded93d with the claims platform selected by Psinet f4296022. The candidate version identifies the expected packs. There is no public release at that version. Use the four accompanying archives and install offline.
 
-## Standalone SDK
+```sh
+./psidk install --sdk all --offline "$PWD" --dest ../kit
+../kit/psidk doctor
+```
 
-The [rolling preview](https://github.com/gofractally/psisdk/releases/tag/v0.3.0-preview) has a stable download address. Run `psidk --version` to identify the exact SDK by its digest. Each binary checks its own pinned archive hashes and uses a separate cache for different SDK inputs. Keep the executable and its installed SDK together for offline use. To update, download the current executable into a new directory. If an older executable needs a pack that has changed, use its matching offline archives or update the executable.
+For applications that require a guest, install the exact Files CID named by the project’s `platform.lock`. From the directory containing the four archives and the separate `platform` directory, run the following commands.
 
-Download the [Apple Silicon](https://github.com/gofractally/psisdk/releases/download/v0.3.0-preview/psidk-macos-arm64.tar.gz) or [Linux x86-64](https://github.com/gofractally/psisdk/releases/download/v0.3.0-preview/psidk-linux-x86_64.tar.gz) archive and compare it with [SHA256SUMS](https://github.com/gofractally/psisdk/releases/download/v0.3.0-preview/SHA256SUMS). Extract the archive in an empty directory. Linux targets glibc and libgcc on x86-64. The macOS candidate is locally signed and has no Apple notarization.
+```sh
+../kit/psidk platform install devstore --source platform
+../kit/psidk platform check devstore
+../kit/psidk build devstore --out ../devstore-release --profile release --clean
+../kit/psidk verify ../devstore-release --report json
+```
+
+See Psinet’s `tools/platform` for the guest build recipe. Live network operations in this guide are separate from the offline installation.
 
 ## Verify a live App Store listing
 
-Put the [clpsi client](https://github.com/gofractally/psisdk/releases/tag/v0.3.0-preview) and psidk on your PATH, or keep the executables in the same directory. Keep `vault.wasm` and `supervisor.wasm` beside `clpsi`. If you already use clpsi, your active login is enough.
+Put the matching clpsi client and psidk on your PATH, or keep the executables in the same directory. Keep `vault.wasm` and `supervisor.wasm` beside `clpsi`. If you already use clpsi, your active login is enough.
 
 ```sh
 psidk verify @tickets
@@ -43,7 +53,7 @@ For a local development network, you can sign in once with `clpsi -a https://net
 Run these commands from the extracted directory.
 
 ```sh
-./psidk install --dest sdk
+./psidk install --sdk all --offline "$PWD" --dest sdk
 ./sdk/psidk new sample --account sample --template rust
 ./sdk/psidk build sample --out release --zip sample.zip -j 3
 ./sdk/psidk verify sample.zip --report json
@@ -83,7 +93,7 @@ Before going offline, install the required compiler packs and import the pinned 
 
 The source ZIP, Git tree and App Store release keep the pins and project-owned files. To verify a downloaded release on another machine, unpack it and run `psidk deps fetch release/source --source CACHE` or choose another supported provider, then run `psidk verify release`. Keep an offline copy of the exports if the project must survive loss of the provider or eviction of local caches.
 
-To compare the two Tickets ledgers, make two working copies of the same source. In one, set `source = "services/tickets.cpp"` in the `[service]` table of `app.toml`. Both versions use Rust components. Verify each release against its own sources. For smaller projects use `install --sdk cpp` or `install --sdk rust`. Use `install --offline DIR` with all four [SDK archives from the same release](https://github.com/gofractally/psisdk/releases/tag/v0.3.0-preview) to install without a network.
+To compare the two Tickets ledgers, make two working copies of the same source. In one, set `source = "services/tickets.cpp"` in the `[service]` table of `app.toml`. Both versions use Rust components. Verify each release against its own sources. For smaller projects use `install --sdk cpp` or `install --sdk rust`. Use `install --offline DIR` with all four accompanying SDK archives to install without a network.
 
 The [pack manifest](release.json) and [units inventory](native/units.json) pin the exact archives, sizes, file hashes and common dependencies. A units installation reuses the Rust and common packs. For a project with both C++ and Rust targets, install all packs. Use `doctor` to check the installation. `PSIDK_HOME` can select a specific installation.
 
@@ -128,11 +138,11 @@ Use `python3 tools/convert.py OLD NEW REVIEW` from an SDK source checkout once, 
 
 Commit the generated `pside.lock`. Version 2 names a profile and the Files handle of its sorted input inventory. It also records a SHA-256 fingerprint for the compiler cache. Optional `locations` are retrieval hints only. Project files cannot direct the compiler to execute another toolchain. SDK installers check archive sizes, hashes and Files handles before installation. Each application build checks the installed profile against its lock.
 
-The preview URL can change. Compare downloaded assets with `SHA256SUMS` and `handles.json` from the same preview. Archive the exact packs with the project if you need a permanent offline build environment. The [Files guest](tools/files-core) uses Psibase Ipfs/core for both small and multi-chunk inputs.
+Compare the local files with `SHA256SUMS` and `handles.json` from this candidate. Archive the exact packs with the project if you need a permanent offline build environment. The [Files guest](tools/files-core) uses Psibase Ipfs/core for both small and multi-chunk inputs.
 
 ## Build Dev Store
 
-Clone [Dev Store](https://github.com/gofractally/devstore) or extract its source archive. Run the following commands in the project directory with the extracted `psidk` on your PATH.
+Use the matching Dev Store checkout supplied with this candidate. Run the following commands in the project directory with the extracted `psidk` on your PATH.
 
 ```sh
 psidk build . --out ../devstore-release --profile release
@@ -140,9 +150,9 @@ psidk verify ../devstore-release --report json
 psidk web
 ```
 
-Open the local PsiDE link in a browser. The native Mac and Linux commands run independently of the browser.
+Open the local PsiDE link in a browser. This local package includes the native Mac command.
 
-The first build fetches the base SDK and the [units profile](https://github.com/gofractally/psisdk/releases/download/v0.3.0-preview/psidk-units.tar.xz). It needs no network account. Subsequent local builds and clean verification can run offline. For a portable offline installation, run `psidk install --sdk units --dest ../sdk` or add `--offline DIR` with the common, Rust and units archives. The SDK stays outside the project. Start the local editor with `../sdk/psidk web`. Standard projects need only the base SDK.
+Install the base SDK and units profile offline before the first build. It needs no network account. Subsequent local builds and clean verification can run offline. For a portable offline installation, run `psidk install --sdk units --offline DIR --dest ../sdk` from a directory with the common, Rust and units archives. The SDK stays outside the project. Start the local editor with `../sdk/psidk web`. Standard projects need only the base SDK.
 
 The shared reader discovers Rust roles in `app.toml` and orders the crates by their local Cargo dependencies. The pages can include a TypeScript entry and static assets. The units lock selects the compiler, libraries, web bundler and schema tooling. `--profile release` selects build settings within that SDK. The CLI rejects an unsupported lock before interpreting the project layout. A lock records an input fingerprint, independent of where the SDK and project are installed. It never rewrites a project lock during a build.
 
@@ -250,12 +260,12 @@ The two caches live in separate directories under `~/Library/Caches/wasm-toolkit
 
 ## Build the CLI
 
-Use Rust 1.100.0 with the locked dependencies and the platform linker. Building the CLI from source can download a prebuilt V8 archive and requires the dependencies of its build scripts. Those tools are only needed by maintainers.
+Use Rust 1.100.0 with the locked dependencies and the platform linker. Set `PACKS` to the directory containing the four candidate archives. Building the CLI from source can download a prebuilt V8 archive and requires the dependencies of its build scripts. Those tools are only needed by maintainers.
 
 ```sh
 cargo build --release --locked --manifest-path native/Cargo.toml
 cargo test --release --locked --manifest-path native/Cargo.toml
-./native/target/release/psidk install --dest sdk
+./native/target/release/psidk install --sdk all --offline "$PACKS" --dest sdk
 tests/native-commands.sh "$PWD/sdk/psidk" checks tickets
 tests/native-tickets.sh "$PWD/sdk/psidk" results tickets
 tests/native-limits.sh "$PWD/sdk/psidk" limits

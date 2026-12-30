@@ -1715,7 +1715,7 @@ dependencies = [
 
 [[package]]
 name = "psidk"
-version = "0.3.0-preview"
+version = "0.3.0-preview.7ded93d"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
