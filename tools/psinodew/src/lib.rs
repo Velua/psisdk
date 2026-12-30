@@ -1,4 +1,5 @@
 //! Offline, sequential, pinned-head subset of the psinode replay and delta join paths.
+mod state;
 use psibase::{BlockHeader, Checksum256, SignedBlock};
 use psinode_native::{
     db::{SharedDatabase, WriterPtr},
@@ -92,12 +93,18 @@ impl Replay {
     // As in psinode/src/delta_sync.rs, authenticate the entire header path
     // before applying a delta. Keep only headers needed to name the requested prefix.
     fn header(&mut self, bytes: &[u8]) -> Result<Value> {
-        if self.height != 1 || self.through == 1 || self.last_header == Some(self.tip) {
+        if self.through == 1 || self.last_header == Some(self.tip) {
             return Err("Unexpected header".into());
         }
         let id = psibase::packed_header_block_id(bytes).map_err(msg)?;
         let h: BlockHeader = psibase::exact_pssz(bytes).map_err(msg)?;
-        let parent = self.last_header.unwrap_or(self.chain);
+        let parent = self.last_header.unwrap_or_else(|| {
+            if self.height == 1 {
+                self.chain
+            } else {
+                *self.prev.block_id()
+            }
+        });
         if h.previous != parent
             || psibase::get_block_num(&parent).checked_add(1) != Some(h.blockNum)
         {
@@ -106,11 +113,55 @@ impl Replay {
         if h.blockNum >= psibase::get_block_num(&self.tip) && id != self.tip {
             return Err("Header path missed trusted head".into());
         }
-        if h.blockNum <= self.through + 1 {
+        if self.height > 1 && h.blockNum == self.height + 1 {
+            let reference = self
+                .system
+                .shared_database
+                .get_delta_reference(&self.writer, &parent)
+                .map_err(msg)?
+                .ok_or("Missing checkpoint delta reference")?;
+            if h.previousDelta != Some(reference) {
+                return Err("Header disagrees with checkpoint delta".into());
+            }
+        }
+        if h.blockNum > self.height + 1 && h.blockNum <= self.through + 1 {
             self.headers.push_back(h);
         }
         self.last_header = Some(id);
-        Ok(Value::Null)
+        Ok(json!(hex(&id)))
+    }
+
+    // Re-anchor an already checked local head. For a delta checkpoint the
+    // committed successor is part of the local trust record, so even a new
+    // external anchor must descend from it.
+    fn retarget(&mut self, bytes: &[u8]) -> Result<Value> {
+        if !matches!(bytes.len(), 36 | 68) || self.height < 2 || !self.headers.is_empty() {
+            return Err("Invalid checkpoint boundary".into());
+        }
+        let tip = bytes[..32].try_into().unwrap();
+        let through = u32::from_le_bytes(bytes[32..36].try_into().unwrap());
+        let last = psibase::get_block_num(&tip);
+        if through < 1
+            || through >= last
+            || last < self.height
+            || (last == self.height && self.prev.block_id() != &tip)
+        {
+            return Err("Checkpoint is newer or on a different branch".into());
+        }
+        self.last_header = None;
+        if bytes.len() == 68 {
+            let next = bytes[36..].try_into().unwrap();
+            if psibase::get_block_num(&next) != self.height + 1
+                || through < self.height
+                || (self.height + 1 == last && next != tip)
+            {
+                return Err("Conflicting checkpoint successor".into());
+            }
+            self.last_header = Some(next);
+        }
+        self.tip = tip;
+        self.through = through;
+        Ok(json!({"height":self.height, "id":hex(self.prev.block_id())}))
     }
 
     fn apply(&mut self, bytes: &[u8]) -> Result<Value> {
@@ -282,6 +333,16 @@ impl Session {
             2 => r.apply(&self.input),
             3 => r.execute(&self.input),
             4 | 5 => r.finish(op == 5),
+            7 => {
+                if self.input.len() <= 32 {
+                    return Err("Empty checkpoint".into());
+                }
+                let digest = self.input[..32].try_into().unwrap();
+                state::restore(r, &self.input[32..], &digest)?;
+                self.input = Vec::new();
+                Ok(Value::Null)
+            }
+            8 => r.retarget(&self.input),
             _ => Err("Invalid operation".into()),
         }
     }
@@ -298,8 +359,33 @@ pub extern "C" fn reserve(n: usize) -> *mut u8 {
 #[no_mangle]
 pub extern "C" fn step(op: u32) -> usize {
     SESSION.with_borrow_mut(|s| {
+        // Snapshot payloads bypass the JSON path. Zero is never a valid
+        // snapshot, and tells the caller to read the JSON error via step(9).
+        if op == 9 {
+            return s.output.len();
+        }
+        if op == 6 {
+            s.input = Vec::new();
+            match s
+                .replay
+                .as_ref()
+                .ok_or_else(|| "Start replay first".to_string())
+                .and_then(state::export)
+            {
+                Ok(data) => {
+                    s.output = data;
+                    return s.output.len();
+                }
+                Err(error) => {
+                    s.output = serde_json::to_vec(&json!({"error":error})).unwrap();
+                    s.replay = None;
+                    return 0;
+                }
+            }
+        }
+        s.output = Vec::new();
         let result = s.call(op);
-        if result.is_err() || op >= 4 {
+        if result.is_err() {
             s.replay = None;
         }
         let value = result.unwrap_or_else(|error| json!({"error":error}));

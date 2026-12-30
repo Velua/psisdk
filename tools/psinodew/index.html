@@ -41,6 +41,9 @@ dt{font-size:13px} .stats dd{font-weight:650;font-size:clamp(19px,2vw,25px);lett
 .inspect{border-top:1px solid var(--line);padding-top:14px}
 .inspect p{font-size:13px}.inspect h2{font-size:16px}#details{margin-top:10px;display:grid;grid-template-columns:117px 1fr;gap:9px}
 #details dd{font:12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere;min-width:0}
+#local{margin-top:16px;padding:12px 15px;background:#f4f6fb;border-radius:10px;font-size:13px}
+#forget{padding:4px 0;background:none;color:#a12d43;font-size:13px}
+#forget:disabled{opacity:.5}#usage{margin:3px 0 0}
 summary{cursor:pointer;font-weight:550}details{margin-top:15px;font-size:13px;color:var(--muted)}
 details p{margin:8px 0}footer{font-size:13px;max-width:84ch}
 [hidden]{display:none!important}
@@ -54,7 +57,7 @@ details p{margin:8px 0}footer{font-size:13px;max-width:84ch}
 psinodew</div><span class="tag"><i class="dot live"></i>Offline worker</span></div></header>
 <main>
 <h1>Block replay</h1>
-<p>Run a chain from genesis in your browser. Compare each result with the native node.</p>
+<p>Execute signed blocks or catch up from a trusted head. Your chain stays on this device.</p>
 <div class="layout">
 <aside class="panel">
 <fieldset id="config"><legend>Block source</legend>
@@ -71,7 +74,13 @@ psinodew</div><span class="tag"><i class="dot live"></i>Offline worker</span></d
 <label class="label">Trusted head ID<input id="tip" type="text" autocomplete="off" spellcheck="false" placeholder="64 hex digits"></label>
 <small>Use IDs from an independent trusted source. Only choose files from this chain.</small>
 </div>
-<div class="inputs"></div>
+<div class="inputs">
+<label class="label">Storage<select id="storage">
+<option value="memory">In memory · fresh test</option>
+<option value="durable">IndexedDB · resume on reopen</option>
+</select></label>
+<small id="hint">Discard state when the worker closes.</small>
+</div>
 <span class="label">Replay mode</span>
 <div class="modes">
 <label class="mode"><input type="radio" name="mode" value="full" checked><span><b>Full replay</b><small>Execute every block and check its proofs.</small></span></label>
@@ -80,14 +89,18 @@ psinodew</div><span class="tag"><i class="dot live"></i>Offline worker</span></d
 </div>
 </fieldset>
 <button id="run" class="run">Run replay</button>
-<details><summary>Local file format</summary><p>Use eight-digit block numbers starting at 00000002. Full replay reads .pssz signed blocks. Delta sync reads .delta files up to the block before the tip, plus .header files from 00000003 to the trusted tip. Catch up also needs the tip’s .pssz file.</p></details>
+<details><summary>Local file format</summary><p>Use eight-digit block numbers starting at 00000002. Full replay reads .pssz signed blocks. Delta sync reads .delta files up to the block before the tip, plus .header files from 00000003 to the trusted tip. Catch up also needs the tip’s .pssz file. To extend a saved delta sync, supply just the new headers and the deltas beginning immediately after the saved block. Provide the new trusted head ID. Keep this app open until the import is saved.</p></details>
 </aside>
 <section class="panel">
 <div class="row"><h2>Validation results</h2><span id="status" role="status" class="badge">Ready</span></div>
 <p id="message">Select a source and replay mode.</p>
+<div id="local" hidden>
+<div class="row"><strong id="recovery"></strong><button id="forget" hidden>Remove saved state</button></div>
+<p id="usage"></p>
+</div>
 <div id="results" hidden>
 <dl class="stats"><div><dt>Head height</dt><dd id="height"></dd></div><div><dt>Transactions run</dt><dd id="txs"></dd></div><div><dt>Input size</dt><dd id="data"></dd></div><div><dt>Worker time</dt><dd id="time"></dd></div></dl>
-<div class="row rowhead">Block history<div class="legend"><span><i class="dot full"></i>Executed</span><span><i class="dot live"></i>Delta</span></div></div>
+<div class="row rowhead">Blocks inspected<div class="legend"><span><i class="dot full"></i>Executed</span><span><i class="dot live"></i>Delta</span></div></div>
 <div id="line" aria-label="Select block"></div>
 <div class="inspect">
 <h2 id="block"></h2>
@@ -101,7 +114,7 @@ psinodew</div><span class="tag"><i class="dot live"></i>Offline worker</span></d
 </details>
 </section>
 </div>
-<footer>Psibase 7bcb9f23 · Memory only. Each run starts in a new worker. This tool does not vote, choose forks, or establish finality.</footer>
+<footer>Psibase 7bcb9f23 · Local validation against a trusted head. This tool does not vote, choose forks, or establish finality.</footer>
 </main>
 <script>
 const bundle=/*replay-data*/;

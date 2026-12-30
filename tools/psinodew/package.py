@@ -4,6 +4,7 @@ import base64
 import json
 import sys
 import shutil
+import subprocess
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -22,14 +23,26 @@ def safe(obj):
     return json.dumps(obj, separators=(',', ':')).replace('<', '\\u003c')
 
 html = (HERE/'index.html').read_text()
-payload = {'wasm': encoded(out/'psinodew.wasm'), 'worker': (HERE/'worker.js').read_text(),
+def inline(name, export, prelude=''):
+    text = (HERE / name).read_text()
+    if not text.startswith(prelude) or not text.rstrip().endswith(export):
+        raise ValueError(f"Unexpected module boundary in {name}")
+    return text[len(prelude):text.rindex(export)]
+
+store = inline('store.mjs', 'export { NodeStore };')
+shutil.copyfile(HERE/'store.mjs',out/'store.mjs')
+worker = '"use strict";\n' + store + (HERE/'worker.js').read_text()
+(out/'worker.js').write_text(worker)
+payload = {'wasm': encoded(out/'psinodew.wasm'), 'worker': worker,
            'samples': {key:dataset(key) for key in ('proofs','signed','vectors')}}
 html = html.replace('/*replay-data*/',safe(payload))
-for asset in ['psinodew.mjs','worker.js']:
-    shutil.copyfile(HERE/asset, out/asset)
+shutil.copyfile(HERE/'psinodew.mjs',out/'psinodew.mjs')
 # Inline the same browser client in the no-install demo, without its ESM export.
-client = (HERE/'psinodew.mjs').read_text().split('export {plan,createReplayer};')[0]
-html = html.replace('/*client*/',client)
+client = inline('psinodew.mjs', 'export {plan,createReplayer};',
+                'import { NodeStore } from "./store.mjs";\n')
+html = html.replace('/*client*/',store+client)
 for name in ['replay.js' , 'view.js']:
     html = html.replace(f'/*{name}*/', (HERE/name).read_text())
 (out/'psinodew.html').write_text(html)
+
+subprocess.run([sys.executable, str(HERE/'pwa/package.py'), str(out/'psinodew.html'), str(out/'pwa')],check=True)

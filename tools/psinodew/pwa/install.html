@@ -1,0 +1,70 @@
+<style>
+#offline-install{display:flex;align-items:center;gap:.8em;flex-wrap:wrap;justify-content:flex-end}
+#offline-install button{font-size:13px;line-height:1.35;border-radius:8px;background:#4a47c7;color:white;padding:.65em 1em}
+#offline-install button:hover{background:#3533a7}
+#offline-ready{font-size:13px;font-weight:550;color:var(--muted,#586884)}
+#offline-ready[data-state=ready]{color:var(--green,#087957)}
+#offline-ready[data-state=failed]{color:#993522}
+@media(max-width:540px){#offline-ready{font-size:11px}#offline-install{gap:3px}#offline-install button{font-size:12px;padding:.4em .75em}}
+</style>
+<script>
+(() => {
+    if (self !== top) return;
+    const box = document.createElement("div");
+    box.id = "offline-install";
+    const status = document.createElement("span");
+    status.id = "offline-ready";
+    status.setAttribute("role","status");
+    function set(state,message) {
+        status.dataset.state = state;
+        status.textContent = message;
+    }
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = "Install";
+    button.hidden = true;
+    box.append(status,button);
+    const tag = document.querySelector("header .tag");
+    if (tag) tag.replaceWith(box);
+    else (document.querySelector("footer") || document.body).append(box);
+    if (!("serviceWorker" in navigator) || !self.isSecureContext) {
+        set("failed","Offline launch unavailable");
+        return;
+    }
+    let prompt;
+    function offer() {
+        button.hidden = !prompt || status.dataset.state !== "ready" || matchMedia("(display-mode: standalone)").matches;
+    }
+    addEventListener("beforeinstallprompt", e=>{e.preventDefault();prompt=e;offer();});
+    addEventListener("appinstalled", ()=>{prompt=undefined;offer();});
+    button.onclick = async () => {
+        const event = prompt;
+        prompt = undefined;
+        offer();
+        await event?.prompt();
+    };
+    function pending() {
+        set("pending","Update ready on reopen");
+        offer();
+    }
+    set("installing","Saving for offline use…");
+    navigator.serviceWorker.register("./sw.js",{scope:"./",updateViaCache:"none"}).then(async reg=>{
+        function observe() {
+            const current = reg.installing;
+            if (!current) return;
+            current.addEventListener("statechange",()=>{
+                if (current.state === "installed" && reg.active) pending();
+                if (current.state === "redundant" && !reg.active) set("failed","Offline save failed");
+            });
+        }
+        reg.addEventListener("updatefound",observe);
+        observe();
+        await navigator.serviceWorker.ready;
+        if (reg.waiting) pending();
+        else {
+            set("ready","Ready offline");
+            offer();
+        }
+    }).catch(()=>set("failed","Offline save failed"));
+})();
+</script>

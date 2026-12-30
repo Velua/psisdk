@@ -6,10 +6,10 @@ function unbase64(s) {
     return buf;
 }
 
-function samplePlan(name,mode,boundary) {
+function samplePlan(name,mode,boundary,saved) {
     const { reference, files } = bundle.samples[name];
     return plan(reference.chainId,reference.blocks.at(-1).id,mode,
-        key => files[key] && unbase64(files[key]),boundary);
+        key => files[key] && unbase64(files[key]),boundary,saved);
 }
 
 const validator = unbase64(bundle.wasm);
@@ -17,8 +17,11 @@ const replay = createReplayer(validator,bundle.worker);
 
 function compare(result, reference, mode) {
     const expected = reference.blocks;
-    if (result.rows.length !== expected.length - (mode==="delta" ? 1 : 0)) throw Error("Unexpected number of blocks");
-    for (const [i,row] of result.rows.entries()) {
+    const skipped = (result.restored || 1)-1;
+    if (result.rows.length !== expected.length - skipped - (mode==="delta" ? 1 : 0)) throw Error("Unexpected number of blocks");
+    const rows = result.rows.length ? result.rows : [result.lastRow];
+    for (const row of rows) {
+        const i = row.number - 2;
         const keys = ["number","id","nativeRoot","serviceRoot","rowCount","rowHash"];
         if (expected[i].delta != null) keys.push("deltaHash","deltaSize","deltaId");
         if (row.kind === "executed") {
@@ -33,6 +36,6 @@ function compare(result, reference, mode) {
                 throw Error("Native comparison failed at block " + row.number + " for " + key);
         }
     }
-    if (result.head.id !== expected[result.rows.length-1].id || result.head.anchor !== expected.at(-1).id)
+    if (result.head.id !== expected[result.rows.length+skipped-1].id || result.head.anchor !== expected.at(-1).id)
         throw Error("Unexpected replay head");
 }

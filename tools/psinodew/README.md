@@ -1,8 +1,34 @@
-# psinodew · Offline block replay
+# psinodew · Offline block replay and durable delta sync
 
-Open the generated **psinodew.html** directly on a disconnected computer. It starts a fresh worker and replays the signed service upgrade example. Select a block to inspect its state roots, row digest and delta identifier. The last executed block’s own delta ID is computed locally and awaits commitment by its successor. To replay another chain, choose **Open local files** and supply the chain ID and a trusted head ID independently of the files. A green **Native match** is available only for the built-in examples.
+Use the [installable PWA](#close-and-resume-the-pwa) for a persistent chain. For an in-memory test open **psinodew.html** directly on a disconnected computer. It starts a fresh worker and replays the signed service upgrade example. Select a block to inspect its state roots, row digest and delta identifier. The last executed block’s own delta ID is computed locally and awaits commitment by its successor. To replay another chain, choose **Open local files** and supply the chain ID and a trusted head ID independently of the files. A green **Native match** is available only for the built-in examples.
 
-This is an experimental, non-voting linear replay engine for [Psibase 7bcb9f23](https://github.com/gofractally/psibase/tree/7bcb9f233ad3e6ac648e6627c89936587731245c). A trusted head fixes the exact history to replay. It does not prove that a head is current or irreversible. Each run discards its private memory on completion, cancellation or failure. No account, wallet, backend, network connection or app simulator is needed.
+This is an experimental, non-voting linear replay engine for [Psibase 7bcb9f23](https://github.com/gofractally/psibase/tree/7bcb9f233ad3e6ac648e6627c89936587731245c). A trusted head fixes the exact history to replay. It does not prove that a head is current or irreversible. Each run frees its worker when it finishes, stops or fails. An IndexedDB session retains committed progress across worker and browser restarts. No account, wallet, backend, network connection or app simulator is needed.
+
+## Close and resume the PWA
+
+For a local install, use the following command and open [psinodew](http://127.0.0.1:8773/) on the same computer.
+
+```sh
+python3 pwa/serve.py "$OUT/pwa"
+```
+
+Alternatively, serve the five generated files under `$OUT/pwa` from a dedicated HTTPS origin. Use the same origin and browser profile each time. The service worker checks and saves the shell, manifest and icons. After **Ready offline** appears, install the app from the browser. The local server may then be stopped. Only the five packaged resources and their root route are available through the worker. The installed app does not fetch blocks over the network.
+
+**In memory** is the default for tests and for the self-contained file. Each run starts empty and writes no chain records. For a resumable node select **IndexedDB**, choose a replay mode and run it once. Wait for the import to finish before closing. Queued frames remain on the device and the PWA resumes automatically on launch. The app can request persistent website storage. The browser controls whether it is granted, and clearing site data removes saved state. No access to a folder, keychain or wallet is needed. Selection of individual input files is optional.
+
+The launcher remembers the most recently imported session in the same database transaction that makes its queue available. While that import is incomplete, the last committed chain state stays intact. If interrupted during import, select the input files again. **Remove saved state** asks for confirmation before deleting the selected chain and validation history. Full execution has its own history. Delta sync and catch up share a separate history so a joined state can never count as a fully executed prefix.
+
+### Extending a saved chain
+
+Suppose the trusted head was 32. Delta sync persisted block 31 and the ID of header 32. For a new trusted head of 37, supply headers 33–37 and deltas 32–36. Choose **Catch up** to also execute signed block 37. To switch directly from delta sync to catch up at the original anchor, supply just signed block 32. After an executed checkpoint, include its immediate successor header when joining by delta again. For an execution-only node, supply only new signed blocks.
+
+### Commit and recovery rules
+
+- [store.mjs](store.mjs) keeps a separate head for each chain and history. All frame imports are untrusted until the validator checks them. Only a completed strict IndexedDB transaction publishes a commit. The head update, removal of consumed input and replacement of old state are atomic. A stale window cannot overwrite a newer revision.
+- [src/state.rs](src/state.rs) encodes the native database, service state and covered event tables as a state-delta base. The footer binds the format version, chain, head, native state checksum, head delta reference and outgoing consensus code needed during transitions. Checkpoint chunks are at most 4 MiB each. Full block logs, external file content, node-local rows and derived history indexes are outside this state.
+- The first and last deltas of an initial batch produce checkpoints. Between them the verified delta and its authenticating header form a bounded journal. Compaction happens before a 32nd entry or 8 MiB of journal data would accumulate. On an interrupted run the validator reloads the checkpoint, checks its digest, consensus state, deployment head, limits and checksum, and validates up to 31 journaled deltas against the committed successor ID. The remainder of the queue then goes through ordinary validation. A successful batch drains its queue and journal. A signed suffix commits only upon reaching the trusted tip. Interrupted execution restarts that suffix.
+- The trust assumption is the same as for a local node database. A trusted origin and local profile must protect the application and stored commitments. Local checks catch corruption. A party able to replace **both** the state and its local trust record could replace the checkpoint. Never accept a checkpoint and its claimed digest together from an untrusted peer.
+- The live validator still needs the active working set in Wasm memory. IndexedDB supplies durable checkpoints and a journal. This implementation has no demand paging or archival history. During import, allow space for the remaining batch as well as the old and new checkpoint during a swap.
 
 ## Replay paths
 
@@ -15,13 +41,13 @@ Native genesis has height 2. Let H be the height encoded by the trusted block ID
 | Catch up | Delta inputs plus the signed block at H | Apply through H−1, resume execution at H |
 | Earlier handoff via the module | Headers through H, deltas through K, signed blocks from K+1 through H | Execute the entire suffix after K |
 
-Names have at least eight decimal digits, e.g. `00000003.header`. Supply raw canonical PSSZ `SignedBlock` and `BlockHeader` values and native state delta files. Compressed server responses need decoding first. There is no snapshot bootstrap in this revision.
+Names have at least eight decimal digits, e.g. `00000003.header`. Supply raw canonical PSSZ `SignedBlock` and `BlockHeader` values and native state delta files. Compressed server responses need decoding first. Snapshot recovery is restricted to checkpoints created locally.
 
 The header of N+1 commits to the length and Files identifier of the change set for N. For large deltas this can differ from a plain SHA-256 digest of the bytes. psinodew verifies the complete header path up to the trusted ID before it passes the first delta to the native applier. That path authenticates changes, without re-executing their transactions. Catch up restores the producer and authorization state from the joined revision before executing the suffix. Only a successful terminal check returns results.
 
 ## Use from a browser
 
-The reusable files are `psinodew.mjs`, `worker.js` and `psinodew.wasm`. Package these as trusted program assets, separate from the chain input. The module does not fetch anything. The example below uses the host application's own already-loaded validator bytes, worker text and selected files.
+The reusable generated files are `psinodew.mjs`, `store.mjs`, `worker.js` and `psinodew.wasm`. Use the output of the packager, which combines the storage helper and worker. Package these as trusted program assets, separate from the chain input. The module does not fetch anything. The example below uses the host application's own already-loaded validator bytes, worker text and selected files.
 
 ```js
 import { createReplayer, plan } from "./psinodew.mjs";
@@ -32,9 +58,21 @@ const input = plan(chainId, trustedHeadId, "hybrid", name => byName.get(name));
 const { head, rows } = await run(input, { signal: abortController.signal });
 ```
 
-Use `"full"`, `"delta"` or `"hybrid"`. An optional fifth argument to `plan` sets the last height to apply by delta in hybrid mode. Values returned by the file resolver may be browser Files, Blobs or Uint8Arrays. The page reads requested files individually and transfers bytes to the worker. Only the host chooses the validator and pins. The worker receives no expected state, trace hashes or comparison data. A progress callback reports processing only. Treat all work as provisional until the promise resolves.
+Use `"full"`, `"delta"` or `"hybrid"`. An optional fifth argument to `plan` sets the last height to apply by delta in hybrid mode. Values returned by the file resolver may be browser Files, Blobs or Uint8Arrays. The page reads requested files individually and transfers bytes to the worker. Only the host chooses the validator and pins. The worker receives no expected state, trace hashes or comparison data. Events marked `commit` are emitted after durable commits. Other progress events are provisional. The returned `rows` contain only newly applied blocks, and `lastRow` describes the saved tip on a clean reopen.
 
-The HTML demonstration embeds the three [native examples](corpus/README.md), the same client and worker, and the Wasm. Its content policy denies network connections. It can run in a frame that permits scripts, blob workers and WebAssembly. Keep this validation worker and any future storage separate from untrusted app previews.
+```js
+const saved = await run.status(chainId, "delta");
+const changes = plan(chainId, trustedHeadId, "delta", n => byName.get(n), undefined, saved);
+await run(changes, {storage:"durable", progress:event=>console.log(event)});
+
+// After a restart, pass the known chain ID. No file handles are required.
+const resumed = await run.resume(chainId, "delta");
+console.log(resumed.head.height, resumed.saved.checkpointBytes, resumed.replayed);
+```
+
+`run.clear(chainId, mode)` removes that history and pending files. The sample launcher uses the optional session field to remember the last UI selection. Hosts embedding the module choose which chain to open.
+
+The HTML demonstration embeds the three [native examples](corpus/README.md), the same client and worker, and the Wasm. Its content policy denies network connections. It can run in a frame that permits scripts, blob workers and WebAssembly. Keep this validation worker and its storage separate from untrusted app previews.
 
 ## Native code boundary
 
@@ -44,7 +82,7 @@ The HTML demonstration embeds the three [native examples](corpus/README.md), the
 - [engine](engine) reuses psizam admission, its type-changing tail-call transformation, host calls, guest limits and the claim-cost schedule. Wasmi executes the services inside the outer Wasm. It rejects the memory16 profile. The guest safety cap of two billion Wasmi fuel units per store is separate from consensus gas. Native Cranelift folding of complex index growth expressions may differ. The equivalence evidence applies to the tested chains.
 - The worker defaults to a five-minute deadline and 128 MiB per input frame, configurable with `timeoutMs` and `maxFrameBytes` in the third argument to `createReplayer`. The validator has a 1 GiB linear memory maximum. A resource or unsupported-feature failure is a local replay failure. It cannot establish that the chain is invalid.
 
-This phase does not implement IndexedDB persistence, peer discovery, live synchronization, checkpoint-set transfer, branch switching, fork choice, consensus voting or finality. The original PsiDE simulator remains the fast test and debugging tool. Neither these vectors nor the replay engine are added to app releases.
+This phase does not implement peer discovery, live synchronization, checkpoint-set transfer, branch switching, fork choice, consensus voting or finality. The original PsiDE simulator remains the fast test and debugging tool. Neither these vectors nor the replay engine are added to app releases.
 
 ## Reproduce
 
@@ -66,3 +104,18 @@ node tests.mjs "$OUT/psinodew.html" "$OUT/browser.json" "$OUT/native/stress"
 ```
 
 Only browser automation needs Node, Playwright Core and installed Chromium and WebKit binaries. Set `PW` to the absolute Playwright Core module path if it isn't installed locally. The optional stress directory exercises the file picker and a multi-chunk IPFS delta. The standard test executes every possible delta-to-block handoff in the three bundled examples, compares all reported rows across both engines, and checks negative cases on both sides of the handoff. Timing samples use five more runs of each mode against the service upgrade example, with a new worker each time.
+
+### Persistence tests
+
+Use the [native Psinet harness](psinet/README.md) to generate the full and long histories for the final four commands. These scripts use temporary profiles. On macOS the installed-app harness stages the app, profile, test home, input files and Chrome for Testing under a private directory in `/private/tmp`. It tests offline recovery with the loopback server shut down, kills only its own browser, moves its private source files out of reach and checks two subsequent launches. If necessary set `CHROME` to the executable inside a Chrome for Testing bundle.
+
+```sh
+node --test pwa/sw.test.mjs
+node persistence-tests.mjs "$OUT/psinodew.html" "$OUT/recovery.json"
+node long-recovery.mjs "$OUT/psinodew.html" "$LONG" "$OUT/compaction.json"
+node measure.mjs "$OUT/psinodew.html" "$FULL" "$OUT/chromium.json" chromium
+node measure.mjs "$OUT/psinodew.html" "$FULL" "$OUT/webkit.json" webkit
+node pwa/verify.mjs "$OUT/pwa" "$OUT/installed.json" --real "$FULL"
+```
+
+The measurements distinguish logical payload, browser origin usage, files allocated for IndexedDB and Wasm linear memory. Chromium renderer RSS uses process samples and includes the page and worker. Browser process launch time and the supply of local files are outside the worker timer.

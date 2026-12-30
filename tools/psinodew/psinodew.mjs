@@ -1,11 +1,16 @@
+import { NodeStore } from "./store.mjs";
 // Callers supply trusted identifiers independently of the block source.
-function plan(chain, tip, mode, read, boundary) {
+function plan(chain, tip, mode, read, boundary, saved) {
     if (![chain,tip].every(s => typeof s === "string" && /^[a-fA-F\d]{64}$/.test(s))) throw Error("Enter the chain ID and trusted head as 64 hex digits each.");
     const last = parseInt(tip.slice(0,8),16);
     if (last < 2 || !["full","delta","hybrid"].includes(mode)) throw Error("Invalid replay selection.");
     let through = mode === "full" ? 1 : last - 1;
     if (mode === "hybrid" && boundary !== undefined) through = boundary;
     if (mode !== "full" && (!Number.isInteger(through) || through < 2 || through >= last)) throw Error("Delta sync requires at least two blocks.");
+    const after = saved?.height ?? 1;
+    if (!Number.isSafeInteger(after) || after < 1 || after > last)
+        throw Error("This trusted head predates the saved state.");
+    const starts = [Math.max(3,after+(saved?.successor ? 2 : 1)), after+1, Math.max(through,after)+1];
     const files = (start, end, ext) => {
         const rows = [];
         for (let n=start; n<=end; n++) {
@@ -17,10 +22,10 @@ function plan(chain, tip, mode, read, boundary) {
         return rows;
     };
     return {
-        chain, tip, through, deltaOnly:mode === "delta",
-        headers:mode === "full" ? [] : files(3,last,"header"),
-        deltas:files(2,through,"delta"),
-        blocks:mode === "delta" ? [] : files(through+1,last,"pssz"),
+        chain:chain.toLowerCase(), tip:tip.toLowerCase(), through, starts, deltaOnly:mode === "delta",
+        headers:mode === "full" ? [] : files(starts[0],last,"header"),
+        deltas:files(starts[1],through,"delta"),
+        blocks:mode === "delta" ? [] : files(starts[2],last,"pssz"),
     };
 }
 
@@ -31,7 +36,8 @@ function createReplayer(validator, workerSource, {timeoutMs=300000, maxFrameByte
         throw new TypeError("Expected validator bytes and worker source");
     if (!Number.isSafeInteger(maxFrameBytes) || maxFrameBytes<1 || !Number.isSafeInteger(timeoutMs) ||
         timeoutMs<1 || timeoutMs>2147483647) throw new RangeError("Invalid worker limits");
-    return function replay(plan, { signal, progress } = {}) {
+    function replay(plan, { signal, progress, session, storage="memory" } = {}) {
+        if (!["memory","durable"].includes(storage)) throw Error("Unknown storage mode");
         return new Promise((resolve,reject) => {
             signal?.throwIfAborted();
             const url = URL.createObjectURL(new Blob([workerSource],{type:"text/javascript"}));
@@ -63,15 +69,33 @@ function createReplayer(validator, workerSource, {timeoutMs=300000, maxFrameByte
                         }
                     } catch (e) { finish(null,e.message); }
                 } else if (data.progress) {
-                    try { progress?.(data); } catch(e) { finish(null,e.message); }
+                    try {
+                        await progress?.(data);
+                        if (data.progress==="commit") worker.postMessage("continue");
+                    } catch(e) { finish(null,e.message); }
                 }
                 else finish(data,data.error);
             };
-            const {chain,tip,through,deltaOnly} = plan;
-            try { worker.postMessage({chain,tip,through,deltaOnly,counts:series.map(x=>x.length),wasm:validator}); }
+            const {chain,tip,through,deltaOnly,starts,resume} = plan;
+            try { worker.postMessage({storage,session,chain,tip,through,deltaOnly,starts,resume,maxFrameBytes,counts:series.map(x=>x.length),wasm:validator}); }
             catch (e) { finish(null,e.message); }
         });
+    }
+    async function withStore(chain, mode, fn) {
+        if (!["full","hybrid","delta"].includes(mode)) throw Error("Unknown replay mode");
+        const db = await NodeStore.open(chain,mode==="full");
+        try { return await fn(db); } finally { db.close(); }
+    }
+    replay.status = (chain,mode) => withStore(chain,mode,db=>db.status());
+    replay.clear = (chain,mode) => withStore(chain,mode,db=>db.clear());
+    replay.resume = async (chain,mode,options={}) => {
+        const saved = await replay.status(chain,mode);
+        const task = saved.pending || saved.target;
+        if (!task) throw Error("No complete local import or saved head.");
+        return replay({...task,headers:[],deltas:[],blocks:[],resume:saved.revision},
+            {...options,storage:"durable"});
     };
+    return replay;
 }
 
 export {plan,createReplayer};
