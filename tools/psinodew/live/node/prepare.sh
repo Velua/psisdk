@@ -17,7 +17,7 @@ if [[ -n ${PSIBASE_CLI:-} ]]; then
     test -x "$PSIBASE_CLI"
     cli=$(cd "$(dirname "$PSIBASE_CLI")" && pwd -P)/$(basename "$PSIBASE_CLI")
 fi
-pin=e2402e3a08afd376b65c8a508d0676708d03fdfc
+pin=da4c197db42a27cc68e88536cc6e766a7aad9a1f
 psio=c9504032f069cdb49c6d6b7f6cf6a7add4a0413d
 git -C "$base" cat-file -e "$pin^{commit}"
 git -C "$psio_base" cat-file -e "$psio^{commit}"
