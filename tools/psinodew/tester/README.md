@@ -77,6 +77,17 @@ what makes the service macro export the node's host functions a service's
 own code calls; `run.mjs` ties the module's `env` imports to those exports by
 name, as the native tool's link step does.
 
+## For a test frame
+
+A frame that runs tests has no origin and is given its script as text, so it
+cannot load `run.mjs` and the modules beside it.
+
+    stage.py OUTPUT.mjs [--check]
+
+writes a module whose export `testerGlue` is the text of `run.mjs` with every
+module it imports inside it. A frame imports that text and has `runTest` and
+`openLibrary`.
+
 ## Checking
 
     node check.mjs psitestw.wasm MODULE.wasm [ARGUMENT...]
@@ -90,4 +101,5 @@ no file of the machine: the packages `PSIBASE_DATADIR` and
 
 runs each export of a test library whose name starts with PREFIX.
 `CODE_STORE=FOLDER` gives the library that folder of this machine as its
-code store.
+code store. `GLUE=OUTPUT.mjs` runs it by the text `stage.py` wrote, loaded
+the way a frame loads it.

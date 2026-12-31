@@ -6,8 +6,17 @@
 // machine that is the library's code store: its files are handed to the
 // library, and what a library adds or makes again is written back to it.
 import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { openLibrary } from "./run.mjs";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+
+// GLUE names the module stage.py writes. The library is then run by that text
+// alone, loaded the way a test frame loads it.
+const { openLibrary } = process.env.GLUE
+  ? await import(
+      "data:text/javascript;base64," +
+        Buffer.from((await import(pathToFileURL(resolve(process.env.GLUE)))).testerGlue).toString("base64")
+    )
+  : await import("./run.mjs");
 
 const [testerPath, modulePath, prefix] = process.argv.slice(2);
 const files = [];
