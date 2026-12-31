@@ -1,0 +1,12 @@
+# The V8 library the program links, by machine kind.
+#
+# The program embeds V8 through deno_core. The v8 crate does not compile V8:
+# its build step downloads a static library from its maker's release and
+# leaves a record of it beside the library. tools/check-v8.py holds a build
+# to the lines below: the address the archive came from and its sha256.
+#
+# A machine kind with no line has no archive we have looked at. A program
+# for it is not built until its line is here.
+#
+# target  sha256 of the archive  address
+aarch64-apple-darwin f122dc10a7007ed2f7473c3f99abef18d728f78b12bbc110ebf3254bd5d21985 https://github.com/denoland/rusty_v8/releases/download/v158.1.0/librusty_v8_release_aarch64-apple-darwin.a.gz
