@@ -1,0 +1,63 @@
+# The tester for a page
+
+`psitestw.wasm` gives a test module that a page runs the tester's host
+functions (the `psibase` imports of a Rust or C++ service test). The code
+behind them is Psibase's own: the chains of a test and the bodies of the host
+functions are the crate `rust/node/psitest-chain`, which the native tester
+(`psitestr`) is built from too. The chain underneath is the browser node's:
+the same staged `psinode-native`, storage adapter and engine.
+
+## What is the same as on `psitestr`, and what is not
+
+The same: every host function, its checks of the memory it is handed, how a
+failure ends the test and in which words, a fork of a chain, the packages a
+chain is booted from, the vault each chain has (Psibase's own
+`psinode-vault`).
+
+Not the same:
+
+- The engine. Services run on the browser node's engine with its limits, not
+  on the node's. A test that passes here ran on this engine; the proof of a
+  service stays `psitestr`.
+- No run is cut by time: a page has no thread to watch the clock.
+- A chain's state deltas, its compiled code and its vault are kept in memory.
+- A failed assert comes without the test module's backtrace.
+
+## Building
+
+    tester/prepare.py PSIBASE STAGE
+    cd STAGE && cargo build --locked --offline --release --target wasm32-unknown-unknown -p psitestw
+    link.py --tester STAGE/target/wasm32-unknown-unknown/release/psitestw.wasm psitestw.wasm
+
+The tester has a stage of its own, which starts as the node's stage; the
+node's stage, lock file and build are not touched by it. `Cargo.lock` here is
+the tester's.
+
+`PSITEST_CHAIN_SOURCE` names the crate's folder while the pinned Psibase is
+from before the crate existed.
+
+## The page's side
+
+`tester.mjs` binds a test module's `psibase` imports to the tester's exports
+of the same names; it knows no function by name. The tester never holds the
+test module's memory: it reads and writes it through the imports of module
+`guest` (`size`, `read`, `write`), tells a failure through `fail`, writes
+through `say`, and draws the vault's randomness through `random`.
+
+A test module for a page:
+
+- exports its memory as `memory` (the native tester takes the first memory
+  from its engine; a page can only reach an exported one);
+- is compiled without wide arithmetic for as long as the page's engine does
+  not have it (V8 does not; the services a test deploys keep it, they run on
+  the chain's engine);
+- gets its WASI from the page (the packages it boots a chain from are files
+  to it).
+
+## Checking
+
+    node check.mjs psitestw.wasm MODULE.wasm [ARGUMENT...]
+
+runs one test module under Node and ends as `psitestr` would, with the same
+words on standard error for a failure. It uses Node's own WASI, which runs a
+whole service test on Node 25; Node 22 crashes inside that run.
