@@ -48,16 +48,22 @@ A test module for a page:
 
 - exports its memory as `memory` (the native tester takes the first memory
   from its engine; a page can only reach an exported one);
-- is compiled without wide arithmetic for as long as the page's engine does
-  not have it (V8 does not; the services a test deploys keep it, they run on
-  the chain's engine);
+- is compiled without wide arithmetic for as long as a page's engine may
+  lack it (Chromium 159 refuses the operators, WebKit 27.2 accepts them; the
+  services a test deploys keep it, they run on the chain's engine);
 - gets its WASI from the page (the packages it boots a chain from are files
   to it).
+
+`run.mjs` is that page side whole: `runTest` gives one test module the kit's
+WASI over files held in memory and the tester's imports, and returns the exit
+status the native tester would end with. It is synchronous; a page calls it
+from a worker.
 
 ## Checking
 
     node check.mjs psitestw.wasm MODULE.wasm [ARGUMENT...]
 
-runs one test module under Node and ends as `psitestr` would, with the same
-words on standard error for a failure. It uses Node's own WASI, which runs a
-whole service test on Node 25; Node 22 crashes inside that run.
+runs one test module under Node through `run.mjs` and ends as `psitestr`
+would, with the same words on standard error for a failure. The module sees
+no file of the machine: the packages `PSIBASE_DATADIR` and
+`CARGO_PSIBASE_PACKAGE_PATH` name are copied into memory for it.
