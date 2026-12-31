@@ -54,10 +54,19 @@ A test module for a page:
 - gets its WASI from the page (the packages it boots a chain from are files
   to it).
 
-`run.mjs` is that page side whole: `runTest` gives one test module the kit's
+`run.mjs` is that page side whole. `runTest` gives one test module the kit's
 WASI over files held in memory and the tester's imports, and returns the exit
-status the native tester would end with. It is synchronous; a page calls it
-from a worker.
+status the native tester would end with. `openLibrary` does the same for a
+test library that has one export for each test and no harness (what an
+editor's test panel wants: it runs the tests it is asked for, one at a time):
+the chain a test starts from is booted once for the library, and a failed
+test ends that library, as it ends a test module. Both are synchronous; a
+page calls them from a worker.
+
+Such a library is the crate compiled as a test build (`--cfg test`), which is
+what makes the service macro export the node's host functions a service's
+own code calls; `run.mjs` ties the module's `env` imports to those exports by
+name, as the native tool's link step does.
 
 ## Checking
 
@@ -67,3 +76,7 @@ runs one test module under Node through `run.mjs` and ends as `psitestr`
 would, with the same words on standard error for a failure. The module sees
 no file of the machine: the packages `PSIBASE_DATADIR` and
 `CARGO_PSIBASE_PACKAGE_PATH` name are copied into memory for it.
+
+    node check-library.mjs psitestw.wasm LIBRARY.wasm PREFIX
+
+runs each export of a test library whose name starts with PREFIX.
