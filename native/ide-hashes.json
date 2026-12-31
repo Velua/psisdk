@@ -650,7 +650,7 @@
   "test-bundle-worker.mjs": "e7875580b3aa58d45b345a2e505bbed3d91bfc76c72e67376f244bdecb2bf875",
   "test-chain.mjs": "1fa48934d0402c7cf18bdbb56633eda3a8b9a6e0ed97cae72b10d0d54ee32caa",
   "test-compiler.mjs": "7b9c611dfb1081d683fc8096d7a42a06b4ee0e0d5d5a256c027b49f950b3f22a",
-  "test-package.mjs": "1d1f4f66d82bb89548d6149fdae8c9b07e360dff6f87c68ed235a141cd6b79a8",
+  "test-package.mjs": "35ec1e8cc499899f0c934313dec649a5e669339e338c8d68c20aba116d68792b",
   "test-runner.mjs": "e75cad533d8e11baf264777412518aeb5434ff98133d93a29cd7fdb29354a7b6",
   "test-rust-worker.mjs": "e8ff85f440562379a37550295ba91be875dcae50d7759c61f8e161d4599e2e8b",
   "test-ui.mjs": "0b85afdd93a3f72df34e1594b1008ec76c9c020c376b11c597623d0890109c5a",

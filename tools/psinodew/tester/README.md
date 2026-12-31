@@ -93,8 +93,11 @@ tester. `tests/suite.json` names them beside the browser entry:
   `#[ignore]` and `#[should_panic]` are refused. A test build has `cfg(test)`
   and `cfg(pside_test)`.
 - `packages`: what every case names in its attribute. The last is the
-  project's own package: its services as this checkout builds them, packed
-  for the test and installed nowhere else (`ide/test-package.mjs`). The
+  project's own package: its services as this checkout builds them and the
+  install steps of its `psibase.json` (sent by the app's account when the
+  package is installed, as on any install), packed for the test and
+  installed nowhere else (`ide/test-package.mjs`). The app's pages are not
+  in it: a case that asks the chain for a page of the app gets none. The
   others come from the tester's folder.
 
 A case's chain is made as the attribute makes it under `cargo psibase test`:

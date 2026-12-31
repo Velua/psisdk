@@ -1,7 +1,8 @@
 // A test's chain gets the project's own services the way it gets any other:
 // by installing a package. This is that package, built from this checkout's
-// release files: its service entries and nothing else, with the folder index
-// a package registry reads. It is installed nowhere but on a test's chain.
+// release files: its service entries and its install steps, with the folder
+// index a package registry reads. It is installed nowhere but on a test's
+// chain. The app's pages are not in it.
 import {base32, fileNode} from "./provider-cid.mjs";
 
 const encode = value => new TextEncoder().encode(typeof value === "string" ? value : JSON.stringify(value));
@@ -75,6 +76,16 @@ export async function testPackage(name, release) {
     const prefix = "service/" + service.replace("+", "/");
     entries.push([prefix + ".wasm", release.get(path)], [prefix + ".json", encode({flags:[], server, schema})]);
   }
+  // The install steps of psibase.json are sent as on any install: by the
+  // app's account, in their order, after the code is set.
+  const steps = manifest.install ?? [];
+  const name_ = value => typeof value === "string" && value.length > 0;
+  check(Array.isArray(steps) && steps.every(step => step && typeof step === "object" && !Array.isArray(step) &&
+    name_(step.service) && name_(step.method) && Object.keys(step).every(key => ["service", "method", "arguments"].includes(key)) &&
+    (step.arguments === undefined || step.arguments && typeof step.arguments === "object" && !Array.isArray(step.arguments))),
+    "Invalid install steps in psibase.json.");
+  if (steps.length) entries.push(["script/postinstall.json",
+    encode(steps.map(step => ({sender:account, service:step.service, method:step.method, data:step.arguments ?? {}})))]);
   const services = targets.map(t => account + t);
   const meta = {name, version:"0.0.0", scope:"network", description:name + ", built for its tests",
     depends:[], accounts:[...new Set([account, ...services])], services, exports:[]};

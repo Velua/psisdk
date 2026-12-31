@@ -101,6 +101,27 @@ test("a project's test package holds its services as a package does, with the fo
   assert.deepEqual((await testPackage("Psi", release())).get("Psi.psi"), archive);
 });
 
+test("a project's test package sends its install steps, in their order, as its account", async () => {
+  const steps = [{service:"psi", method:"init"},
+    {service:"tokens", method:"create", arguments:{precision:4, maxSupply:"1000000"}}];
+  const with_ = install => {
+    const files = release();
+    files.set("psibase.json", json({...JSON.parse(text(files.get("psibase.json"))), install}));
+    return files;
+  };
+  const files = entries((await testPackage("Psi", with_(steps))).get("Psi.psi"));
+  assert.deepEqual([...files.keys()], ["meta.json", "script/postinstall.json",
+    "service/psi.json", "service/psi.wasm", "service/psi/1.json", "service/psi/1.wasm"]);
+  assert.deepEqual(JSON.parse(text(files.get("script/postinstall.json"))), [
+    {sender:"psi", service:"psi", method:"init", data:{}},
+    {sender:"psi", service:"tokens", method:"create", data:{precision:4, maxSupply:"1000000"}}]);
+  // (no step, no script: the package of an app without steps is as before)
+  assert.deepEqual((await testPackage("Psi", with_([]))).get("Psi.psi"), (await testPackage("Psi", release())).get("Psi.psi"));
+  for (const bad of [{}, [{method:"init"}], [{service:"psi", method:""}], [{service:"psi", method:"init", sender:"root"}],
+    [{service:"psi", method:"init", arguments:[1]}], ["init"]])
+    await assert.rejects(testPackage("Psi", with_(bad)), /Invalid install steps/);
+});
+
 test("a service alone has no server, and a wrong release is refused", async () => {
   const files = entries((await testPackage("Psi", release({"server/psi.wasm":""}))).get("Psi.psi"));
   assert.deepEqual([...files.keys()], ["meta.json", "service/psi.json", "service/psi.wasm"]);
