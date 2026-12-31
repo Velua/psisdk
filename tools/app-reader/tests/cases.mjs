@@ -13,7 +13,7 @@ export function cases(createReader, bytes) {
     'ui/main.ts', 'src/Q.cpp', 'src/z.cpp', 'src/a/f.cpp', 'src/.skip/m.cpp', 'src/.n.cpp',
     'src/main.rs', 'include/foo.hpp', 'libraries/manual/src/x.cpp', 'index252/Cargo.toml',
     'nodelocal/Cargo.toml', 'validate/Cargo.toml', 'cli/Cargo.toml', 'profile.json',
-    'terms-of-service.md', 'appstore/icon.png'
+    'terms-of-service.md', 'appstore/icon.png', 'ui/approve.ts'
   ])
   const source = `
 account = "shop"
@@ -65,6 +65,22 @@ tokens = 'shares "αβ" 🦀'
   check(plan.manifest.endsWith('\n') && manifest.dependencies.tokens.reason === 'shares "αβ" 🦀', 'exact UTF-8 and quoting')
   check(Object.keys(manifest.code).length === 4 && manifest.code['server/shop-store-index252.wasm'] === '+253'
     && manifest.code['server/shop-store-validate.wasm'] === '+255', 'only code appears in code map')
+  check(!('install' in manifest) && !plan.modules.length && !plan.scripts.length, 'no step, module or script unless written')
+  const steps = JSON.parse(read('account="x"\n[service]\n[[install]]\nmethod="init"\n[[install]]\nservice="tokens"\n'
+    + 'method="open"\narguments={token="psi",seats=2,open=true,owners=["a"]}', files).manifest).install
+  check(steps.length === 2 && steps[0].service === 'x' && steps[0].method === 'init' && !('arguments' in steps[0])
+    && steps[1].service === 'tokens' && steps[1].method === 'open' && steps[1].arguments.token === 'psi'
+    && steps[1].arguments.seats === 2 && steps[1].arguments.open === true && steps[1].arguments.owners[0] === 'a',
+    'install steps reach the manifest in order')
+  const page = read('[pages]\nentry="ui/main.ts"\n[pages.scripts]\n"approve.js"="ui/approve.ts"\n[module.hash]\n'
+    + 'handle="bafybeihridvrm2nvexia4tedgnkw5k4bb3k56ee5v4g62s32fec2j3jodi"', files)
+  check(page.scripts.length === 1 && page.scripts[0].name === 'approve.js' && page.scripts[0].file === 'ui/approve.ts',
+    'a script of the site besides the entry')
+  check(page.modules.length === 1 && page.modules[0].name === 'hash' && page.modules[0].file === 'site/hash.wasm'
+    && page.modules[0].built === null && page.modules[0].handle.startsWith('bafybei') && !page.modules[0].locations.length,
+    'a wasm for the page named by its handle')
+  check(JSON.parse(read('[pages]\n[dependencies]\nipfs="my own words"', files).manifest).dependencies.ipfs.reason === 'my own words',
+    "an app's own sentence for a dependency the build writes")
   check(read('[pages]', files).pages.source === 'site', 'usual site folder')
   check(read('[pages]\nentry="ui/main.ts"', files).pages.source === null, 'entry does not include an implicit folder')
   check(read('account="x"\n[service]\nsource="src/Q.cpp"', files).units[0].sources.join() === 'src/Q.cpp', 'single C++ file')
@@ -107,7 +123,9 @@ name = "smoke"`)
   fault('account="x"\n[service]\nuses=["serde"]', 3, 'Cargo.toml')
   fault('account="x"\n[service]\nstack-size=32', 3, 'Cargo.toml')
   fault('account="x"\n[query]\nsource="service"\n[service]', 2, 'one crate')
-  fault('[pages]\n[dependencies]\nipfs="duplicate"', 3, 'writes itself')
+  fault('account="x"\n[service]\n[[install]]\nmethod="init"\nsender="alice"', 5, 'sender')
+  fault('[pages]\n[[install]]\nmethod="init"', 2, 'account')
+  fault('account="x"\n[service]\n[install]\nmethod="init"', 3, '[[install]]')
   fault('[pages]\n[pages.policy]\nimg-src="a;b"', 3, 'policy')
   fault('[index.253]', 1, '252')
   fault('[pages]\n[profiles]', 2, 'profiles')

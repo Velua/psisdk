@@ -15,4 +15,3 @@ __pycache__/
 # Maintainer smoke projects stay outside the compiler inventory.
 /ide/examples/*/
 
-/tools/app-reader/target/

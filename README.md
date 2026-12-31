@@ -120,7 +120,7 @@ entry = "ui/main.ts"
 style-src = "'self'"
 ```
 
-PsiDE and psidk use [one Wasm reader](tools/app-reader) adapted from Psibase app-build at 8816592cb4. It produces a plan and the deployment manifest. It reports unknown keys with their source line. The compiler writes `psibase.json`, the content policy and sidecars to the built folder. Keep them out of source. The browser and CLI read each Rust part's `Cargo.toml` as data. They never run the project's scripts, Cargo, Yarn or CMake.
+PsiDE and psidk use [one Wasm reader](tools/app-reader): Psibase's own `rust/app-reader`, built as a module with no imports. It produces a plan and the deployment manifest. It reports unknown keys with their source line. The compiler writes `psibase.json`, the content policy and sidecars to the built folder. Keep them out of source. The browser and CLI read each Rust part's `Cargo.toml` as data. They never run the project's scripts, Cargo, Yarn or CMake.
 
 ### Multi-service projects
 

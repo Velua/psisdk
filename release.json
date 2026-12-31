@@ -2,12 +2,12 @@
   "format": 1,
   "packs": {
     "common": {
-      "bytes": 9649660,
-      "expanded": 41462421,
+      "bytes": 9658072,
+      "expanded": 41494117,
       "files": 472,
-      "handle": "bafybeib5sihdhdgv4baacbdinptdvoexaclicteyemji4tdbbrsboq5m3i",
+      "handle": "bafybeihhzxdhascgukrafokvfmtcc6dlsbcje4h2lst4hgmdg2kissybnm",
       "name": "psisdk-common.tar.xz",
-      "sha256": "5f3ab81291a9631500465743cb4cbcb8c387d0eb07ca2de0de8052d2918b0e98"
+      "sha256": "b4324797a00aa56d7703637545a92aba1d086b1f3d5a464a5c637afd8b969eea"
     },
     "cpp": {
       "bytes": 46874212,
@@ -27,5 +27,5 @@
     }
   },
   "repository": "gofractally/psisdk",
-  "tag": "v0.4.0-local.2"
+  "tag": "v0.4.0-local.3"
 }
