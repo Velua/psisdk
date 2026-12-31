@@ -39,15 +39,13 @@ impl Memory for Guest {
         // SAFETY: the page's function takes no pointer.
         unsafe { size() as usize }
     }
-    fn bytes(&self, span: Span) -> Cow<'_, [u8]> {
+    fn read(&self, span: Span) -> Cow<'_, [u8]> {
         let mut bytes = vec![0; span.len as usize];
-        if span.len != 0 {
-            // SAFETY: `bytes` has `span.len` bytes to write.
-            unsafe { read(span.ptr, span.len, bytes.as_mut_ptr()) };
-        }
+        // SAFETY: `bytes` has `span.len` bytes to write.
+        unsafe { read(span.ptr, span.len, bytes.as_mut_ptr()) };
         Cow::Owned(bytes)
     }
-    fn put(&mut self, at: u32, bytes: &[u8]) {
+    fn write(&mut self, at: u32, bytes: &[u8]) {
         // SAFETY: `bytes` has that many bytes to read.
         unsafe { write(at, bytes.as_ptr(), bytes.len() as u32) };
     }
@@ -81,21 +79,17 @@ fn new_state() -> HostResult<TesterState> {
         unsafe { random(bytes.as_mut_ptr(), bytes.len() as u32) }
     });
     let wasm_cache = WasmCache::new(128, None).map_err(|e| Fail::Std(e.what()))?;
-    Ok(TesterState {
-        timing: false,
-        sockets: Vec::new(),
-        chains: Vec::new(),
-        remove_on_failure: Vec::new(),
-        shared: Rc::new(Shared {
-            wasm_cache,
-            watchdog_manager: Arc::new(WatchdogManager::new()),
-            artifact_directory: || None,
-        }),
-        result_key: Vec::new(),
-        result_value: Vec::new(),
-        write_stdout: |text| say_to(1, text),
-        write_stderr: |text| say_to(2, text),
-    })
+    let shared = Rc::new(Shared {
+        wasm_cache,
+        watchdog_manager: Arc::new(WatchdogManager::new()),
+        artifact_directory: || None,
+    });
+    Ok(TesterState::new(
+        shared,
+        false,
+        |text| say_to(1, text),
+        |text| say_to(2, text),
+    ))
 }
 
 fn told(failure: Fail) {
