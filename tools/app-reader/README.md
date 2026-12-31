@@ -10,9 +10,9 @@ module's; there is one reader.
 
 | | |
 |---|---|
-| Psibase commit | 48d1c0aaa287ce6243374c4450390398d5d57aca |
+| Psibase commit | a915cfd741972455475b70e73aa1d6a01ac59d22 |
 | Compiler | Rust 1.100.0, `wasm32-unknown-unknown` |
-| `ide/reader.wasm` | 322,736 bytes, sha256 `e002f8130e97b795bd82eba37478ddb526c8cc65e53a2ab5827fa9b5441ac326` |
+| `ide/reader.wasm` | 328,273 bytes, sha256 `4e1a1cfa6a29145463c9afbe83976051b6ecac521795a6e22645880aca66905e` |
 
 ```js
 import {createReader} from './reader.mjs'

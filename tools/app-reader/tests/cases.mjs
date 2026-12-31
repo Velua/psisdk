@@ -72,6 +72,8 @@ tokens = 'shares "αβ" 🦀'
     && steps[1].service === 'tokens' && steps[1].method === 'open' && steps[1].arguments.token === 'psi'
     && steps[1].arguments.seats === 2 && steps[1].arguments.open === true && steps[1].arguments.owners[0] === 'a',
     'install steps reach the manifest in order')
+  check(read('account="x"\n[service]\n[[install]]\nmethod="init"\narguments={t="a\\u2028b"}', files).manifest.includes('"a\\u2028b"'),
+    'a character that moves the text around it is written by its number')
   const page = read('[pages]\nentry="ui/main.ts"\n[pages.scripts]\n"approve.js"="ui/approve.ts"\n[module.hash]\n'
     + 'handle="bafybeihridvrm2nvexia4tedgnkw5k4bb3k56ee5v4g62s32fec2j3jodi"', files)
   check(page.scripts.length === 1 && page.scripts[0].name === 'approve.js' && page.scripts[0].file === 'ui/approve.ts',
@@ -126,6 +128,14 @@ name = "smoke"`)
   fault('account="x"\n[service]\n[[install]]\nmethod="init"\nsender="alice"', 5, 'sender')
   fault('[pages]\n[[install]]\nmethod="init"', 2, 'account')
   fault('account="x"\n[service]\n[install]\nmethod="init"', 3, '[[install]]')
+  fault('account="x"\n[service]\n[[install]]\nmethod="#kujd"', 4, 'by its name')
+  fault('account="x"\n[service]\n' + '[[install]]\nmethod="init"\n'.repeat(17), 35, 'at most 16 install steps')
+  fault('account="x"\n[service]\n[[install]]\nmethod="init"\narguments={fill="' + 'm'.repeat(4096) + '"}', 3, 'at most 4096')
+  fault('account="x"\n[service]\n[[install]]\nmethod="init"\narguments={deep=[[[[[[[[[1]]]]]]]]]}', 5, '8 deep')
+  fault('account="x"\n[service]\n[[install]]\nmethod="init"\narguments={n=1.5}', 5, 'no point and no exponent')
+  fault('account="x"\n[service]\n' + '# a comment that only makes the description long\n'.repeat(1400), null, 'at most 65536')
+  fault('account="x"\n[service]\n[dependencies]\n' + Array.from({length: 40}, (_, i) => 'app' + i + '="' + 'r'.repeat(500) + '"\n').join(''),
+    null, 'at most 16384')
   fault('[pages]\n[pages.policy]\nimg-src="a;b"', 3, 'policy')
   fault('[index.253]', 1, '252')
   fault('[pages]\n[profiles]', 2, 'profiles')

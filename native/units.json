@@ -372,12 +372,12 @@
     "unit-cpp.mjs": "unit-cpp.mjs"
   },
   "archive": {
-    "bytes": 24537884,
+    "bytes": 24537880,
     "expanded": 111176354,
     "files": 109,
-    "handle": "bafybeidcbu3pgm6fstnygdad6qhuxb35wxnhtmco2nu56rfmmuo7xiq7vq",
+    "handle": "bafybeibk5qoojpajwyteprielm24nzttsy6vxczqslsgsxpbkolwkzf6mi",
     "name": "psidk-units.tar.xz",
-    "sha256": "5d513d75aeb2e145239b417dfc11e899a1954f60d1b670513b46c31ffd9839f4"
+    "sha256": "6afe1971b3fe66cb5ceaff5ec5d7bf88afb9d527a23e38f90ac3f73a41cffb0b"
   },
   "files": {
     "annotations.mjs": "095babea6facdb9600040c91e5abb4358af16110dd4bb900cbb02964f4f1598c",
@@ -428,9 +428,9 @@
     "network/sdk/rust/fs.mjs": "b70559dba78640b5969ab33108e6f7fef5472b806aee430af43a2e8c0815e3eb",
     "network/sdk/rust/libs.mjs": "1165d9cd44cb13335b1f99868120e832131a6fda2df76fc07c975ed809e7e64c",
     "network/sdk/rust/wasi.mjs": "097fdf24173418b7f832e64dfb0719bdf697d836b24031a3c2214bbd8029d802",
-    "network/sdk/unit-inventory.json": "265d95b48d2da28d4366f4e9573e5945a506c858e5f7f38cd8c5c39085598aea",
+    "network/sdk/unit-inventory.json": "aee89a1a34bacd54d81007819f88512efcab12fea5bf9fc60bbeb74227a2f125",
     "network/sdk/units-inputs.json": "b33755f2d3dfad5c70b0ae1dc04adb7868ce4789689e529a2bc1c2eb6f501279",
-    "network/sdk/units.lock": "950df07ccece8be14576cef2ce57e4d283b5b99bd7bc73bafb43de50b2ac0867",
+    "network/sdk/units.lock": "a9ef6e8ba02286e9c49995f22d6f423d5293a4f26ad2c3815c630e9611b07e94",
     "network/unit-assets.mjs": "c2b50cf09aa3ac03ae0dba6f76f7ed7eb321dbd9c475d47cbdcadf6fe5533855",
     "network/unit-driver.mjs": "7cd882062d98dfe0a79f039a888f5564d0602a9450fb69ef5f46e5effeefcf77",
     "network/unit-hosted.mjs": "bf55be5328cba151c1f1a1f4d43c6b606c881c7748343f095d26b207a6112a3b",
@@ -448,7 +448,7 @@
     "provider-cid.mjs": "bac632920eae39f2c854d324b79670aa357b63e12ba8c2192faecc73af4d791e",
     "provider-packages.mjs": "03d7dd804785c6b55d39ca49c496fca939ef620a43c4b766c6b00f0aee677fa2",
     "reader.mjs": "4c9dd449d97a5c55d7dd4966069de7a5ed8011a8cdc341161514d564f574cf0d",
-    "reader.wasm": "e002f8130e97b795bd82eba37478ddb526c8cc65e53a2ab5827fa9b5441ac326",
+    "reader.wasm": "4e1a1cfa6a29145463c9afbe83976051b6ecac521795a6e22645880aca66905e",
     "rust.mjs": "45b9995f25a3125cd89efa7f0aff558f2542e374d037fcc4ba0ebd36eadf0493",
     "rustc-job.mjs": "b694d1215a53d2033d1f723c1bbd025db08029bf021878a6e33626ad21fa40fb",
     "schema-docs.mjs": "a56c28e9f0a61daea2bf3bf1377649bc555e8e3f0053cdf39d3fdd7278dafdba",
@@ -862,5 +862,5 @@
   },
   "format": 1,
   "profile": "pside-units",
-  "sdk": "11c09006ebfb37ffb056e67ab7909caefc8281e256a2f72f32c9510bf4bce30e"
+  "sdk": "5848cd4ee7bdde172c5c0fdc1c1a817350375398ee6e44a02adcb1e108ffb841"
 }
