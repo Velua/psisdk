@@ -651,7 +651,7 @@
   "test-chain.mjs": "1fa48934d0402c7cf18bdbb56633eda3a8b9a6e0ed97cae72b10d0d54ee32caa",
   "test-compiler.mjs": "31afeeaf2dde9074ee063be64da6fe0b32e194f5ad43b163a941a8b5e14c1ee0",
   "test-package.mjs": "22c81f3d9cbee2bc3ef74cba6f4a57cd28b94e0808ee04aca0e1cf6769b26072",
-  "test-runner.mjs": "e75cad533d8e11baf264777412518aeb5434ff98133d93a29cd7fdb29354a7b6",
+  "test-runner.mjs": "01b3c875798473a3d9fd048c92bac3a61033dadab380e56a8d6201a504dd871c",
   "test-rust-worker.mjs": "e8ff85f440562379a37550295ba91be875dcae50d7759c61f8e161d4599e2e8b",
   "test-ui.mjs": "0b85afdd93a3f72df34e1594b1008ec76c9c020c376b11c597623d0890109c5a",
   "test-worker.mjs": "998c553bda60fecb478f17e388ecfba917b8b8f72ca6d6dcb0b4fe72a35ab2ef",

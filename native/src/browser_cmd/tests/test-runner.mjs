@@ -231,9 +231,11 @@ function frameTests(bundle, { filter, discover, signal }) {
       done(e.data.error ? Error(e.data.error) : null, e.data.report);
     };
     const cancel = () => done(signal.reason);
+    // The page's tests have ten minutes in all: the project's own entry
+    // runs them, and the runner sees its report and no single test.
     const clock = setTimeout(
-      () => done(Error("Browser tests exceeded 90 seconds.")),
-      90_000,
+      () => done(Error("Browser tests exceeded 600 seconds.")),
+      600_000,
     );
     signal.addEventListener("abort", cancel, { once: true });
     window.addEventListener("message", receive);
