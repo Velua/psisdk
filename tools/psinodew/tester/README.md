@@ -133,6 +133,13 @@ dependency cache (`testers-v1/<CID>`), checked against the lock;
 that copy to its own page, which checks the whole folder against the lock
 again before a byte of it is used (`ide/tester.mjs`).
 
+A PsiDE that is not that page gets the folder in one of two other ways
+(`ide/tester-browser.mjs`): from a copy the developer chose from disk under
+Dependencies, kept in the browser; or, where the page is a network's own
+PsiDE (`pside.<network>`), from that network's file store, asked for the
+folder by its handle through the page's own origin and kept in the browser
+after the first read. Either is checked against the lock in the same way.
+
 ### The page side as one module
 
     stage.py OUTPUT.mjs [--check]
