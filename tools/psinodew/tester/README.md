@@ -42,7 +42,9 @@ from before the crate existed.
 of the same names; it knows no function by name. The tester never holds the
 test module's memory: it reads and writes it through the imports of module
 `guest` (`size`, `read`, `write`), tells a failure through `fail`, writes
-through `say`, and draws the vault's randomness through `random`.
+through `say`, and draws randomness through `random`: the vault's, and the
+bytes a service asks the node for (`getRandom`), which the node reads from
+the machine.
 
 A test module for a page:
 
@@ -77,16 +79,56 @@ what makes the service macro export the node's host functions a service's
 own code calls; `run.mjs` ties the module's `env` imports to those exports by
 name, as the native tool's link step does.
 
-## For a test frame
+## A project's Rust tests
 
-A frame that runs tests has no origin and is given its script as text, so it
-cannot load `run.mjs` and the modules beside it.
+`psidk test` and the editor's **Tests** run a project's Rust tests on this
+tester. `tests/suite.json` names them beside the browser entry:
+
+    "rustTests": { "crates": ["psi-core", "psi"], "packages": ["Tokens", "Psi"] }
+
+- `crates`: the Cargo package names of libraries and services the project
+  declares. Ordinary `#[test]` functions without arguments and
+  `#[psibase::test_case(packages(...))]` cases of the signature
+  `fn case(chain: psibase::Chain) -> Result<(), psibase::Error>` are run;
+  `#[ignore]` and `#[should_panic]` are refused. A test build has `cfg(test)`
+  and `cfg(pside_test)`.
+- `packages`: what every case names in its attribute. The last is the
+  project's own package: its services as this checkout builds them, packed
+  for the test and installed nowhere else (`ide/test-package.mjs`). The
+  others come from the tester's folder.
+
+A case's chain is made as the attribute makes it under `cargo psibase test`:
+the test chain, with TestDefault and the named packages installed. One
+library runs a crate's cases, so the chain they fork is booted once; a failed
+case ends its library and the next case boots another. The cases run in a
+worker of the page (`test-rust-worker.mjs`), outside the frame of the browser
+tests: of the project only its test libraries are there, as modules that hold
+the tester's imports and the page's WASI over files in memory.
+
+### The tester folder and `tester.lock`
+
+A network builds, from its Psibase commit, one Files folder:
+
+- `psitestw.wasm`, this tester;
+- `index.json`, a package index, and each package file it lists: XDefault
+  (every test chain's node installs it), TestDefault, and whatever else the
+  network's apps may name in `packages`, with all they depend on.
+
+`psidk tester lock FOLDER` prints the folder's lock, `{"format": 1,
+"handle": CID}`. A project carries it as `tester.lock`.
+`psidk tester install PROJECT --source POOL` takes `POOL/<CID>/` into the
+dependency cache (`testers-v1/<CID>`), checked against the lock;
+`psidk tester check PROJECT` checks the installed copy. `psidk test` serves
+that copy to its own page, which checks the whole folder against the lock
+again before a byte of it is used (`ide/tester.mjs`).
+
+### The page side as one module
 
     stage.py OUTPUT.mjs [--check]
 
 writes a module whose export `testerGlue` is the text of `run.mjs` with every
-module it imports inside it. A frame imports that text and has `runTest` and
-`openLibrary`.
+module it imports inside it: `native/src/browser_cmd/tests/test-chain.mjs`,
+which the worker imports.
 
 ## Checking
 
@@ -102,4 +144,4 @@ no file of the machine: the packages `PSIBASE_DATADIR` and
 runs each export of a test library whose name starts with PREFIX.
 `CODE_STORE=FOLDER` gives the library that folder of this machine as its
 code store. `GLUE=OUTPUT.mjs` runs it by the text `stage.py` wrote, loaded
-the way a frame loads it.
+the way the worker loads it.

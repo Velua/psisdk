@@ -101,6 +101,9 @@ impl Site {
         if key.starts_with("platform/") {
             return crate::platform::asset(key).map(|data| (mime(key), data));
         }
+        if key.starts_with("tester/") {
+            return crate::tester::asset(key).map(|data| (mime(key), data));
+        }
         if self.tests
             && let Some(bytes) = crate::browser_cmd::asset(key)
         {

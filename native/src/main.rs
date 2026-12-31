@@ -14,6 +14,7 @@ mod profile;
 mod project;
 mod sandbox;
 mod single;
+mod tester;
 mod verify;
 mod vm;
 mod web;
@@ -56,6 +57,9 @@ const HELP: &str = r#"PsiSDK • pinned WebAssembly toolchains for macOS and Lin
   psidk lock PROJECT
   psidk platform install PROJECT --source DIR
   psidk platform check PROJECT
+  psidk tester install PROJECT --source DIR
+  psidk tester check PROJECT
+  psidk tester lock FOLDER
   psidk build PROJECT --out DIR [--zip FILE] [--profile release|debug] [--clean] [--clear-cache] [--release] [-j N]
   psidk verify DIR_OR_ZIP [--profile release|debug] [--report json] [--record FILE] [-j N]
   psidk verify @ACCOUNT [-a URL] [--ca FILE] [--proxy URL] [--report json] [-j N]
@@ -634,6 +638,7 @@ fn main() -> Result<()> {
                 | "debug"
                 | "deploy"
                 | "platform"
+                | "tester"
                 | "deps"
                 | "audit"
                 | "locate"
@@ -648,6 +653,7 @@ fn main() -> Result<()> {
             "agent" => agent::run(&ide, &words),
             "deploy" => network::deploy(&ide, &words),
             "platform" => platform::run(&ide, &words),
+            "tester" => tester::run(&ide, &words),
             "deps" | "audit" => project::run(&ide, &cmd, &words),
             _ => browser_cmd::run(&ide, &cmd, &words),
         };

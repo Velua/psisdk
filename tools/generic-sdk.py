@@ -38,6 +38,8 @@ EMPTY = {'sdk/interfaces.json':{}, 'sdk/live-interfaces.json':{}, 'examples/inde
          'sdk/client-api.json':{'format':1,'accounts':{}}}
 PROVIDERS = {'provider-cid.mjs','provider-packages.mjs','provider-cache.mjs'}
 PLATFORM = {'platform.mjs','platform-abi.mjs','platform-browser.mjs'}
+# The tester of a project's Rust tests, by its lock, and the project's own package for it.
+TESTER = {'tester.mjs','test-package.mjs','test-rust-worker.mjs'}
 # The SDK holds no library of Psibase: a platform supplies each of these,
 # built from one Psibase commit (ide/platform.mjs).
 PLATFORM_CRATES = set('''psibase psibase_service psibase_names psibase_code psibase_checker_list
@@ -128,7 +130,7 @@ def materialize(base, cpp, kit):
     for name,data in blobs.items():
         put(ide,name,data)
     runtime = {n for n in ('provider-github.mjs','ai-audit.mjs','audit-project.mjs','audit-worker.mjs') if (REPO/'ide'/n).is_file()}
-    for key in sorted(pins.keys() | PROVIDERS | PLATFORM | runtime):
+    for key in sorted(pins.keys() | PROVIDERS | PLATFORM | TESTER | runtime):
         if key in EMPTY:
             data = pretty(EMPTY[key])
         elif key.startswith(("templates/cpp","templates/rust","templates/react")):

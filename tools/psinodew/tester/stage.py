@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Writes the tester's page side as one module a test frame can load.
+"""Writes the tester's page side as one module of the SDK's test command.
 
-A test frame has no origin and reads no file: it is given its script as text.
-`run.mjs` imports the kit's WASI and `tester.mjs`; here each import is
-replaced by the imported module itself, as a `data:` address, so the text of
-`run.mjs` that comes out needs nothing beside it. The output is a module that
-exports that text as `testerGlue`.
+The SDK's pages serve a fixed list of modules, and the tester's page side is
+kept in this folder. `run.mjs` imports the kit's WASI and `tester.mjs`; here
+each import is replaced by the imported module itself, as a `data:` address,
+so the text of `run.mjs` that comes out needs nothing beside it. The output
+is a module that exports that text as `testerGlue`.
 
 usage: stage.py OUTPUT.mjs           write
        stage.py OUTPUT.mjs --check   fail if OUTPUT.mjs is not what would be written

@@ -19,6 +19,7 @@ pub(super) fn asset(name: &str) -> Option<&'static [u8]> {
         "test-runner.mjs" => include_bytes!("browser_cmd/tests/test-runner.mjs"),
         "test-compiler.mjs" => include_bytes!("browser_cmd/tests/test-compiler.mjs"),
         "test-worker.mjs" => include_bytes!("browser_cmd/tests/test-worker.mjs"),
+        "test-rust-worker.mjs" => include_bytes!("browser_cmd/tests/test-rust-worker.mjs"),
         "performance.mjs" => include_bytes!("browser_cmd/tests/performance.mjs"),
         "test-bundle-worker.mjs" => include_bytes!("browser_cmd/tests/test-bundle-worker.mjs"),
         _ => return None,

@@ -28,6 +28,9 @@ let platform;
 const actions={
   async platformLock(){return (await import('./platform.mjs')).readPlatformLock(input().get("platform.lock"))},
   async verifyPlatform(pin){platform=await (await import('./platform.mjs')).verifyPlatform(pin,input())},
+  async testerLock(){return (await import('./tester.mjs')).readTesterLock(input().get("tester.lock"))},
+  async verifyTester(pin){await (await import('./tester.mjs')).verifyTester(pin,input())},
+  async lockTester(){return (await import('./tester.mjs')).testerLock(input())},
   async network(args){return (await import('./network-native.mjs')).network(args,input(),send)},
   async agent(args){return (await import('./native-agent.mjs')).run(args,input(),send)},
   async chainTest({script}){

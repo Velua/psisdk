@@ -37,7 +37,7 @@ fn library(name: &str) -> bool {
         && matches!(words.next(), Some("psibase" | "psio"))
         && words.all(|w| !w.is_empty() && w.bytes().all(|c| matches!(c, b'a'..=b'z' | b'0'..=b'9')))
 }
-const FLAGS: OFlags = OFlags::RDONLY
+pub(crate) const FLAGS: OFlags = OFlags::RDONLY
     .union(OFlags::CLOEXEC)
     .union(OFlags::NOFOLLOW)
     .union(OFlags::NONBLOCK);
@@ -46,14 +46,14 @@ fn root() -> Result<PathBuf> {
     Ok(crate::project::cache_root()?.join("platforms-v1"))
 }
 
-fn folder(base: &Path, handle: &str) -> Result<File> {
+pub(crate) fn folder(base: &Path, handle: &str) -> Result<File> {
     ensure!(
         handle.len() == 59
             && handle.starts_with("bafybei")
             && handle
                 .bytes()
                 .all(|c| c.is_ascii_lowercase() || matches!(c, b'2'..=b'7')),
-        "Invalid platform folder CID"
+        "Invalid folder CID"
     );
     let dir = openat(CWD, base, FLAGS | OFlags::DIRECTORY, Mode::empty())?;
     Ok(openat(dir, handle, FLAGS | OFlags::DIRECTORY, Mode::empty())?.into())
@@ -64,18 +64,22 @@ fn file(dir: &File, name: &str) -> Result<Vec<u8>> {
         name == MANIFEST || library(name),
         "Unexpected platform file"
     );
+    bounded(dir, name, if name == MANIFEST { 1 << 20 } else { 128 << 20 })
+}
+
+// One regular file of an immutable folder, of a name the caller has checked.
+pub(crate) fn bounded(dir: &File, name: &str, max: u64) -> Result<Vec<u8>> {
     let mut f: File = openat(dir, name, FLAGS, Mode::empty())?.into();
     let meta = f.metadata()?;
-    let max = if name == MANIFEST { 1 << 20 } else { 128 << 20 };
     ensure!(
         meta.is_file() && meta.nlink() == 1 && (1..=max).contains(&meta.len()),
-        "Expected a bounded regular platform file"
+        "Expected a bounded regular file"
     );
     let mut data = vec![0; meta.len() as usize];
     f.read_exact(&mut data)?;
     ensure!(
         f.metadata()?.len() == meta.len(),
-        "Platform file changed during read"
+        "File changed during read"
     );
     Ok(data)
 }

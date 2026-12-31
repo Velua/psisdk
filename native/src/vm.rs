@@ -232,7 +232,7 @@ impl Vm {
         // Retain the original immutable buffers after the shared verifier, not
         // a second filesystem read or a JS-generated copy of the libraries.
         let mut out = std::mem::take(&mut data.output);
-        if op == "verifyPlatform" {
+        if matches!(op, "verifyPlatform" | "verifyTester") {
             out.append(&mut data.input);
         } else {
             data.input.clear();
