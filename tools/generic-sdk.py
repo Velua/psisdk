@@ -43,7 +43,8 @@ TESTER = {'tester.mjs','test-package.mjs','test-rust-worker.mjs'}
 # The SDK holds no library of Psibase: a platform supplies each of these,
 # built from one Psibase commit (ide/platform.mjs).
 PLATFORM_CRATES = set('''psibase psibase_service psibase_names psibase_code psibase_checker_list
- psibase_macros psibase_macros_derive psibase_client_plugin psio psio_macros psio_pql_macros'''.split())
+ psibase_macros psibase_macros_derive psibase_client_plugin psio psio_macros psio_pql_macros
+ event_wire'''.split())
 # What an installation of the first generic SDK (PRIOR's successor) had already given up.
 FIRST_GUESTS = {'psibase', 'psibase_service'}
 RECUT = False

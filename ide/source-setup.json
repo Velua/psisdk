@@ -862,10 +862,6 @@
       "bytes": 11214,
       "sha256": "acb5a81327c006a66504e7d7fd3094d114d295e9a1ef0c54fbe7df0bb69e089b"
     },
-    "sdk/cargo/files/ad16c04ae3980bd05d5602f4992aec7a9fabd2b01549f4a356f32d640163ecfc": {
-      "bytes": 50568,
-      "sha256": "ad16c04ae3980bd05d5602f4992aec7a9fabd2b01549f4a356f32d640163ecfc"
-    },
     "sdk/cargo/files/adadfb8180fcab5c81cbb695c12920c4273e2dc74d4a77d52804be5e62bae369": {
       "bytes": 467594,
       "sha256": "adadfb8180fcab5c81cbb695c12920c4273e2dc74d4a77d52804be5e62bae369"
@@ -1195,16 +1191,16 @@
       "sha256": "ffce5398a73a93aec6ff87d0e8cd3ea5c55053d45c8ff9c83ea4bc84be488aa9"
     },
     "sdk/cargo/manifest.json": {
-      "bytes": 52308,
-      "sha256": "478ecb0ca9d82249257ff38a2af77b1ca02e4f67831e3dd196ed6e2c04fbd4f9"
+      "bytes": 52132,
+      "sha256": "e374c435c025f984df4e26cf1596f4b0c5846c096735563edc96d5a3a75bad5d"
     },
     "sdk/cargo/polyfill.wasm": {
       "bytes": 1118,
       "sha256": "d543da81463bcc9fe22551fc2146c9dfcb9cc147a1f1d369a64f973975566eae"
     },
     "sdk/cargo/prefetch.json": {
-      "bytes": 13513,
-      "sha256": "272e19e693371868f7d77a120065ca2447ce65ed9f953a3f118951d3edcdba18"
+      "bytes": 13443,
+      "sha256": "a7e9e1b5610b3d1d7c33ef60e7d05cd1d05166a905c76b58f46f2e302854a384"
     },
     "sdk/cargo/psidk.json": {
       "bytes": 246,
@@ -1228,7 +1224,7 @@
     },
     "sdk/cargo.lock": {
       "bytes": 198,
-      "sha256": "629c09065912bd6ea62926c9ce48778d68b8495b9d975cc02e17b9b54a641d94"
+      "sha256": "7e64441848e59d883dedd481d241479e74f4195141366893f8bc436e0a9ff018"
     },
     "sdk/client-api.json": {
       "bytes": 36,
@@ -1519,8 +1515,8 @@
       "sha256": "8c64852180261ff48db95bb6baa5bab621a5c0facb1e2c8940a54de85648c65b"
     },
     "sdk/self-assets.json": {
-      "bytes": 66479,
-      "sha256": "a8218496794f5be3ce783a91e5bf834d1ad7c9485bb61ff39299147831845dc8"
+      "bytes": 66290,
+      "sha256": "a6ec8c330d2dcabebbb17ab6e17f00e3b7bcec8d766372b0b1e1553f041d92fe"
     },
     "sdk/self-inputs.json": {
       "bytes": 3066,
@@ -1528,7 +1524,7 @@
     },
     "sdk/self.lock": {
       "bytes": 197,
-      "sha256": "a884fe23396414f0f7b36dcd19388a7e1394f5a817f377e67876d577901f5b7b"
+      "sha256": "c80d37893d50cefa07b368a5d8f3c36e845f7253b130e8afa09b50829479dcfa"
     },
     "sdk/store/style.mjs": {
       "bytes": 373631,

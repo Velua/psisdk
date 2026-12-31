@@ -110,14 +110,6 @@
     "sha256": "cae09a646267f6e1c3cf61ae6d1762ea1d1b7dfc3b337d502e9375b55d95101a",
     "compilerRecord": "rustc.jsonl:407"
   },
-  "libevent_wire-6f6fb86794d518c2.rlib": {
-    "package": "event-wire",
-    "version": "0.29.0",
-    "features": [],
-    "target": "wasm32-wasip1",
-    "sha256": "ad16c04ae3980bd05d5602f4992aec7a9fabd2b01549f4a356f32d640163ecfc",
-    "compilerRecord": "rustc.jsonl:555"
-  },
   "libhkdf-07edcf3db97e3688.rlib": {
     "package": "hkdf",
     "version": "0.12.4",

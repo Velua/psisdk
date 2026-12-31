@@ -1,11 +1,11 @@
 {
   "compilerRelease": "https://github.com/gofractally/wasm-toolchain/releases/tag/v0.1.0-rc.1",
   "handles": {
-    "cargo": "bafkreidbefunmt7xj7uowgektxyub4j4xkxsulhzpicaqnw4pzj6lykiii",
+    "cargo": "bafkreifihlpw5s53so24l5vwgbv5evlyrw52cobah4fauyme73bi7j6bli",
     "cpp": "bafkreiekvjpf5mxm5hkuaf4wpcqlkzapps4wdvoscy5yf4mbfy62ahir4i",
     "rust": "bafkreia3i2pbzaq6ja5ktslgwjmuabjlunbxgvhedjanptqtct67ai6mmu",
-    "self": "bafkreidfraxesyujuq7e7hu4mkqvy5zjnga6tgflyngkqvhtea5lsdpzpq",
-    "units": "bafkreicxeuotjaa735k4n24ohcypqcdbnnzousmsljlhibltfsy2rmq3bq",
+    "self": "bafkreieabjzq3fzgs6nag7yszqhn624ynudt4svhz7zn2d5snosdn7wyou",
+    "units": "bafkreig7jyzotexou5jb4mtddwzegdghwhqrmo6jxm4sgax7dghvo2bjty",
     "web": "bafkreieiuaoyz335ykftlh4uq5acb3lnfuv5675lrxaolc7jpo47whwvvm"
   },
   "native": {
@@ -20,11 +20,11 @@
   },
   "pluginSource": "https://github.com/gofractally/psibase/tree/7bcb9f233ad3e6ac648e6627c89936587731245c",
   "profiles": {
-    "cargo": "2d93095b9a66228c00d2940cd104d924c4a62b23e0c5a78111350668b65c973f",
+    "cargo": "91bab7d1491e4c7e7c17e6396767d37b74462fc179b03c46d2a2e69cf21d2bd1",
     "cpp": "504101d73b8b8ad55b4c4ce2bf231961efa7c429fc6016a10ef07d153716f5a2",
     "rust": "8850ab6c4e1fb2b140bc06da8dd23bc09bb1da402561f1470d8f23b63ec3feea",
-    "self": "f0687d99240d86b7837c1f1903a6c0886d5a4a54083c485930d782c82abde697",
-    "units": "f7dbb6ac338f7cf7ae02a9fc7c137bfbf924b3ef60660df7cbad1c563aa0e96e",
+    "self": "8f535afab5f909520cd6948c9989e50be4fa9edfec3b3760ee9cfb0bee4715f0",
+    "units": "28a50f6d0b2ecbce80f55e4c1b1ad8fc5bb27367786de4e594c121e92eccd99f",
     "web": "96ec46240d6d949160a73613536529920ddd012b5e8a54e59bc510fe9ee198c7"
   },
   "psio": "https://github.com/gofractally/psio/tree/c9504032f069cdb49c6d6b7f6cf6a7add4a0413d",

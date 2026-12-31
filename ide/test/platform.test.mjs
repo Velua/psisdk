@@ -85,8 +85,10 @@ test("a matching CID cannot override the ABI, target, path, size or digest", asy
 test("a platform names only libraries of Psibase, one a crate, in the order of their names", async () => {
   assert.equal(guestCrate("libpsibase.rlib"),"psibase");
   assert.equal(guestCrate("psio_macros-0123456789abcdef.wasm"),"psio_macros");
+  assert.equal(guestCrate("libevent_wire.rlib"),"event_wire");
   for (const name of ["libserde-0123456789abcdef.rlib","libpsibase.rlib.br","psibase.wasm","libpsiox-0123456789abcdef.rlib",
-    "../libpsibase.rlib","tool.mjs","abi.json","libpsibase_rust_workspace_hack-23657d3e895e884f.rlib"])
+    "../libpsibase.rlib","tool.mjs","abi.json","libpsibase_rust_workspace_hack-23657d3e895e884f.rlib",
+    "libevent_wire_more.rlib"])
     assert.equal(guestCrate(name),undefined);
   for (const [change,message] of [
     [m => m.guests[1].path = "/deps/shadow.rlib", /Unexpected platform library/],

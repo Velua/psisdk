@@ -15,8 +15,9 @@ const MANIFEST: &str = "abi.json";
 const LIBRARIES: usize = 24;
 
 // A platform supplies every library of Psibase, each the library or the
-// macro module of a crate named psibase, psibase_*, psio or psio_*. Keep in
-// step with ide/platform.mjs, which holds the set to the manifest's list.
+// macro module of a crate named psibase, psibase_*, psio or psio_*, or
+// event_wire. Keep in step with ide/platform.mjs, which holds the set to the
+// manifest's list.
 fn library(name: &str) -> bool {
     let hex = |s: &str| s.len() == 16 && s.bytes().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f'));
     let (stem, module) = match (name.strip_suffix(".rlib"), name.strip_suffix(".wasm")) {
@@ -33,9 +34,11 @@ fn library(name: &str) -> bool {
         _ => return false,
     };
     let mut words = krate.split('_');
-    !krate.ends_with("_workspace_hack")
-        && matches!(words.next(), Some("psibase" | "psio"))
-        && words.all(|w| !w.is_empty() && w.bytes().all(|c| matches!(c, b'a'..=b'z' | b'0'..=b'9')))
+    krate == "event_wire"
+        || !krate.ends_with("_workspace_hack")
+            && matches!(words.next(), Some("psibase" | "psio"))
+            && words
+                .all(|w| !w.is_empty() && w.bytes().all(|c| matches!(c, b'a'..=b'z' | b'0'..=b'9')))
 }
 pub(crate) const FLAGS: OFlags = OFlags::RDONLY
     .union(OFlags::CLOEXEC)
@@ -226,6 +229,7 @@ mod tests {
             "libpsibase_checker_list.rlib",
             "psio_macros-0123456789abcdef.wasm",
             "psibase_macros_derive-0123456789abcdef.wasm",
+            "libevent_wire-6f6fb86794d518c2.rlib",
         ] {
             assert!(library(name), "{name}");
         }
@@ -240,6 +244,7 @@ mod tests {
             "libpsibase_rust_workspace_hack-23657d3e895e884f.rlib",
             "libpsibase_-0123456789abcdef.rlib",
             "libpsibase_Service.rlib",
+            "libevent_wire_more.rlib",
             "../libpsibase.rlib",
             "tool.mjs",
             "",

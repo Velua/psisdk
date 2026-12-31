@@ -7,8 +7,10 @@ const encode = new TextEncoder();
 const decode = new TextDecoder("utf-8", {fatal:true});
 // The SDK holds no library of Psibase. A platform supplies them all, built
 // from one Psibase commit: the library or the macro module of a crate named
-// psibase, psibase_*, psio or psio_*. Its abi.json lists them.
-const guest = /^(?:lib((?:psibase|psio)(?:_[a-z0-9]+)*)(?:-[0-9a-f]{16})?\.rlib|((?:psibase|psio)(?:_[a-z0-9]+)*)-[0-9a-f]{16}\.wasm)$/;
+// psibase, psibase_*, psio or psio_*, and event_wire, Psibase's packing of an
+// event with its readers. Its abi.json lists them.
+const named = "(?:(?:psibase|psio)(?:_[a-z0-9]+)*|event_wire)";
+const guest = new RegExp("^(?:lib(" + named + ")(?:-[0-9a-f]{16})?\\.rlib|(" + named + ")-[0-9a-f]{16}\\.wasm)$");
 // A workspace's bookkeeping crate has no code of Psibase: it stays an SDK input.
 export const guestCrate = file => {
   const m = typeof file === "string" ? guest.exec(file) : null;

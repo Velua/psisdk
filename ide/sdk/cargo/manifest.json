@@ -302,11 +302,6 @@
       "size": 23676
     },
     {
-      "path": "/deps/libevent_wire-6f6fb86794d518c2.rlib",
-      "sha256": "ad16c04ae3980bd05d5602f4992aec7a9fabd2b01549f4a356f32d640163ecfc",
-      "size": 50568
-    },
-    {
       "path": "/deps/libfast_chemail-4e05e84bf11c39fd.rlib",
       "sha256": "b065202202edb8cca2f01a411863d5ab79604de19976ecfb254d55680eb0b773",
       "size": 42488
