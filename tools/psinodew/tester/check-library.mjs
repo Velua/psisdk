@@ -2,8 +2,10 @@
 // the tester under Node, each export whose name starts with PREFIX in turn.
 //   node check-library.mjs TESTER.wasm LIBRARY.wasm PREFIX
 // The packages PSIBASE_DATADIR and CARGO_PSIBASE_PACKAGE_PATH name are copied
-// into memory for it, as in check.mjs.
-import { readFileSync, readdirSync, statSync } from "node:fs";
+// into memory for it, as in check.mjs. CODE_STORE names a folder of this
+// machine that is the library's code store: its files are handed to the
+// library, and what a library adds or makes again is written back to it.
+import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { openLibrary } from "./run.mjs";
 
@@ -16,6 +18,30 @@ if (process.env.PSIBASE_DATADIR) {
     if (statSync(join(from, name)).isFile()) files.push(["/psibase/packages/" + name, readFileSync(join(from, name))]);
   env.PSIBASE_DATADIR = "/psibase";
 }
+const store = process.env.CODE_STORE;
+const stored = new Map();
+if (store) {
+  for (const name of readdirSync(store)) {
+    stored.set(name, readFileSync(join(store, name)));
+    files.push(["/code-store/" + name, stored.get(name)]);
+  }
+  env.CARGO_PSIBASE_CODE_STORE = "/code-store";
+}
+let written = 0;
+// What the library's store holds that the folder does not goes to the folder,
+// and to the files of the next library.
+const keep = (library) => {
+  if (!store) return;
+  for (const [path, bytes] of library.files("/code-store")) {
+    const name = path.slice("/code-store/".length);
+    if (stored.has(name) && !Buffer.compare(stored.get(name), bytes)) continue;
+    writeFileSync(join(store, name), bytes);
+    if (stored.has(name)) files.find(([at]) => at === path)[1] = bytes;
+    else files.push([path, bytes]);
+    stored.set(name, bytes);
+    written++;
+  }
+};
 const options = {
   tester: new WebAssembly.Module(readFileSync(testerPath)),
   module: new WebAssembly.Module(readFileSync(modulePath)),
@@ -33,6 +59,7 @@ for (const { name } of names) {
   const opened = !library;
   library ??= openLibrary(options);
   const status = library.run(name);
+  keep(library);
   console.log(`test ${name} ... ${status ? "FAILED" : "ok"} (${((performance.now() - begin) / 1000).toFixed(1)} s${opened ? ", with a new library" : ""})`);
   if (status) {
     failures++;
@@ -40,4 +67,5 @@ for (const { name } of names) {
   }
 }
 console.log(`${names.length - failures} passed; ${failures} failed; ${((performance.now() - start) / 1000).toFixed(1)} s`);
+if (store) console.log(`code store: ${stored.size} files, ${written} written by this run`);
 process.exitCode = failures ? 1 : 0;

@@ -71,7 +71,10 @@ function open({ tester, module, args = [], env = {}, files = [], stdout, stderr,
     });
     wasi.bind(instance);
   });
-  return { exports: instance?.exports, made, ended };
+  // What a folder holds now: pairs of a path and its bytes.
+  const filesUnder = (folder) =>
+    fs.listUnder(folder).flatMap((path) => (fs.get(path).kind === "file" ? [[path, fs.readFile(path)]] : []));
+  return { exports: instance?.exports, made, ended, filesUnder };
 }
 
 // A test module with a test harness (`_start`), as the native tool builds
@@ -86,12 +89,17 @@ export function runTest(options) {
 // booted once for all of them. `run(name)` calls one export and returns 0,
 // or the status of its failure; after a failure the library is not to be
 // used again (a failed assert leaves it where it stopped): open another.
+// `files(folder)` gives what the library's files hold under a folder: a
+// caller that names the library a code store (`CARGO_PSIBASE_CODE_STORE`)
+// hands those files to the next library it opens, which then compresses no
+// module the store holds.
 export function openLibrary(options) {
-  const { exports, made, ended } = open(options);
-  if (made) return { run: () => made, names: [] };
+  const { exports, made, ended, filesUnder } = open(options);
+  if (made) return { run: () => made, names: [], files: filesUnder };
   let failed = ended(() => exports._initialize?.());
   return {
     names: Object.keys(exports).filter((name) => typeof exports[name] === "function"),
+    files: filesUnder,
     run(name) {
       if (failed) throw Error("This test library has failed: open another");
       return (failed = ended(() => exports[name]()));

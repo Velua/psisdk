@@ -63,6 +63,15 @@ the chain a test starts from is booted once for the library, and a failed
 test ends that library, as it ends a test module. Both are synchronous; a
 page calls them from a worker.
 
+A library that boots a chain compresses the code of every module it boots
+from, unless its caller names it a code store: a folder in `env`
+(`CARGO_PSIBASE_CODE_STORE`, the variable `cargo psibase test` sets), whose
+files the caller hands in with `files` and takes back with
+`library.files(folder)` to keep for the next library. The files are the
+native tester's own, name and bytes: a folder that `cargo psibase test`
+filled serves a page, and the other way round. With a full store what is
+left of a boot is the chain's own work on this engine.
+
 Such a library is the crate compiled as a test build (`--cfg test`), which is
 what makes the service macro export the node's host functions a service's
 own code calls; `run.mjs` ties the module's `env` imports to those exports by
@@ -80,3 +89,5 @@ no file of the machine: the packages `PSIBASE_DATADIR` and
     node check-library.mjs psitestw.wasm LIBRARY.wasm PREFIX
 
 runs each export of a test library whose name starts with PREFIX.
+`CODE_STORE=FOLDER` gives the library that folder of this machine as its
+code store.
