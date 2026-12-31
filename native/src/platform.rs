@@ -11,11 +11,32 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const FILES: [&str; 3] = [
-    "abi.json",
-    "libpsibase.rlib",
-    "libpsibase_service-93cb2e1d71b05438.rlib",
-];
+const MANIFEST: &str = "abi.json";
+const LIBRARIES: usize = 24;
+
+// A platform supplies every library of Psibase, each the library or the
+// macro module of a crate named psibase, psibase_*, psio or psio_*. Keep in
+// step with ide/platform.mjs, which holds the set to the manifest's list.
+fn library(name: &str) -> bool {
+    let hex = |s: &str| s.len() == 16 && s.bytes().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f'));
+    let (stem, module) = match (name.strip_suffix(".rlib"), name.strip_suffix(".wasm")) {
+        (Some(stem), _) => match stem.strip_prefix("lib") {
+            Some(stem) => (stem, false),
+            None => return false,
+        },
+        (_, Some(stem)) => (stem, true),
+        _ => return false,
+    };
+    let krate = match stem.rsplit_once('-') {
+        Some((krate, tag)) if hex(tag) => krate,
+        None if !module => stem,
+        _ => return false,
+    };
+    let mut words = krate.split('_');
+    !krate.ends_with("_workspace_hack")
+        && matches!(words.next(), Some("psibase" | "psio"))
+        && words.all(|w| !w.is_empty() && w.bytes().all(|c| matches!(c, b'a'..=b'z' | b'0'..=b'9')))
+}
 const FLAGS: OFlags = OFlags::RDONLY
     .union(OFlags::CLOEXEC)
     .union(OFlags::NOFOLLOW)
@@ -39,14 +60,13 @@ fn folder(base: &Path, handle: &str) -> Result<File> {
 }
 
 fn file(dir: &File, name: &str) -> Result<Vec<u8>> {
-    ensure!(FILES.contains(&name), "Unexpected platform file");
+    ensure!(
+        name == MANIFEST || library(name),
+        "Unexpected platform file"
+    );
     let mut f: File = openat(dir, name, FLAGS, Mode::empty())?.into();
     let meta = f.metadata()?;
-    let max = if name == "abi.json" {
-        1 << 20
-    } else {
-        128 << 20
-    };
+    let max = if name == MANIFEST { 1 << 20 } else { 128 << 20 };
     ensure!(
         meta.is_file() && meta.nlink() == 1 && (1..=max).contains(&meta.len()),
         "Expected a bounded regular platform file"
@@ -70,17 +90,25 @@ fn read(base: &Path, handle: &str) -> Result<Tree> {
     let dir = folder(base, handle).with_context(|| {
         format!("Missing platform {handle}. Run psidk platform install PROJECT --source DIR")
     })?;
+    let mut names = vec![MANIFEST.to_string()];
     for entry in Dir::read_from(&dir)? {
         let entry = entry?;
         let name = entry.file_name().to_str()?;
+        if matches!(name, "." | ".." | MANIFEST) {
+            continue;
+        }
         ensure!(
-            matches!(name, "." | "..") || FILES.contains(&name),
+            library(name) && names.len() <= LIBRARIES,
             "Unexpected file in platform package"
         );
+        names.push(name.into());
     }
-    FILES
-        .iter()
-        .map(|&name| Ok((name.into(), file(&dir, name)?)))
+    names
+        .into_iter()
+        .map(|name| {
+            let data = file(&dir, &name)?;
+            Ok((name, data))
+        })
         .collect()
 }
 
@@ -101,9 +129,10 @@ impl Platform {
         })
     }
     pub fn libs(&self) -> impl Iterator<Item = (&str, &[u8])> {
-        FILES[1..]
+        self.files
             .iter()
-            .map(|&name| (name, self.files[name].as_slice()))
+            .filter(|(name, _)| name.as_str() != MANIFEST)
+            .map(|(name, bytes)| (name.as_str(), bytes.as_slice()))
     }
 }
 
@@ -178,4 +207,40 @@ pub fn run(ide: &Path, words: &[String]) -> Result<()> {
     f.take(4097).read_to_end(&mut lock)?;
     println!("{}", install(ide, lock, source)?);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::library;
+
+    #[test]
+    fn a_platform_file_is_a_library_of_psibase() {
+        for name in [
+            "libpsibase.rlib",
+            "libpsibase_service-93cb2e1d71b05438.rlib",
+            "libpsio-0123456789abcdef.rlib",
+            "libpsibase_checker_list.rlib",
+            "psio_macros-0123456789abcdef.wasm",
+            "psibase_macros_derive-0123456789abcdef.wasm",
+        ] {
+            assert!(library(name), "{name}");
+        }
+        for name in [
+            "abi.json",
+            "libserde-0123456789abcdef.rlib",
+            "libpsiox-0123456789abcdef.rlib",
+            "libpsibase.rlib.br",
+            "psibase.wasm",
+            "psio_macros.wasm",
+            "libpsibase-0123456789ABCDEF.rlib",
+            "libpsibase_rust_workspace_hack-23657d3e895e884f.rlib",
+            "libpsibase_-0123456789abcdef.rlib",
+            "libpsibase_Service.rlib",
+            "../libpsibase.rlib",
+            "tool.mjs",
+            "",
+        ] {
+            assert!(!library(name), "{name}");
+        }
+    }
 }

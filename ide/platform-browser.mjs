@@ -1,13 +1,13 @@
 // Only the selected project's lock can select a platform. A user's private
 // compiler cache stays out of project sources and publication archives.
 import {
-  assemblePlatform, platformFiles, platformLimit, readPlatformLock, verifyPlatform,
+  assemblePlatform, guestCrate, guestLimit, platformFiles, platformLimit, readPlatformLock, verifyPlatform,
 } from "./platform.mjs";
 
 const missing = "Open Dependencies and choose the folder matching platform.lock.";
 const check = (ok, message) => { if (!ok) throw Error(message); };
 
-// A user-initiated folder import commits all three verified files together.
+// A user-initiated folder import commits all the verified files together.
 // Store bytes, not File references. WebKit's ephemeral databases reject
 // Blob/File writes. A count checks availability without loading the rlibs.
 async function stored(handle, value = undefined) {
@@ -30,9 +30,13 @@ async function stored(handle, value = undefined) {
 }
 
 async function readFiles(files) {
-  check(files instanceof Map && files.size === platformFiles.length, "Choose the platform folder itself.");
-  const tree = new Map();
-  for (const name of platformFiles) {
+  const manifest = files instanceof Map ? files.get("abi.json") : undefined;
+  check(manifest instanceof Blob && manifest.size > 0 && manifest.size <= platformLimit("abi.json"),
+    "Choose the platform folder itself.");
+  const tree = new Map([["abi.json", new Uint8Array(await manifest.arrayBuffer())]]);
+  const names = platformFiles(tree.get("abi.json")).files;
+  check(files.size === names.length, "Choose the platform folder itself.");
+  for (const name of names.slice(1)) {
     const file = files.get(name);
     check(file instanceof Blob && file.size > 0 && file.size <= platformLimit(name),
       "Missing or oversized platform input " + name);
@@ -46,8 +50,9 @@ export async function importPlatform(lock, selection) {
   const files = new Map();
   for (const file of selection) {
     const parts = file.webkitRelativePath.split("/");
-    check(parts.length === 2 && parts[1] === file.name && platformFiles.includes(file.name) && !files.has(file.name),
-      "Choose one platform folder containing only abi.json and the two libraries.");
+    check(parts.length === 2 && parts[1] === file.name && !files.has(file.name) &&
+      (file.name === "abi.json" || guestCrate(file.name)) && files.size <= guestLimit,
+      "Choose one platform folder containing only abi.json and the platform's libraries.");
     files.set(file.name, file);
   }
   const tree = await readFiles(files);
@@ -61,7 +66,7 @@ async function readHost(pin) {
   // editor must never try to contact a developer's local machine.
   check(globalThis.location?.hostname === "127.0.0.1", missing);
   const tree = new Map();
-  for (const name of platformFiles) {
+  const read = async name => {
     const response = await fetch("/platform/" + pin.handle + "/" + name,
       {credentials:"omit", redirect:"error", cache:"no-store"});
     if (!response.ok) throw Error("Platform unavailable. " + missing);
@@ -73,7 +78,9 @@ async function readHost(pin) {
     const data = new Uint8Array(await response.arrayBuffer());
     check(data.length === size, "Incomplete platform input " + name);
     tree.set(name, data);
-  }
+    return data;
+  };
+  for (const name of platformFiles(await read("abi.json")).files.slice(1)) await read(name);
   return tree;
 }
 

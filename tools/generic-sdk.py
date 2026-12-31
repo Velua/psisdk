@@ -4,6 +4,11 @@
 Use the old pin only for the one-way extraction of compiler inputs. Never rely on
 the SDK being compiled to authenticate itself. A partial donor can be completed
 by passing --cpp with an installation containing the three missing C++ assets.
+
+With --prior COMMIT the input is an installation of that commit's own SDK, which
+is generic already: nothing is split or extracted a second time, and the only
+libraries that leave are those of PLATFORM_CRATES still in it. Write
+ide/platform-abi.mjs with tools/platform-abi.mjs first.
 """
 import argparse
 import concurrent.futures
@@ -33,12 +38,22 @@ EMPTY = {'sdk/interfaces.json':{}, 'sdk/live-interfaces.json':{}, 'examples/inde
          'sdk/client-api.json':{'format':1,'accounts':{}}}
 PROVIDERS = {'provider-cid.mjs','provider-packages.mjs','provider-cache.mjs'}
 PLATFORM = {'platform.mjs','platform-abi.mjs','platform-browser.mjs'}
-GUEST_CRATES = {'psibase', 'psibase_service'}
+# The SDK holds no library of Psibase: a platform supplies each of these,
+# built from one Psibase commit (ide/platform.mjs).
+PLATFORM_CRATES = set('''psibase psibase_service psibase_names psibase_code psibase_checker_list
+ psibase_macros psibase_macros_derive psibase_client_plugin psio psio_macros psio_pql_macros'''.split())
+# What an installation of the first generic SDK (PRIOR's successor) had already given up.
+FIRST_GUESTS = {'psibase', 'psibase_service'}
+RECUT = False
 INVENTORY = 'network/sdk/unit-inventory.json'
 
 
 def baseline(name):
     return json.loads(subprocess.check_output(['git','show',PRIOR+':'+name],cwd=REPO))
+
+
+def crate_of(path):
+    return Path(path).name.removeprefix('lib').split('-')[0].split('.')[0]
 
 
 def put(root, name, data):
@@ -49,9 +64,11 @@ def put(root, name, data):
 
 def graph_inputs(load):
     graph = json.loads(load(GRAPH))
-    del graph['packageManifestSha256'],graph['crates']
+    for field in ('packageManifestSha256','crates'):
+        require(RECUT or field in graph,'Unexpected dependency graph')
+        graph.pop(field,None)
     for field in ('bindings','libraryProfiles'):
-        for app in APP_CRATES | GUEST_CRATES:
+        for app in APP_CRATES | PLATFORM_CRATES:
             graph.get(field,{}).pop(app,None)
     files, blobs, removed = [], {}, set()
     for spec in graph['files']:
@@ -65,10 +82,10 @@ def graph_inputs(load):
             spec = dict(path=path,sha256=digest(data),size=len(data))
         else:
             require(path.startswith(('/deps/', '/sysroot/')), 'Unclassified dependency '+path)
-            crate = Path(path).name.removeprefix('lib').split('-')[0].split('.')[0]
+            crate = crate_of(path)
             if crate in APP_CRATES:
                 continue
-            if crate in GUEST_CRATES:
+            if crate in PLATFORM_CRATES:
                 removed.add(crate)
                 continue
             data = load(BLOBS+spec['sha256'])
@@ -77,7 +94,8 @@ def graph_inputs(load):
         blobs[BLOBS+spec['sha256']] = data
     graph['files']=files
     require('workspace' in graph,'No platform workspace')
-    require(removed == GUEST_CRATES, 'Unexpected platform library set')
+    require(removed == (PLATFORM_CRATES - FIRST_GUESTS if RECUT else PLATFORM_CRATES),
+            'Unexpected platform library set')
     return pretty(graph), blobs
 
 
@@ -119,7 +137,7 @@ def materialize(base, cpp, kit):
             data = read(REPO/'ide',key)
         elif key in REMOVE or key.startswith(('prepare-',BLOBS,'sdk/unit-assets/','templates/','examples/','test/','pass-tools/')):
             continue
-        elif key == 'sdk/cpp/service.pack':
+        elif key == 'sdk/cpp/service.pack' and not RECUT:
             data = split(load(key))
             print('service.pack',digest(data),flush=True)
         elif key == GRAPH:
@@ -258,7 +276,7 @@ def stage(cfg):
     put(kit,'.psidk-profile',b'all')
     records = baseline('tools/base-bindings.json')
     for name in list(records):
-        if name.removeprefix('lib').split('-')[0].split('.')[0] in GUEST_CRATES:
+        if crate_of(name) in PLATFORM_CRATES:
             del records[name]
     put(pins,'tools/base-bindings.json',pretty(records))
     if cfg.write_pins:
@@ -289,4 +307,9 @@ if __name__ == '__main__':
     p.add_argument('--out',required=True,type=Path)
     p.add_argument('--reuse',type=Path,help='Trusted previous output for unchanged Rust/C++ archives')
     p.add_argument('--write-pins',action='store_true')
-    stage(p.parse_args())
+    p.add_argument('--prior',help='the input is an installation of this commit of this repository')
+    cfg=p.parse_args()
+    if cfg.prior:
+        PRIOR = subprocess.check_output(['git','rev-parse','--verify',cfg.prior+'^{commit}'],cwd=REPO,text=True).strip()
+        RECUT = True
+    stage(cfg)

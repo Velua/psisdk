@@ -5,7 +5,7 @@ import {join,basename} from "node:path";
 import {createHash} from "node:crypto";
 import assert from "node:assert/strict";
 import {platformABI} from "../ide/platform-abi.mjs";
-import {guestFiles} from "../ide/platform.mjs";
+import {guestCrate} from "../ide/platform.mjs";
 
 const [ide, unit] = process.argv.slice(2);
 const hash = data => createHash("sha256").update(data).digest("hex");
@@ -18,7 +18,12 @@ for (const root of [ide,unit]) {
   assert.equal(records.size,graph.files.length);
   assert.equal(graph.target,abi.target);
   assert.equal(graph.compilerSha256,abi.compiler.sha256);
-  for (const file of guestFiles) assert(!records.has("/deps/"+file));
+  // The SDK holds no library of Psibase: a platform supplies them all.
+  for (const path of records.keys())
+    assert(!path.startsWith("/deps/") || !guestCrate(path.slice(6)),"A library of Psibase is in the SDK: "+path);
+  for (const field of ["bindings","libraryProfiles"])
+    for (const name of Object.keys(graph[field] ?? {}))
+      assert(!guestCrate("lib"+name+".rlib"),"A library of Psibase is named by the SDK's "+field+": "+name);
   const overrides = new Map((root === ide ? [] : abi.unitOverrides).map(f => [f.path,f]));
   for (const item of [...abi.sysroot,...abi.dependencies,abi.compiler]) {
     const expected = overrides.get(item.path) ?? item;

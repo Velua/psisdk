@@ -687,31 +687,6 @@
       "size": 246716
     },
     {
-      "path": "/deps/libpsibase_checker_list.rlib",
-      "sha256": "54963c39700b7467012f6b12a5881020c16ad101b5158f9f93ca033bd5a330cc",
-      "size": 83494
-    },
-    {
-      "path": "/deps/libpsibase_client_plugin-403acb1ae2031eb5.rlib",
-      "size": 15691008,
-      "sha256": "403acb1ae2031eb5915ef9a2172e228a92bd79f0d9e0a76e7f09d5372f7ea08d"
-    },
-    {
-      "path": "/deps/libpsibase_code.rlib",
-      "sha256": "6e7d65d75bd95b252af8a909061c9a32c564fa7dcc07f4d2be91e611f2e5da18",
-      "size": 838622
-    },
-    {
-      "path": "/deps/libpsibase_macros-59b1ea716d676bac.rlib",
-      "sha256": "7ea1172f247b7cac3dcd7242b3ec2ba3cfc00e500b087ba43740004b56ca2f01",
-      "size": 3544
-    },
-    {
-      "path": "/deps/libpsibase_names-e7d9e3edf5f1c3df.rlib",
-      "sha256": "1a828c2825d06d799c52a845110699b2211605905615146020db94439d32ffcf",
-      "size": 91860
-    },
-    {
       "path": "/deps/libpsibase_rust_workspace_hack-23657d3e895e884f.rlib",
       "sha256": "daef53127a535e7389528313b272f5f2b5f105ab3a3770373705ee60f9af251e",
       "size": 2944
@@ -720,11 +695,6 @@
       "path": "/deps/libpsibase_user_workspace_hack-3bb9e01c0e453152.rlib",
       "sha256": "c513587969947a50e53fc7b860e4107be4506f91d813435fed1a006a335cc94e",
       "size": 2822
-    },
-    {
-      "path": "/deps/libpsio-481b101a425cf523.rlib",
-      "sha256": "7c502899ea4d69ba55b194429d1c8c08297ac7e0cb5b78c912d59cde67f38445",
-      "size": 16397664
     },
     {
       "path": "/deps/librand-e22f0703f3e18a1c.rlib",
@@ -1107,21 +1077,6 @@
       "size": 264671
     },
     {
-      "path": "/deps/psibase_macros_derive-e43f67f9f7c965f5.wasm",
-      "sha256": "fee536598b843d51d5a0107a1ff26a2606f30a821e36d6976af4e497aa87a5d5",
-      "size": 3483399
-    },
-    {
-      "path": "/deps/psio_macros-162936585995cc65.wasm",
-      "sha256": "ebcfac4da6255038ae7e684ad4f9b9b4c994c8e99fe186b2f95568869aa4a5bd",
-      "size": 2132415
-    },
-    {
-      "path": "/deps/psio_pql_macros-14484c72fb1a41a7.wasm",
-      "sha256": "d9324c32d31a952e82e5bb862ce1f9518d95ba13b6618736962eb2f0af1c3ae1",
-      "size": 2356506
-    },
-    {
       "path": "/deps/rustversion-d614c50479374872.wasm",
       "sha256": "7cef1eaf95cbadfd80df9cd8e6a83b8d1756a9c557a4ed4cefb0b0e9e87eb515",
       "size": 277008
@@ -1462,23 +1417,7 @@
       "size": 224
     }
   ],
-  "libraryProfiles": {
-    "psibase_client_plugin": {
-      "optLevel": "1",
-      "codegenUnits": 32,
-      "rustcHost": "js"
-    },
-    "psibase_code": {
-      "optLevel": "1",
-      "codegenUnits": 32,
-      "rustcHost": "js"
-    },
-    "psibase_checker_list": {
-      "optLevel": "1",
-      "codegenUnits": 32,
-      "rustcHost": "js"
-    }
-  },
+  "libraryProfiles": {},
   "target": "wasm32-wasip1",
   "version": 1,
   "workspace": {
