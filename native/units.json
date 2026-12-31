@@ -22,6 +22,7 @@
     "layout.mjs": "layout.mjs",
     "macro-host.mjs": "macro-host.mjs",
     "native-profile.mjs": "native-profile.mjs",
+    "pinned-folder.mjs": "pinned-folder.mjs",
     "platform-abi.mjs": "platform-abi.mjs",
     "platform-browser.mjs": "platform-browser.mjs",
     "platform.mjs": "platform.mjs",
@@ -372,12 +373,12 @@
     "unit-cpp.mjs": "unit-cpp.mjs"
   },
   "archive": {
-    "bytes": 24537880,
-    "expanded": 111176354,
+    "bytes": 24537940,
+    "expanded": 111176516,
     "files": 109,
-    "handle": "bafybeibk5qoojpajwyteprielm24nzttsy6vxczqslsgsxpbkolwkzf6mi",
+    "handle": "bafybeihku5wyel3msrnm53k2bxqgsr2eh3wslwhdhynmqc2tfxhap65tkq",
     "name": "psidk-units.tar.xz",
-    "sha256": "6afe1971b3fe66cb5ceaff5ec5d7bf88afb9d527a23e38f90ac3f73a41cffb0b"
+    "sha256": "bf707cbfc245f4abb0ae8e5e74378030e5805e037c501a1e8d34b64779b6b01e"
   },
   "files": {
     "annotations.mjs": "095babea6facdb9600040c91e5abb4358af16110dd4bb900cbb02964f4f1598c",
@@ -428,9 +429,9 @@
     "network/sdk/rust/fs.mjs": "b70559dba78640b5969ab33108e6f7fef5472b806aee430af43a2e8c0815e3eb",
     "network/sdk/rust/libs.mjs": "1165d9cd44cb13335b1f99868120e832131a6fda2df76fc07c975ed809e7e64c",
     "network/sdk/rust/wasi.mjs": "097fdf24173418b7f832e64dfb0719bdf697d836b24031a3c2214bbd8029d802",
-    "network/sdk/unit-inventory.json": "aee89a1a34bacd54d81007819f88512efcab12fea5bf9fc60bbeb74227a2f125",
-    "network/sdk/units-inputs.json": "b33755f2d3dfad5c70b0ae1dc04adb7868ce4789689e529a2bc1c2eb6f501279",
-    "network/sdk/units.lock": "a9ef6e8ba02286e9c49995f22d6f423d5293a4f26ad2c3815c630e9611b07e94",
+    "network/sdk/unit-inventory.json": "816e97d39179895317af5b9a828a95323fd4619787e7ead3c3836b4de6544854",
+    "network/sdk/units-inputs.json": "a1ded7444adf62f8fa3b73038ac299fdb51844277e9fbb284b8bbe7f7e4b2741",
+    "network/sdk/units.lock": "153cced5c795e0891a87cee42e9e2e93d84c27311a88a90dbbd39e00c7078eb3",
     "network/unit-assets.mjs": "c2b50cf09aa3ac03ae0dba6f76f7ed7eb321dbd9c475d47cbdcadf6fe5533855",
     "network/unit-driver.mjs": "7cd882062d98dfe0a79f039a888f5564d0602a9450fb69ef5f46e5effeefcf77",
     "network/unit-hosted.mjs": "bf55be5328cba151c1f1a1f4d43c6b606c881c7748343f095d26b207a6112a3b",
@@ -439,8 +440,9 @@
     "network/unit-web.mjs": "c8ef97b8fe5880809c03035e6d358635cd95cf0cc329b255affd5f79d522efae",
     "network/units.mjs": "d5bd76be90a2b10b44218269ad20c379eb5dac108a0d7442a2392d7c0411fa27",
     "network/verify.mjs": "4422d5a113481536f6a8e23ebacb0dc556a048b17c00f4a56c935cd48799a05b",
+    "pinned-folder.mjs": "70849830a5f5bcfc4b6626eb1596a6aeeaf8c5f3a81749a67ee26662c2e3dc99",
     "platform-abi.mjs": "6a7019107b4b50d18046f6730c881a3ad37fcf6faa6c648f2a091411512284a3",
-    "platform-browser.mjs": "5967a8aa95793c20371c81a86270006cd240b588ef307ae451982438908a5455",
+    "platform-browser.mjs": "a02452020987dc136fe36e6cc42ad8e5861d707ee84fb6593b8e086a866c6d6a",
     "platform.mjs": "b2eb4016c781612a1a75ec2038be1c4ea967822cb6a8a239ac4fe48abc432dc7",
     "project-libraries.mjs": "10acd758723073a9ef9279c27936fc01b8b596d04ad7013dc021a5258083faa1",
     "project.mjs": "4419a19d24df981b200184e9f834415dcf8f1bcf45745ac0656a5b19f143376e",
@@ -862,5 +864,5 @@
   },
   "format": 1,
   "profile": "pside-units",
-  "sdk": "5848cd4ee7bdde172c5c0fdc1c1a817350375398ee6e44a02adcb1e108ffb841"
+  "sdk": "73f798cbd576d5b6442e279569068673d5d95c1210ec6a7297e257d73a011a00"
 }

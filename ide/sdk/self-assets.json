@@ -53,8 +53,8 @@
     ],
     [
       "sdk/cargo-inputs.json",
-      2763,
-      "7c1d8be90e65458c3bfc7d1972b1dfb694a6ec0c497a891f38f12158b1f8cd01"
+      2786,
+      "4e540f2b8dcc7946954e8e2553a2514f71ee2cc1d111dff9c690eb9f17b0f637"
     ],
     [
       "sdk/cargo/clang.sha256",
@@ -1858,8 +1858,8 @@
     ],
     [
       "sdk/self-inputs.json",
-      3066,
-      "5ffc5bd7b49d3198786a50dfee76c333d6fe0158b595c7277c84c794ce27a1e6"
+      3089,
+      "e6d6a750ba3f3cbf610e0f993a2eba137d578e88ad3fa389a26b7ffb16cefb63"
     ],
     [
       "sdk/store/style.mjs",

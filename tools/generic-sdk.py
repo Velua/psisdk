@@ -37,9 +37,9 @@ EMPTY = {'sdk/interfaces.json':{}, 'sdk/live-interfaces.json':{}, 'examples/inde
          'sdk/accounts.json':{'version':1,'accounts':{},'aliases':{}},
          'sdk/client-api.json':{'format':1,'accounts':{}}}
 PROVIDERS = {'provider-cid.mjs','provider-packages.mjs','provider-cache.mjs'}
-PLATFORM = {'platform.mjs','platform-abi.mjs','platform-browser.mjs'}
+PLATFORM = {'platform.mjs','platform-abi.mjs','platform-browser.mjs','pinned-folder.mjs'}
 # The tester of a project's Rust tests, by its lock, and the project's own package for it.
-TESTER = {'tester.mjs','test-package.mjs','test-rust-worker.mjs'}
+TESTER = {'tester.mjs','tester-browser.mjs','test-package.mjs','test-rust-worker.mjs'}
 # The SDK holds no library of Psibase: a platform supplies each of these,
 # built from one Psibase commit (ide/platform.mjs).
 PLATFORM_CRATES = set('''psibase psibase_service psibase_names psibase_code psibase_checker_list

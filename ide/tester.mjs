@@ -8,7 +8,8 @@ const encode = new TextEncoder();
 const decode = new TextDecoder("utf-8", {fatal:true});
 const check = (ok, message) => { if (!ok) throw Error(message); };
 const MiB = 1024 * 1024;
-const INDEX = "index.json";
+export const testerIndex = "index.json";
+const INDEX = testerIndex;
 export const testerModule = "psitestw.wasm";
 export const testerPackages = 255;
 export const testerLimit = name => (name === INDEX ? 4 : 64) * MiB;
@@ -78,38 +79,4 @@ export async function verifyTester(pin, tree) {
   const packages = new Map(tree);
   packages.delete(testerModule);
   return {module:tree.get(testerModule), packages};
-}
-
-// One verified copy per worker. A failed read is never kept.
-let active;
-export function projectTester(project) {
-  const pin = readTesterLock(project.get("tester.lock"));
-  if (active?.handle !== pin.handle) {
-    const promise = (async () => {
-      // Only psidk web and psidk test have a loopback cache endpoint. A hosted
-      // editor must never try to contact a developer's local machine.
-      check(globalThis.location?.hostname === "127.0.0.1",
-        "Run these tests with psidk test: the tester of tester.lock comes from the local SDK cache.");
-      const tree = new Map();
-      const read = async name => {
-        const response = await fetch("/tester/" + pin.handle + "/" + name,
-          {credentials:"omit", redirect:"error", cache:"no-store"});
-        if (!response.ok) throw Error("Tester unavailable. Run psidk tester install PROJECT --source DIR.");
-        const size = Number(response.headers.get("Content-Length"));
-        if (!(Number.isSafeInteger(size) && size > 0 && size <= testerLimit(name))) {
-          await response.body?.cancel();
-          throw Error("Missing or oversized tester input " + name);
-        }
-        const data = new Uint8Array(await response.arrayBuffer());
-        check(data.length === size, "Incomplete tester input " + name);
-        tree.set(name, data);
-        return data;
-      };
-      for (const name of testerFiles(await read(INDEX)).slice(1)) await read(name);
-      return verifyTester(pin, tree);
-    })();
-    active = {handle:pin.handle, promise};
-    promise.catch(() => { if (active?.promise === promise) active = undefined; });
-  }
-  return active.promise;
 }

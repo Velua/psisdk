@@ -20,6 +20,7 @@
   "layout.mjs",
   "macro-host.mjs",
   "native-profile.mjs",
+  "pinned-folder.mjs",
   "pinned.mjs",
   "platform-abi.mjs",
   "platform-browser.mjs",

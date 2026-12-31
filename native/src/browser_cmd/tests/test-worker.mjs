@@ -74,7 +74,7 @@ async function compileUnit(driver, unit, project, type, log, cfg = []) {
 // test library finds the artifacts under rust-tests/files/ as files, at the
 // path after it.
 export async function compileRustTests(project, scratch, crates, outputs, log, own, pages) {
-  const { projectTester } = await import("./tester.mjs");
+  const { projectTester } = await import("./tester-browser.mjs");
   const tester = await projectTester(project);
   outputs.set("rust-tests/psitestw.wasm", tester.module);
   for (const [name, bytes] of tester.packages) outputs.set("rust-tests/files/psibase/packages/" + name, bytes);

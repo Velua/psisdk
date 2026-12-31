@@ -3,31 +3,12 @@
 import {
   assemblePlatform, guestCrate, guestLimit, platformFiles, platformLimit, readPlatformLock, verifyPlatform,
 } from "./platform.mjs";
+import * as pinned from "./pinned-folder.mjs";
 
 const missing = "Open Dependencies and choose the folder matching platform.lock.";
 const check = (ok, message) => { if (!ok) throw Error(message); };
-
 // A user-initiated folder import commits all the verified files together.
-// Store bytes, not File references. WebKit's ephemeral databases reject
-// Blob/File writes. A count checks availability without loading the rlibs.
-async function stored(handle, value = undefined) {
-  const db = await new Promise((resolve, reject) => {
-    const request = indexedDB.open("pside-platform-v1", 1);
-    request.onupgradeneeded = () => request.result.createObjectStore("platforms");
-    request.onerror = () => reject(request.error);
-    request.onsuccess = () => resolve(request.result);
-  });
-  try {
-    return await new Promise((resolve, reject) => {
-      const tx = db.transaction("platforms", value === undefined || value === "present" ? "readonly" : "readwrite");
-      const store = tx.objectStore("platforms");
-      const request = value === "present" ? store.count(handle) : value === undefined ? store.get(handle) :
-        value === null ? store.delete(handle) : store.put(value, handle);
-      tx.oncomplete = () => resolve(request.result);
-      tx.onabort = () => reject(tx.error);
-    });
-  } finally { db.close(); }
-}
+const stored = (handle, value) => pinned.stored("platform", handle, value);
 
 async function readFiles(files) {
   const manifest = files instanceof Map ? files.get("abi.json") : undefined;
@@ -47,14 +28,8 @@ async function readFiles(files) {
 
 export async function importPlatform(lock, selection) {
   const pin = readPlatformLock(lock);
-  const files = new Map();
-  for (const file of selection) {
-    const parts = file.webkitRelativePath.split("/");
-    check(parts.length === 2 && parts[1] === file.name && !files.has(file.name) &&
-      (file.name === "abi.json" || guestCrate(file.name)) && files.size <= guestLimit,
-      "Choose one platform folder containing only abi.json and the platform's libraries.");
-    files.set(file.name, file);
-  }
+  const files = pinned.chosenFolder(selection, name => name === "abi.json" || guestCrate(name), guestLimit + 1,
+    "Choose one platform folder containing only abi.json and the platform's libraries.");
   const tree = await readFiles(files);
   await verifyPlatform(pin, tree);
   await stored(pin.handle, tree);
@@ -106,66 +81,14 @@ export async function platformGraph(project, base, log = () => {}) {
   return {graph, inputs};
 }
 
-// This is a local dependency, so choosing or forgetting it never edits the
-// project or asks the user to republish it.
 export function platformPanel(lock, panel, current) {
   const pin = readPlatformLock(lock);
-  const ui = (tag, className, text = "") => {
-    const el = document.createElement(tag);
-    el.className = className;
-    el.textContent = text;
-    return el;
-  };
-  const body = ui("div", "dep-response");
-  const title = ui("summary", "", "Psibase platform · " + pin.handle.slice(0,16) + "…");
   const hint = globalThis.location?.hostname === "127.0.0.1"
     ? "Build checks the local SDK cache automatically. You can also choose this platform folder."
     : "Choose the folder with this Files CID to make the platform available offline.";
-  const status = ui("p", "dep-muted", hint);
-  status.setAttribute("role", "status");
-  const picker = ui("input", "");
-  picker.type = "file";
-  picker.webkitdirectory = true;
-  picker.hidden = true;
-  picker.setAttribute("aria-label", "Psibase platform folder");
-  const actions = ui("div", "dep-bar");
-  const choose = ui("button", "", "Choose platform folder");
-  const forget = ui("button", "", "Remove browser copy");
-  choose.type = forget.type = "button";
-  forget.hidden = true;
-  let busy = false;
-  const present = "Saved in this browser. The build checks the platform against its CID and ABI.";
-  const apply = async (work) => {
-    if (busy || !current()) return;
-    choose.disabled = forget.disabled = busy = true;
-    try { await work(); }
-    catch (e) { status.textContent = e.message; }
-    finally { choose.disabled = forget.disabled = busy = false; }
-  };
-  choose.onclick = () => picker.click();
-  picker.onchange = () => {
-    const files = [...picker.files];
-    picker.value = "";
-    if (files.length) apply(async () => {
-      status.textContent = "Checking the platform files…";
-      await importPlatform(lock, files);
-      status.textContent = present;
-      forget.hidden = false;
-    });
-  };
-  forget.onclick = () => apply(async () => {
-    await stored(pin.handle, null);
-    forget.hidden = true;
-    status.textContent = "Browser copy removed. " + hint;
-  });
-  actions.append(choose, forget, picker);
-  body.append(ui("code", "", pin.handle), status, actions);
-  panel.append(title, body);
-  panel.open = true;
-  apply(async () => {
-    if (await stored(pin.handle, "present")) {
-      forget.hidden = false;
-      status.textContent = present;
-    }
-  });
+  pinned.pinnedPanel("platform", pin.handle, panel, current, {
+    title: "Psibase platform", hint, folder: "Psibase platform folder", choose: "Choose platform folder",
+    present: "Saved in this browser. The build checks the platform against its CID and ABI.",
+    checking: "Checking the platform files…",
+  }, files => importPlatform(lock, files));
 }

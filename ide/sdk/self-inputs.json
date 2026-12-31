@@ -25,6 +25,7 @@
   "layout.mjs",
   "macro-host.mjs",
   "native-profile.mjs",
+  "pinned-folder.mjs",
   "platform-abi.mjs",
   "platform-browser.mjs",
   "platform.mjs",
