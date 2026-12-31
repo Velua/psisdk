@@ -167,20 +167,26 @@ function reactor(project, app, { library, output }, chain) {
       // The case's chain is made as #[psibase::test_case] makes it: the test
       // chain, with TestDefault and the named packages installed. Only the
       // entry point differs: an export a page can call, one case at a time.
+      // As there, a case takes the chain or nothing and returns what it likes.
       const names = ["TestDefault", ...chain.packages].map(n => JSON.stringify(n) + ".to_string()").join(", ");
       next = next.replace(
-        /^([ \t]*)#\[psibase::test_case\(packages\(([^)]*)\)\)\]\s*fn\s+(\w+)\s*\(\s*\w+\s*:\s*psibase::Chain\s*,?\s*\)\s*->\s*Result<\s*\(\)\s*,\s*psibase::Error\s*>\s*\{/gm,
-        (whole, indent, args, name) => {
+        /^([ \t]*)#\[psibase::test_case\(packages\(([^)]*)\)\)\]\s*fn\s+(\w+)\s*\(\s*((?:mut\s+)?\w+\s*:\s*(?:psibase::)?Chain\s*,?\s*)?\)\s*(->[^{;]+)?\{/gm,
+        (whole, indent, args, name, input, output) => {
           if (JSON.stringify(JSON.parse("[" + args + "]")) !== JSON.stringify(chain.packages))
             throw Error("Unexpected test packages in " + path + " · " + name);
           tests.push([file, name]);
           const symbol = JSON.stringify("pside_test:" + file + ":" + name);
-          return indent + '#[export_name=' + symbol + '] pub extern "C" fn __pside_' + name +
-            '() { fn case() -> Result<(), psibase::Error> {' +
-            ' let chain = psibase::Chain::test_chain();' +
-            ' chain.install(&psibase::Chain::test_registry(), &[' + names + '])?;' +
-            ' ' + name + '(chain) }' +
-            ' if let Err(e) = case() { panic!("test {} failed with {:?}", ' + JSON.stringify(name) + ', e); } }\n' +
+          const failed = 'panic!("test {} failed with {:?}", ' + JSON.stringify(name) + ', e)';
+          const made = input
+            ? ' fn create_chain() -> Result<psibase::Chain, psibase::Error> {' +
+              ' let chain = psibase::Chain::test_chain();' +
+              ' chain.install(&psibase::Chain::test_registry(), &[' + names + '])?;' +
+              ' Ok(chain) }' +
+              ' let chain = match create_chain() { Ok(chain) => chain, Err(e) => ' + failed + ' };'
+            : '';
+          const call = name + (input ? '(chain)' : '()');
+          return indent + '#[export_name=' + symbol + '] pub extern "C" fn __pside_' + name + '() {' + made +
+            (output ? ' if let Err(e) = ' + call + ' { ' + failed + '; }' : ' ' + call + ';') + ' }\n' +
             whole.slice(whole.indexOf("fn "));
         },
       );
@@ -233,7 +239,7 @@ export async function compileTests(project, options = {}, log = () => {}) {
   let scratch, workerPlan, rustTests;
   if (spec.rustTests) {
     const { crates, packages, startBlock = 0 } = spec.rustTests;
-    if (spec.worker || artifacts.length || !Array.isArray(crates) || !crates.length ||
+    if (!Array.isArray(crates) || !crates.length ||
         new Set(crates).size !== crates.length || !Array.isArray(packages) ||
         !packages.length || new Set(packages).size !== packages.length ||
         packages.some(n => typeof n !== "string" || !/^[A-Za-z][A-Za-z0-9-]{0,62}$/.test(n)))

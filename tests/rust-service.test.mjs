@@ -59,7 +59,35 @@ test("a clock setting, another project's package and repeated names are rejected
 test("a case's entry makes its chain as the attribute does", async () => {
   const { reactorSource } = await import(pathToFileURL(resolve(editor, "test-compiler.mjs")));
   const text = reactorSource(project(), "issue", suite.rustTests).get("service/src/lib.rs");
-  assert.match(text, /#\[export_name="pside_test:lib\.rs:receives"\] pub extern "C" fn __pside_receives\(\)/);
-  assert.match(text, /let chain = psibase::Chain::test_chain\(\); chain\.install\(&psibase::Chain::test_registry\(\), &\["TestDefault"\.to_string\(\), "Tokens"\.to_string\(\), "Issue"\.to_string\(\)\]\)\?; receives\(chain\)/);
+  assert.match(text, /#\[export_name="pside_test:lib\.rs:receives"\] pub extern "C" fn __pside_receives\(\) \{ fn create_chain\(\) -> Result<psibase::Chain, psibase::Error> \{/);
+  assert.match(text, /let chain = psibase::Chain::test_chain\(\); chain\.install\(&psibase::Chain::test_registry\(\), &\["TestDefault"\.to_string\(\), "Tokens"\.to_string\(\), "Issue"\.to_string\(\)\]\)\?; Ok\(chain\) \}/);
+  assert.match(text, /Err\(e\) => panic!\("test \{\} failed with \{:\?\}", "receives", e\) \}; if let Err\(e\) = receives\(chain\) \{ panic!\("test \{\} failed with \{:\?\}", "receives", e\); \} \}\n/);
   assert.match(text, /\nfn receives\(\n    chain: psibase::Chain,\n\) -> Result<\(\), psibase::Error> \{/);
+});
+test("a case is written as the attribute allows: any return, the chain or nothing", async () => {
+  const { reactorSource } = await import(pathToFileURL(resolve(editor, "test-compiler.mjs")));
+  const mark = '#[psibase::test_case(packages("Tokens", "Issue"))]\n';
+  const src = "type Outcome = Result<(), psibase::Error>;\n" +
+    mark + "fn alias(chain: psibase::Chain) -> Outcome {\n    Ok(())\n}\n" +
+    mark + "fn short(mut chain: Chain) -> Outcome {\n    Ok(())\n}\n" +
+    mark + "fn silent(chain: psibase::Chain) {}\n" +
+    mark + "fn alone() -> Outcome {\n    Ok(())\n}\n";
+  const files = project(src);
+  const roster = JSON.parse(new TextDecoder().decode((await discover(files)).outputs.get("rust-tests/issue.wasm.json")));
+  assert.deepEqual(roster.map(([, n]) => n), ["alias", "short", "silent", "alone"]);
+  const text = reactorSource(files, "issue", suite.rustTests).get("service/src/lib.rs");
+  assert.match(text, /if let Err\(e\) = alias\(chain\) \{ panic!/);
+  assert.match(text, /if let Err\(e\) = short\(chain\) \{ panic!/);
+  assert.match(text, /Err\(e\) => panic!\("test \{\} failed with \{:\?\}", "silent", e\) \}; silent\(chain\); \}\n/);
+  assert.match(text, /fn __pside_alone\(\) \{ if let Err\(e\) = alone\(\) \{ panic!\("test \{\} failed with \{:\?\}", "alone", e\); \} \}\nfn alone\(\) -> Outcome \{/);
+  assert.match(text, /\nfn short\(mut chain: Chain\) -> Outcome \{/);
+});
+test("a project may have chain cases and a test worker of a library", async () => {
+  const files = project(signature, { ...suite, worker: { library: "rules", output: "site/tests.wasm" }, artifacts: ["site/tests.wasm"] });
+  files.set("service/Cargo.toml", encode('[package]\nname = "issue"\nversion = "0.1.0"\n[dependencies]\nrules = { path = "../rules" }\n'));
+  files.set("rules/Cargo.toml", encode('[package]\nname = "rules"\nversion = "0.1.0"\n'));
+  files.set("rules/src/lib.rs", encode("#[test]\nfn adds() {}"));
+  const { outputs } = await discover(files);
+  assert.deepEqual([...outputs.keys()].sort(), ["rust-tests/issue.wasm.json", "site/tests.wasm.json"]);
+  assert.deepEqual(JSON.parse(new TextDecoder().decode(outputs.get("site/tests.wasm.json"))), [["lib.rs", "adds"]]);
 });

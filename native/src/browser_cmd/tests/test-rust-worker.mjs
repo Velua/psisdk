@@ -5,7 +5,8 @@ import { testerGlue } from "./test-chain.mjs";
 
 // One library runs a crate's tests, so the chain they start from is booted
 // once. A failed test leaves its library where it stopped, and the next test
-// opens another. The libraries share one code store.
+// opens another. The libraries share one code store. Each test's result is
+// told as it ends, so a test that never ends costs only what follows it.
 onmessage = async ({ data: { tester, env, files, crates } }) => {
   try {
     const { openLibrary } = await import("data:text/javascript;charset=utf-8," + encodeURIComponent(testerGlue));
@@ -35,6 +36,7 @@ onmessage = async ({ data: { tester, env, files, crates } }) => {
         }
         result.ms = performance.now() - begin;
         results.push(result);
+        postMessage({ done: [ran.length, results.length - 1], result });
       }
       ran.push(results);
     }

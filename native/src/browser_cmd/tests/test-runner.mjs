@@ -112,19 +112,43 @@ async function rustSuites(bundle, { filter, discover, signal, stored, store }) {
     const answer = await new Promise((resolve, reject) => {
       signal.throwIfAborted();
       const worker = new Worker(new URL("./test-rust-worker.mjs", import.meta.url), { type: "module" });
+      let clock;
       const end = (error, result) => {
         worker.terminate();
         clearTimeout(clock);
+        clearTimeout(whole);
         signal.removeEventListener("abort", cancel);
         if (error) reject(error);
         else resolve(result);
       };
       const cancel = () => end(signal.reason);
-      // A crate's first chain test boots a chain.
-      const clock = setTimeout(() => end(Error("Rust tests exceeded 600 seconds.")), 600_000);
+      // What ran is kept. The test that was running is the one that took too
+      // long, and the tests after it did not run.
+      const late = (why) => {
+        let first = true;
+        for (const result of ran.flat()) {
+          if ("ms" in result) continue;
+          result.error = first ? why : "Not run: an earlier test took too long.";
+          result.ms = 0;
+          first = false;
+        }
+        end(null, { ran });
+      };
+      // A test has five minutes: a crate's first chain test boots a chain,
+      // and so does the test after a failed one. The run has fifty.
+      const wait = () => {
+        clearTimeout(clock);
+        clock = setTimeout(() => late("The test exceeded 300 seconds."), 300_000);
+      };
+      const whole = setTimeout(() => late("The Rust tests exceeded 3000 seconds."), 3_000_000);
       signal.addEventListener("abort", cancel, { once: true });
       worker.onerror = (event) => end(Error(event.message || "The Rust test worker stopped."));
-      worker.onmessage = ({ data }) => (data.error ? end(Error(data.error)) : end(null, data));
+      worker.onmessage = ({ data }) => {
+        if (data.error) return end(Error(data.error));
+        if (!data.done) return end(null, data);
+        ran[data.done[0]][data.done[1]] = data.result;
+        wait();
+      };
       const prefix = "rust-tests/files";
       worker.postMessage({
         tester: file("rust-tests/psitestw.wasm"), env: bundle.rustTests.env,
@@ -137,9 +161,10 @@ async function rustSuites(bundle, { filter, discover, signal, stored, store }) {
           module: file(path), tests: tests.map(([src, test]) => "pside_test:" + src + ":" + test),
         })),
       });
+      wait();
     });
     ran = answer.ran;
-    store?.(answer.store);
+    if (answer.store) store?.(answer.store);
   }
   let passed = 0, failed = 0;
   const suites = wanted.map(({ name, tests }, i) => {
