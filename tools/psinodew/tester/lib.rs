@@ -74,10 +74,12 @@ fn new_state() -> HostResult<TesterState> {
         say_to(2, format!("the tester stopped: {panic}\n").as_bytes());
     }));
     logger::set_sink(Box::new(record_line));
-    let _ = psinode_vault::RANDOM.set(|bytes| {
+    fn fill(bytes: &mut [u8]) {
         // SAFETY: `bytes` has that many bytes to write.
         unsafe { random(bytes.as_mut_ptr(), bytes.len() as u32) }
-    });
+    }
+    let _ = psinode_vault::RANDOM.set(fill);
+    let _ = psinode_native::native_functions::RANDOM.set(fill);
     let wasm_cache = WasmCache::new(128, None).map_err(|e| Fail::Std(e.what()))?;
     let shared = Rc::new(Shared {
         wasm_cache,
