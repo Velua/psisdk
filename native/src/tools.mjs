@@ -24,7 +24,10 @@ function add(path,data){
   if(release.has(path))throw Error('Conflicting generated output '+path);
   release.set(path,data);
 }
+let platform;
 const actions={
+  async platformLock(){return (await import('./platform.mjs')).readPlatformLock(input().get("platform.lock"))},
+  async verifyPlatform(pin){platform=await (await import('./platform.mjs')).verifyPlatform(pin,input())},
   async network(args){return (await import('./network-native.mjs')).network(args,input(),send)},
   async agent(args){return (await import('./native-agent.mjs')).run(args,input(),send)},
   async chainTest({script}){
@@ -56,7 +59,7 @@ const actions={
     return {...await releaseIdentity(snapshot),files:await fingerprint(snapshot)};
   },
   async create({account,template}){send(await createProject(account,template))},
-  async unitPlan(){return (await import('./native-units.mjs')).plan(log,send)},
+  async unitPlan(){return (await import('./native-units.mjs')).plan(log,send,platform)},
   async unitLink({debug}){(await import('./native-units.mjs')).link(input(),debug,send)},
   async unitFinish(recipe){await (await import('./native-units.mjs')).finish(input(),recipe,send)},
   async validate(){
@@ -100,7 +103,7 @@ const actions={
     validateCargo(project,manifest,app);
     cargo=profile(manifest);
     tools=await cargoTools();
-    const graph=json(await localInput('sdk/cargo/manifest.json'));
+    const graph=(await import('./platform.mjs')).assemblePlatform(json(await localInput('sdk/cargo/manifest.json')),platform);
     const units=await resolveUnits(project,graph,tools);
     const workspace=graph.files.find(x=>x.path==='/work/Cargo.toml');
     const pkg=tools.manifests([read(await localInput('sdk/cargo/files/'+workspace.sha256))])[0].workspace.package;
@@ -186,9 +189,11 @@ const actions={
       const schema=json(embedded), account=accountName((schema.schema??schema).service);
       if(path.startsWith('server/')&&serviceLayout(path,app.account).account!==account)throw Error('Wrong service identity in '+path);
       const prefix='interfaces/'+account+'/';
-      add(prefix+'service.schema.json',embedded);
-      const docs=release.get('schema/'+account.replace(/\+1$/,'-rpc').replace(/\+255$/,'-validate')+'.docs.json')??release.get(artifact?.schemas+'/service.schema.docs.json');
-      if(docs)add(prefix+'service.docs.json',docs);
+      if(!cargo||!path.startsWith('server/')){
+        add(prefix+'service.schema.json',embedded);
+        const docs=release.get(artifact?.schemas+'/service.schema.docs.json');
+        if(docs)add(prefix+'service.docs.json',docs);
+      }
       const exports=generateBindings(embedded,{vectors:true,bindings:account===app.account?project.get('bindings.json'):undefined});
       for(const [name,data] of exports)add(prefix+name,data);
       add(prefix+'interface.json',pack({format:1,account,module:path,wasm:modules[path],schema:await sha(embedded),bindings:await fingerprint(exports)}));

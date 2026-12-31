@@ -77,6 +77,7 @@ for (const profile of ["web", "rust", "cpp", "cargo"]) {
       "sdk/cpp/fs.mjs",
       "sdk/cpp/wasi.mjs",
       "native-profile.mjs",
+      "platform.mjs", "platform-abi.mjs", "platform-browser.mjs",
       "cargo-driver.mjs",
       "rust.mjs",
       "build-jobs.mjs",

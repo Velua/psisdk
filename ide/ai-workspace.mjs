@@ -212,7 +212,7 @@ export async function workspaceIndex(network = "", signal, project = new Map()) 
         files = await exampleSource(meta);
         if (readToml(files.get("app.toml")).account !== id)
           throw Error("Snapshot account mismatch.");
-        source = meta.source
+        source = meta.source?.repository && meta.source.commit
           ? meta.source.repository + "@" + meta.source.commit + " · SDK snapshot, live revision unconfirmed"
           : "SDK source for listed @" + id + " · live revision unconfirmed";
       }

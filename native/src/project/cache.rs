@@ -24,7 +24,7 @@ type Entries = BTreeMap<String, String>;
 type Index = BTreeMap<String, Entries>;
 pub(super) type Plan = Vec<(String, String)>;
 
-fn root() -> Result<PathBuf> {
+pub(crate) fn root() -> Result<PathBuf> {
     if let Some(dir) = env::var_os("PSIDK_DEPENDENCY_CACHE") {
         let dir = PathBuf::from(dir);
         ensure!(

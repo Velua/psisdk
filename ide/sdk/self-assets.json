@@ -53,8 +53,8 @@
     ],
     [
       "sdk/cargo-inputs.json",
-      2697,
-      "670e14f020c4b86a382baf0885bf06e6817eb9039229e4e900920068ea1efbe5"
+      2763,
+      "7c1d8be90e65458c3bfc7d1972b1dfb694a6ec0c497a891f38f12158b1f8cd01"
     ],
     [
       "sdk/cargo/clang.sha256",
@@ -205,11 +205,6 @@
       "sdk/cargo/files/1a75a0f8764f4313ce92edff6baf53704326037ba315320bec9a8c8762445016",
       687760,
       "1a75a0f8764f4313ce92edff6baf53704326037ba315320bec9a8c8762445016"
-    ],
-    [
-      "sdk/cargo/files/1a828c2825d06d799c52a845110699b2211605905615146020db94439d32ffcf",
-      91860,
-      "1a828c2825d06d799c52a845110699b2211605905615146020db94439d32ffcf"
     ],
     [
       "sdk/cargo/files/1d7a643501538535edc37a4563036b72fd325a86108c1d8da57e556d1cf0a5d2",
@@ -512,11 +507,6 @@
       "52b62ca1ad380d83f018140652b9cc2227af0632228c3afa6f62e23d2de2ec58"
     ],
     [
-      "sdk/cargo/files/52d4cf6c85e8882ef256b5f5a607fb3aad05d3db10ea49a49e2edc4cad4dae47",
-      12842396,
-      "52d4cf6c85e8882ef256b5f5a607fb3aad05d3db10ea49a49e2edc4cad4dae47"
-    ],
-    [
       "sdk/cargo/files/532f4a61cbdabf7c886d3776d4404af1becfea4badbb5698b893a491f311d168",
       35752,
       "532f4a61cbdabf7c886d3776d4404af1becfea4badbb5698b893a491f311d168"
@@ -527,11 +517,6 @@
       "538a7ca56d40998a4b8770b2c595b6ff19606c566bb258518322c4fb69ae98d2"
     ],
     [
-      "sdk/cargo/files/54963c39700b7467012f6b12a5881020c16ad101b5158f9f93ca033bd5a330cc",
-      83494,
-      "54963c39700b7467012f6b12a5881020c16ad101b5158f9f93ca033bd5a330cc"
-    ],
-    [
       "sdk/cargo/files/5546a068c7ea360d880b04beddeda15fc35dfaf699c91605af74f0340a76188c",
       60300,
       "5546a068c7ea360d880b04beddeda15fc35dfaf699c91605af74f0340a76188c"
@@ -540,11 +525,6 @@
       "sdk/cargo/files/58a9c79739e9dec2b2d8951651099ae59fba4633596113889129319343a1c079",
       581246,
       "58a9c79739e9dec2b2d8951651099ae59fba4633596113889129319343a1c079"
-    ],
-    [
-      "sdk/cargo/files/5937c323d1e264c1feb4891a412ed7ad7d9d42b19994f95bbf72592e0068121e",
-      91476164,
-      "5937c323d1e264c1feb4891a412ed7ad7d9d42b19994f95bbf72592e0068121e"
     ],
     [
       "sdk/cargo/files/5a1c18d9e63a54538b2cd085529c79fadfe87521bc0ac9e3d47edbff6c48c1f9",
@@ -682,11 +662,6 @@
       "6de204effba28fca0da7e2e787c52c30e748e4aab378a33a049c0c745949e478"
     ],
     [
-      "sdk/cargo/files/6e7d65d75bd95b252af8a909061c9a32c564fa7dcc07f4d2be91e611f2e5da18",
-      838622,
-      "6e7d65d75bd95b252af8a909061c9a32c564fa7dcc07f4d2be91e611f2e5da18"
-    ],
-    [
       "sdk/cargo/files/6ed604961b23381f21a3494423c38d9406b93d72e095f67ab785a1e4b03cc818",
       101508,
       "6ed604961b23381f21a3494423c38d9406b93d72e095f67ab785a1e4b03cc818"
@@ -777,11 +752,6 @@
       "7b64102c619e2ce38ef46fb095f936c1578c7059796e83487066aeeeb3588a23"
     ],
     [
-      "sdk/cargo/files/7c502899ea4d69ba55b194429d1c8c08297ac7e0cb5b78c912d59cde67f38445",
-      16397664,
-      "7c502899ea4d69ba55b194429d1c8c08297ac7e0cb5b78c912d59cde67f38445"
-    ],
-    [
       "sdk/cargo/files/7c8a57e0f0a5baa5fd966532aab79ce033b0095a23b44b017d48e75d43f27c70",
       52924,
       "7c8a57e0f0a5baa5fd966532aab79ce033b0095a23b44b017d48e75d43f27c70"
@@ -800,11 +770,6 @@
       "sdk/cargo/files/7d1e7d582ecd2739472909c0273716d526c98a01914daf6deb479a11d8d8adbc",
       208810,
       "7d1e7d582ecd2739472909c0273716d526c98a01914daf6deb479a11d8d8adbc"
-    ],
-    [
-      "sdk/cargo/files/7ea1172f247b7cac3dcd7242b3ec2ba3cfc00e500b087ba43740004b56ca2f01",
-      3544,
-      "7ea1172f247b7cac3dcd7242b3ec2ba3cfc00e500b087ba43740004b56ca2f01"
     ],
     [
       "sdk/cargo/files/7f1d134dcdd036a9d17a659efa6dc23722b0963a1f4ae41b5631335253031a4c",
@@ -1302,11 +1267,6 @@
       "d835c76906732e261b3f4e8b2b8abe5edb17f3eb833baa90dec974c87b0b56e9"
     ],
     [
-      "sdk/cargo/files/d9324c32d31a952e82e5bb862ce1f9518d95ba13b6618736962eb2f0af1c3ae1",
-      2356506,
-      "d9324c32d31a952e82e5bb862ce1f9518d95ba13b6618736962eb2f0af1c3ae1"
-    ],
-    [
       "sdk/cargo/files/d944d56cd39189c45e8d16d088c2788eae65908b8e4185e590969d141baa41a9",
       14320,
       "d944d56cd39189c45e8d16d088c2788eae65908b8e4185e590969d141baa41a9"
@@ -1330,11 +1290,6 @@
       "sdk/cargo/files/daef53127a535e7389528313b272f5f2b5f105ab3a3770373705ee60f9af251e",
       2944,
       "daef53127a535e7389528313b272f5f2b5f105ab3a3770373705ee60f9af251e"
-    ],
-    [
-      "sdk/cargo/files/db2e2d4ccc5b2b7e7dcf095b33ce4b8ebbf384747d81a5b4ddefd5b00c4eeff7",
-      61334,
-      "db2e2d4ccc5b2b7e7dcf095b33ce4b8ebbf384747d81a5b4ddefd5b00c4eeff7"
     ],
     [
       "sdk/cargo/files/dbe0df9d5adbdde6a56465df695a6b94daa5c2ceb27b3d2da0c3df8a778a96a8",
@@ -1432,11 +1387,6 @@
       "ebbd3938f1df0f20ec29405464da37c2ac7d9551049252f0fff259f29c966675"
     ],
     [
-      "sdk/cargo/files/ebcfac4da6255038ae7e684ad4f9b9b4c994c8e99fe186b2f95568869aa4a5bd",
-      2132415,
-      "ebcfac4da6255038ae7e684ad4f9b9b4c994c8e99fe186b2f95568869aa4a5bd"
-    ],
-    [
       "sdk/cargo/files/ebd9403e380eec2df9c72a5555ef9b8927643939f805ed112e357621e2a09f73",
       115962,
       "ebd9403e380eec2df9c72a5555ef9b8927643939f805ed112e357621e2a09f73"
@@ -1517,11 +1467,6 @@
       "feac550df172918bd8974d4ff1a9211a8468e17e0b77de2b62103c4ca4e56572"
     ],
     [
-      "sdk/cargo/files/fee536598b843d51d5a0107a1ff26a2606f30a821e36d6976af4e497aa87a5d5",
-      3483399,
-      "fee536598b843d51d5a0107a1ff26a2606f30a821e36d6976af4e497aa87a5d5"
-    ],
-    [
       "sdk/cargo/files/ff0ae366b522a2ec8f5f6f214380d5937556cb0952ab9a03220054521b8b833f",
       2123868,
       "ff0ae366b522a2ec8f5f6f214380d5937556cb0952ab9a03220054521b8b833f"
@@ -1533,8 +1478,8 @@
     ],
     [
       "sdk/cargo/manifest.json",
-      54769,
-      "ef09385449a4f2ba239d9566f6eed607e78350ea36c42a5ab874989f804fc67a"
+      52308,
+      "478ecb0ca9d82249257ff38a2af77b1ca02e4f67831e3dd196ed6e2c04fbd4f9"
     ],
     [
       "sdk/cargo/polyfill.wasm",
@@ -1543,8 +1488,8 @@
     ],
     [
       "sdk/cargo/prefetch.json",
-      14283,
-      "812071b5ae74d85ac4da389ab73e56fc4491235a4ec1745a6cd126c0bcf1f273"
+      13513,
+      "272e19e693371868f7d77a120065ca2447ce65ed9f953a3f118951d3edcdba18"
     ],
     [
       "sdk/cargo/psidk.json",
@@ -1918,8 +1863,8 @@
     ],
     [
       "sdk/self-inputs.json",
-      3000,
-      "aa68c677b4c185bd8cdc03c0d5d4837f0575624d5551418b50726d998212272d"
+      3066,
+      "5ffc5bd7b49d3198786a50dfee76c333d6fe0158b595c7277c84c794ce27a1e6"
     ],
     [
       "sdk/store/style.mjs",

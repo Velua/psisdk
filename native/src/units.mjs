@@ -30,8 +30,8 @@ export async function validate(files){
   const providers=files.has("dependencies.lock") ? JSON.parse(decode(files.get("dependencies.lock"))).packages ?? {} : {};
   return {account,providers,shipsSdk:!!hostedUI(source,app)?.sdk,profile:'units',sdk,locked:true,copied,prebuilt:[],opaque:[]};
 }
-export async function plan(log,send){
-  graph=await read('sdk/cargo/manifest.json');
+export async function plan(log,send,platform){
+  graph=(await import('./platform.mjs')).assemblePlatform(await read('sdk/cargo/manifest.json'),platform);
   await validateUnitInterfaces(source);
   const units=unitPlan(source,graph);
   const {app,manifest}=projectPlan(source);

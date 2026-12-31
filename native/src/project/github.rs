@@ -47,13 +47,19 @@ impl Request {
         let rev = &self.revision;
         if let Some(path) = &self.path {
             let mut parts = path.split('/');
+            let folder = match (parts.next(), parts.next()) {
+                (Some("deps" | "inputs" | "libraries"), Some(id)) => {
+                    clean(id, b"-_+") && id.len() <= 63
+                }
+                (Some("ui"), Some("vendor" | "common" | "psio" | "shared"))
+                | (Some("tests"), Some("vendor" | "psio"))
+                | (Some("rust"), Some("vectors")) => true,
+                _ => false,
+            };
             ensure!(
                 path.len() <= 512
                     && self.limit <= 64 << 20
-                    && matches!(parts.next(), Some("deps" | "inputs" | "libraries"))
-                    && parts
-                        .next()
-                        .is_some_and(|s| clean(s, b"-_+") && s.len() <= 63)
+                    && folder
                     && parts.clone().next().is_some()
                     && parts.all(|s| clean(s, b"-_+.,@")),
                 "Invalid public GitHub export path"
@@ -167,6 +173,17 @@ mod tests {
                 .starts_with("https://raw.githubusercontent.com/publisher/example/")
         );
         for path in [
+            "ui/vendor/react.js",
+            "tests/psio/name.ts",
+            "rust/vectors/data.bin",
+        ] {
+            req.path = Some(path.into());
+            assert!(req.url().is_ok());
+        }
+        for path in [
+            "ui/src/app.ts",
+            "tests/fixtures/chain.json",
+            "rust/auth/src/lib.rs",
             "deps/producer/../token",
             "deps/producer/a?b",
             "deps/producer/%2f",

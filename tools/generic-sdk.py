@@ -4,6 +4,11 @@
 Use the old pin only for the one-way extraction of compiler inputs. Never rely on
 the SDK being compiled to authenticate itself. A partial donor can be completed
 by passing --cpp with an installation containing the three missing C++ assets.
+
+With --prior COMMIT the input is an installation of that commit's own SDK, which
+is generic already: nothing is split or extracted a second time, and the only
+libraries that leave are those of PLATFORM_CRATES still in it. Write
+ide/platform-abi.mjs with tools/platform-abi.mjs first.
 """
 import argparse
 import concurrent.futures
@@ -19,7 +24,7 @@ from pack_units import (REPO, BLOBS, COMPILER, EXTRA, GRAPH, INPUTS, LOCK, canon
                         digest, fingerprint, location, pretty, read, require)
 from split_headers import split
 
-PRIOR = 'fb32253178f147aba56d58278e5bc60442ff6ece'
+PRIOR = "14f6bc0ded6bf4e358152d55027f3ff4b67a6823"
 APP_CRATES = set('''client_picture nft_client_api tokens_client_api ai_client_api
  appstore_client_api git_client_api github_client_api ipfs ipfs_client_api ipfs_core
  profiles profiles_core r_ipfs tickets_core xfiles_client_api'''.split())
@@ -32,11 +37,23 @@ EMPTY = {'sdk/interfaces.json':{}, 'sdk/live-interfaces.json':{}, 'examples/inde
          'sdk/accounts.json':{'version':1,'accounts':{},'aliases':{}},
          'sdk/client-api.json':{'format':1,'accounts':{}}}
 PROVIDERS = {'provider-cid.mjs','provider-packages.mjs','provider-cache.mjs'}
+PLATFORM = {'platform.mjs','platform-abi.mjs','platform-browser.mjs'}
+# The SDK holds no library of Psibase: a platform supplies each of these,
+# built from one Psibase commit (ide/platform.mjs).
+PLATFORM_CRATES = set('''psibase psibase_service psibase_names psibase_code psibase_checker_list
+ psibase_macros psibase_macros_derive psibase_client_plugin psio psio_macros psio_pql_macros'''.split())
+# What an installation of the first generic SDK (PRIOR's successor) had already given up.
+FIRST_GUESTS = {'psibase', 'psibase_service'}
+RECUT = False
 INVENTORY = 'network/sdk/unit-inventory.json'
 
 
 def baseline(name):
     return json.loads(subprocess.check_output(['git','show',PRIOR+':'+name],cwd=REPO))
+
+
+def crate_of(path):
+    return Path(path).name.removeprefix('lib').split('-')[0].split('.')[0]
 
 
 def put(root, name, data):
@@ -45,27 +62,15 @@ def put(root, name, data):
     out.write_bytes(data)
 
 
-def guest_inputs(root):
-    if root is None:
-        return {}
-    recipe = json.loads(read(REPO/'tools', 'guest-platform.json'))
-    artifacts = {}
-    for spec in recipe['crates'].values():
-        name = spec['filename']
-        data = read(root,name)
-        require(len(data)==spec['size'] and digest(data)==spec['sha256'],
-                'Guest library differs from the reviewed pin '+name)
-        artifacts['/deps/'+name] = data
-    return artifacts
-
-
-def graph_inputs(load, guest):
+def graph_inputs(load):
     graph = json.loads(load(GRAPH))
-    del graph['packageManifestSha256'],graph['crates']
+    for field in ('packageManifestSha256','crates'):
+        require(RECUT or field in graph,'Unexpected dependency graph')
+        graph.pop(field,None)
     for field in ('bindings','libraryProfiles'):
-        for app in APP_CRATES:
+        for app in APP_CRATES | PLATFORM_CRATES:
             graph.get(field,{}).pop(app,None)
-    files, blobs, replaced = [], {}, {}
+    files, blobs, removed = [], {}, set()
     for spec in graph['files']:
         path = spec['path']
         if path.startswith('/work/'):
@@ -77,25 +82,24 @@ def graph_inputs(load, guest):
             spec = dict(path=path,sha256=digest(data),size=len(data))
         else:
             require(path.startswith(('/deps/', '/sysroot/')), 'Unclassified dependency '+path)
-            crate = Path(path).name.removeprefix('lib').split('-')[0].split('.')[0]
+            crate = crate_of(path)
             if crate in APP_CRATES:
                 continue
-            if path in guest:
-                data = guest[path]
-                replaced[spec['sha256']] = digest(data)
-                spec = dict(path=path,sha256=replaced[spec['sha256']],size=len(data))
-            else:
-                data = load(BLOBS+spec['sha256'])
+            if crate in PLATFORM_CRATES:
+                removed.add(crate)
+                continue
+            data = load(BLOBS+spec['sha256'])
         require(digest(data)==spec['sha256'] and len(data)==spec['size'],'Invalid prepared library '+path)
         files.append(spec)
         blobs[BLOBS+spec['sha256']] = data
     graph['files']=files
     require('workspace' in graph,'No platform workspace')
-    require(len(replaced)==len(guest),'Guest library missing in the input graph')
-    return pretty(graph), blobs, replaced
+    require(removed == (PLATFORM_CRATES - FIRST_GUESTS if RECUT else PLATFORM_CRATES),
+            'Unexpected platform library set')
+    return pretty(graph), blobs
 
 
-def materialize(base, cpp, kit, guest):
+def materialize(base, cpp, kit):
     pins = baseline('native/ide-hashes.json')
     unitpins = baseline('native/units.json')
     donor = base/'profiles'/unitpins['archive']['sha256']/'ide/units'
@@ -120,11 +124,11 @@ def materialize(base, cpp, kit, guest):
             if p.is_file():
                 key = p.relative_to(base).as_posix()
                 put(kit,key,read(base,key))
-    graph,blobs,replaced = graph_inputs(load,guest)
+    graph,blobs = graph_inputs(load)
     for name,data in blobs.items():
         put(ide,name,data)
-    runtime = {n for n in ('provider-github.mjs',) if (REPO/'ide'/n).is_file()}
-    for key in sorted(pins.keys() | PROVIDERS | runtime):
+    runtime = {n for n in ('provider-github.mjs','ai-audit.mjs','audit-project.mjs','audit-worker.mjs') if (REPO/'ide'/n).is_file()}
+    for key in sorted(pins.keys() | PROVIDERS | PLATFORM | runtime):
         if key in EMPTY:
             data = pretty(EMPTY[key])
         elif key.startswith(("templates/cpp","templates/rust","templates/react")):
@@ -133,14 +137,14 @@ def materialize(base, cpp, kit, guest):
             data = read(REPO/'ide',key)
         elif key in REMOVE or key.startswith(('prepare-',BLOBS,'sdk/unit-assets/','templates/','examples/','test/','pass-tools/')):
             continue
-        elif key == 'sdk/cpp/service.pack':
+        elif key == 'sdk/cpp/service.pack' and not RECUT:
             data = split(load(key))
             print('service.pack',digest(data),flush=True)
         elif key == GRAPH:
             data = graph
         elif key == 'sdk/cargo/prefetch.json':
             workspace = next(f['sha256'] for f in json.loads(graph)['files'] if f['path']=='/work/Cargo.toml')
-            hints = {replaced.get(n,n) for n in json.loads(load(key))}
+            hints = {n for n in json.loads(load(key))}
             data = pretty(sorted({n for n in hints if BLOBS+n in blobs} | {workspace}))
         elif '/' not in key and key.endswith('.mjs') and (REPO/'native/src/browser_cmd/tests'/key).is_file():
             data = read(REPO/'native/src/browser_cmd/tests',key)
@@ -168,9 +172,9 @@ def materialize(base, cpp, kit, guest):
     check_platform(ide)
     subprocess.run(['node','source-setup.mjs','--check'],cwd=ide,check=True)
     unit = kit.parent/'profile/ide/units'
-    graph,blobs,_ = graph_inputs(lambda path:load(path,True),guest)
+    graph,blobs = graph_inputs(lambda path:load(path,True))
     local_names = json.loads(load(INPUTS,True))
-    names = sorted({n for n in local_names if n not in REMOVE and n not in EMPTY and not n.startswith('sdk/unit-assets/')} | PROVIDERS)
+    names = sorted({n for n in local_names if n not in REMOVE and n not in EMPTY and not n.startswith('sdk/unit-assets/')} | PROVIDERS | PLATFORM)
     paths = {location(n) for n in names} | EXTRA | {COMPILER,INPUTS} | blobs.keys()
     hashes,aliases = {},{}
 
@@ -213,6 +217,7 @@ def materialize(base, cpp, kit, guest):
     save(LOCK,pretty(lock))
     meta = dict(format=1,profile=lock['profile'],sdk=lock['sdk'],files=hashes,aliases=aliases)
     save(INVENTORY,pretty(meta,sort=True))
+    subprocess.run(["node",REPO/"tools/check-platform.mjs",ide,unit],check=True)
     return indexes,meta,lock
 
 
@@ -223,8 +228,7 @@ def stage(cfg):
     kit = dest/'kit'
     pins = dest/'pins'
     (pins/'native').mkdir(parents=True)
-    guest = guest_inputs(cfg.guest)
-    indexes,meta,lock = materialize(cfg.input, cfg.cpp or cfg.input, kit, guest)
+    indexes,meta,lock = materialize(cfg.input, cfg.cpp or cfg.input, kit)
     write_json(pins/'native/ide-hashes.json',indexes)
     settings = baseline('inputs.json')
     for key in settings['profiles']:
@@ -271,10 +275,9 @@ def stage(cfg):
     (dest/'profile').rename(kit/'profiles'/meta['archive']['sha256'])
     put(kit,'.psidk-profile',b'all')
     records = baseline('tools/base-bindings.json')
-    for path,data in guest.items():
-        item = records[Path(path).name]
-        item['sha256'] = digest(data)
-        item['compilerRecord'] = 'guest-platform.json:'+item['package'].replace('-','_')
+    for name in list(records):
+        if crate_of(name) in PLATFORM_CRATES:
+            del records[name]
     put(pins,'tools/base-bindings.json',pretty(records))
     if cfg.write_pins:
         put(REPO,'tools/base-bindings.json',read(pins,'tools/base-bindings.json'))
@@ -301,8 +304,12 @@ if __name__ == '__main__':
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--input',required=True,type=Path)
     p.add_argument('--cpp',type=Path)
-    p.add_argument('--guest',type=Path,help='Reviewed stripped guest libraries from prepare-guest.mjs')
     p.add_argument('--out',required=True,type=Path)
     p.add_argument('--reuse',type=Path,help='Trusted previous output for unchanged Rust/C++ archives')
     p.add_argument('--write-pins',action='store_true')
-    stage(p.parse_args())
+    p.add_argument('--prior',help='the input is an installation of this commit of this repository')
+    cfg=p.parse_args()
+    if cfg.prior:
+        PRIOR = subprocess.check_output(['git','rev-parse','--verify',cfg.prior+'^{commit}'],cwd=REPO,text=True).strip()
+        RECUT = True
+    stage(cfg)

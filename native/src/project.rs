@@ -1,6 +1,6 @@
 //! Read-only review and immutable dependency snapshots.
 mod cache;
-pub(crate) use cache::{hydrate, resolve};
+pub(crate) use cache::{hydrate, resolve, root as cache_root};
 mod github;
 use crate::{
     Options,
@@ -156,6 +156,12 @@ pub fn run(ide: &Path, command: &str, words: &[String]) -> Result<()> {
         let pins = cache::plan(&mut Vm::new(ide)?, &input, source.is_none(), &mut cached)?;
         input.append(&mut cached);
         if let Some(base) = source {
+            if let Some(lock) = input
+                .get("project/platform.lock")
+                .or_else(|| input.get("project/source/platform.lock"))
+            {
+                crate::platform::install(ide, lock.clone(), Some(base))?;
+            }
             read_packages(&pins, base, &mut input)?;
         }
     }
@@ -216,17 +222,26 @@ fn audit(ide: &Path, words: &[String]) -> Result<()> {
     let mut end = false;
     let mut paths = vec![];
     let mut read = true;
+    let mut release = false;
     for arg in words {
         if end || !arg.starts_with('-') {
             paths.push(arg.as_str())
         } else if arg == "--" {
             end = true
+        } else if arg == "--release" {
+            release = true;
         } else if !matches!(arg.as_str(), "--json" | "--migrate-deployed") {
             read = false
         }
     }
     let result = (|| -> Result<Value> {
-        let source = if read && paths.len() <= 1 {
+        let source = if release {
+            if read && paths.len() == 1 {
+                files::read_bundle(Path::new(paths[0]))?
+            } else {
+                Tree::new()
+            }
+        } else if read && paths.len() <= 1 {
             hydrate(
                 ide,
                 files::read_source(Path::new(paths.first().copied().unwrap_or(".")))?,

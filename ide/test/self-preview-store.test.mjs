@@ -64,18 +64,18 @@ test("App Store rejects missing and over-budget web exports before starting a wo
   assert.throws(launch,/exceeds 8 MiB/);
 });
 
-test("a thin App Store archive resolves only the pinned web package, independent of the draft", t => {
+test("a thin App Store archive resolves only the pinned web modules, independent of the draft", t => {
   const original=globalThis.Worker;
   t.after(()=>{if(original===undefined)delete globalThis.Worker;else globalThis.Worker=original;});
   const {project,result}=fixture();
   const pin={handle:"bafybeiae5l2f3vt7c47mnjpl44e7u62mik4me7cdnlnt6yz5ufxp2l3ayi",publisher:"appstore"};
   for(const [name,data] of project)if(!name.startsWith("inputs/"))result.files.set("source/"+name,data);
-  result.files.set("source/dependencies.lock",text(JSON.stringify({format:1,packages:{"inputs/web":pin,"inputs/simulator":{}}})));
+  result.files.set("source/dependencies.lock",text(JSON.stringify({format:1,packages:{"inputs/web":pin,"ui/common":pin,"inputs/simulator":{}}})));
   let request;
   globalThis.Worker=class {postMessage(msg){request=msg;}terminate(){}};
   const stop=selfPreview({setAttribute(){}},result,"appstore",null,assert.fail,project);
   try {
-    assert.deepEqual(request.webPin,pin);
+    assert.deepEqual(request.webPins,{"inputs/web":pin,"ui/common":pin});
     assert.deepEqual([...request.source.keys()].sort(),["ui/index.html","ui/src/store.tsx"]);
   } finally {stop();}
 });

@@ -296,6 +296,7 @@ fn build_once(ide: &Path, tree: Tree, clean: bool) -> Result<(Value, Tree)> {
     let mode = crate::profile::Profile::choose(None, None)?;
     let tree = crate::project::hydrate(ide, tree)?;
     let mut vm = Vm::for_project(ide, units)?;
+    let platform_lock = tree.get("platform.lock").cloned();
     let (meta, _) = vm.call("validate", Value::Null, tree)?;
     let profile = meta["profile"].as_str().context("Missing SDK profile")?;
     ensure!(
@@ -313,7 +314,9 @@ fn build_once(ide: &Path, tree: Tree, clean: bool) -> Result<(Value, Tree)> {
         arg: None,
     }
     .jobs()?;
+    let platform = crate::platform::load(&mut vm, profile, platform_lock)?;
     let builder = build::Builder {
+        platform: platform.as_ref(),
         ide,
         jobs,
         host: host::Host::new(ide, Some(&root))?,

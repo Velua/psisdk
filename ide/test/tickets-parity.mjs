@@ -7,7 +7,6 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 const serviceFiles = ["tickets","tickets-query","tickets-validate"];
 const schemaPaths = [
-  "client-plugin/api/schema.bin", "client-plugin/api/schema.graphql",
   "client-plugin/api/node.bin", "schema/node.graphql", "schema/schema.bin",
   "schema/schema.graphql", "schema/tickets.ui-events.json",
   ...serviceFiles.map((stem) => "server/" + stem + ".schema.json"),

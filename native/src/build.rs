@@ -53,11 +53,20 @@ fn output(path: &Path) -> Result<Vec<u8>> {
 }
 pub struct Builder<'a> {
     pub ide: &'a Path,
+    pub platform: Option<&'a crate::platform::Platform>,
     pub host: Host,
     pub jobs: usize,
     pub cache: Option<PathBuf>,
 }
 impl Builder<'_> {
+    fn mount_platform(&self, dir: &Path) -> Result<()> {
+        for (name, bytes) in self.platform.context("Missing verified platform")?.libs() {
+            let path = format!("deps/{name}");
+            ensure!(!dir.join(&path).try_exists()?, "Platform mount collision");
+            write(dir, &path, bytes)?;
+        }
+        Ok(())
+    }
     fn cached(
         &self,
         label: &str,
@@ -69,6 +78,10 @@ impl Builder<'_> {
         };
         let mut h = Sha256::new();
         h.update(b"psidk-project-v2");
+        if let Some(p) = self.platform {
+            h.update(b"/platform-v1/");
+            h.update(p.handle.as_bytes())
+        }
         // The profile inventories include compiler bytes and recipes. UI,
         // documentation and unrelated starter edits do not invalidate them.
         h.update(include_bytes!("../../inputs.json"));
@@ -458,6 +471,7 @@ impl Builder<'_> {
             let bytes = sdk_read(self.ide, &format!("sdk/cargo/files/{key}"))?;
             write(dir, name, &bytes)?;
         }
+        self.mount_platform(dir)?;
         let name = format!("{}{}", account[..1].to_uppercase(), &account[1..]);
         let folder = dir.join("work").join(&name);
         for (p, bytes) in &project {
@@ -676,7 +690,6 @@ mod units;
 
 #[path = "unit_cpp.rs"]
 mod unit_cpp;
-
 
 // Clear only completed compiler objects. Do not touch JIT caches, temporary
 // files of concurrent jobs, or other entries in the user-selected directory.

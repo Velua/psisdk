@@ -1,7 +1,11 @@
 #!/bin/sh
-# Run on an installed units kit with a clean checkout of gofractally/devstore.
+# Run on an installed units kit with a clean checkout of gofractally/devstore
+# at this commit, whose pside.lock names the SDK under test. The file counts
+# below are of its release with that SDK: update them together.
+devstore=0818d2d79764bfceb169263eaf761b9046b30e7d
 set -eu
 test "$#" = 3 || { echo 'usage: native-units.sh /absolute/path/to/psidk DEVSTORE NEW_DIRECTORY' >&2; exit 2; }
+test "$(git -C "$2" rev-parse HEAD)" = "$devstore" || { echo "native-units.sh: $2 is not at Dev Store commit $devstore" >&2; exit 2; }
 exe=$1
 mkdir "$3"
 out=$(cd "$3" && pwd -P)
@@ -34,8 +38,8 @@ cmp "$out/app/app.toml" "$out/release/source/app.toml"
 test -s "$out/release/psibase.json"
 run verify "$out/release.zip" --report json >"$out/report.json" 2>"$out/verify.log"
 grep -q '"status": "verified"' "$out/report.json"
-grep -q '"matched": 13' "$out/report.json"
-grep -q '"generated": 11' "$out/report.json"
+grep -q '"matched": 18' "$out/report.json"
+grep -q '"generated": 15' "$out/report.json"
 if grep -q 'Cache  Hit' "$out/verify.log"; then exit 1; fi
 printf x >>"$out/release/server/devstore.wasm"
 if run verify "$out/release" --report json >"$out/changed.json" 2>"$out/changed.log"; then exit 1; fi

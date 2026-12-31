@@ -1,4 +1,4 @@
-//! Only developer-selected network reads use clpsi. Compiler inputs and agent
+//! Only developer-selected network reads use psicl. Compiler inputs and agent
 //! tools never choose a session or launch a sign-in program.
 use super::{Public, account_name, bounded, origin_url};
 use crate::Options;
@@ -6,7 +6,9 @@ use anyhow::{Context, Result, ensure};
 use reqwest::Url;
 use serde::Deserialize;
 use std::{
-    env, fs,
+    env,
+    ffi::{OsStr, OsString},
+    fs,
     io::{self, IsTerminal, Write},
     os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt},
     path::{Path, PathBuf},
@@ -25,28 +27,38 @@ struct Session {
 }
 
 fn home() -> Result<PathBuf> {
-    env::var_os("CLPSI_HOME")
+    session_home(|name| env::var_os(name))
+}
+
+fn session_home(get: impl Fn(&str) -> Option<OsString>) -> Result<PathBuf> {
+    // A script targeting a separate legacy home must never fall through
+    // to the user's default psicl account.
+    ensure!(
+        get("CLPSI_HOME").is_none(),
+        "Rename CLPSI_HOME to PSICL_HOME or unset it before using psicl"
+    );
+    get("PSICL_HOME")
         .map(PathBuf::from)
-        .or_else(|| env::var_os("HOME").map(|v| PathBuf::from(v).join(".clpsi")))
-        .context("Set HOME or CLPSI_HOME")
+        .or_else(|| get("HOME").map(|v| PathBuf::from(v).join(".psicl")))
+        .context("Set HOME or PSICL_HOME")
 }
 
 fn private(meta: &fs::Metadata) -> Result<()> {
     ensure!(
         meta.uid() == rustix::process::geteuid().as_raw() && meta.mode() & 0o077 == 0,
-        "clpsi session and its directories must be private to this user"
+        "psicl session and its directories must be private to this user"
     );
     Ok(())
 }
 
 fn load(dir: &Path, name: &str) -> Result<Option<Session>> {
-    ensure!(dir.is_absolute(), "Expected an absolute clpsi home");
+    ensure!(dir.is_absolute(), "Expected an absolute psicl home");
     let dir_meta = match fs::symlink_metadata(dir) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
         other => other?,
     };
     private(&dir_meta)?;
-    ensure!(dir_meta.is_dir(), "Expected a private clpsi directory");
+    ensure!(dir_meta.is_dir(), "Expected a private psicl directory");
     let file = match fs::OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
@@ -59,11 +71,11 @@ fn load(dir: &Path, name: &str) -> Result<Option<Session>> {
     private(&meta)?;
     ensure!(
         meta.is_file() && meta.nlink() == 1,
-        "Expected a private clpsi session file"
+        "Expected a private psicl session file"
     );
     serde_json::from_slice(&bounded(file, 64 << 10)?)
         .map(Some)
-        .context("Invalid clpsi session")
+        .context("Invalid psicl session")
 }
 
 // The primary record wins, even when signed out. Only an explicit origin
@@ -114,20 +126,18 @@ fn ask(prompt: &str) -> Result<String> {
     Ok(answer.trim().to_owned())
 }
 
-fn clpsi() -> Result<PathBuf> {
-    let sibling = env::current_exe()?.with_file_name("clpsi");
-    let path = env::var_os("PATH").unwrap_or_default();
-    std::iter::once(sibling)
+fn find_psicl(exe: &Path, path: &OsStr) -> Result<PathBuf> {
+    std::iter::once(exe.with_file_name("psicl"))
         .chain(
-            env::split_paths(&path)
+            env::split_paths(path)
                 .filter(|p| p.is_absolute())
-                .map(|p| p.join("clpsi")),
+                .map(|p| p.join("psicl")),
         )
         .find(|p| {
             p.metadata()
                 .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
         })
-        .context("Install clpsi with vault.wasm beside it, and put clpsi on PATH or next to psidk")
+        .context("Install psicl with vault.wasm beside it, and put psicl on PATH or next to psidk")
 }
 
 pub(super) struct Target {
@@ -158,7 +168,7 @@ impl Target {
         } else {
             ensure!(
                 interactive(),
-                "No active clpsi network. Run clpsi -a https://HOST to sign in or specify -a URL"
+                "No active psicl network. Run psicl -a https://HOST to sign in or specify -a URL"
             );
             ask("Network URL (https://...): ")?
         };
@@ -172,22 +182,22 @@ impl Target {
         if let Some(path) = &ca {
             ensure!(
                 path.is_absolute(),
-                "Sign in with clpsi using an absolute CA path"
+                "Sign in with psicl using an absolute CA path"
             );
         }
         if saved.token.is_some() {
             ensure!(origin.scheme() == "https", "Saved logins require HTTPS");
             ensure!(
                 saved.user.as_deref().is_some_and(account_name),
-                "Invalid clpsi user"
+                "Invalid psicl user"
             );
-            ensure!(saved.chain.is_some(), "Missing chain in clpsi session");
+            ensure!(saved.chain.is_some(), "Missing chain in psicl session");
             ensure!(
                 custom.as_ref().is_none_or(|p| Some(p) == ca.as_ref())
                     && proxy
                         .as_ref()
                         .is_none_or(|p| Some(p) == saved.proxy.as_ref()),
-                "Use the CA and proxy saved by clpsi, or sign in with clpsi again"
+                "Use the CA and proxy saved by psicl, or sign in with psicl again"
             );
         } else if let Some(path) = custom {
             ca = Some(std::path::absolute(path)?);
@@ -234,11 +244,14 @@ impl Target {
     fn sign_in(&self) -> Result<Session> {
         ensure!(
             interactive() && !self.explicit_token && self.api.starts_with("https://"),
-            "Sign-in required for {}. Run clpsi -a {} and sign in before retrying",
+            "Sign-in required for {}. Run psicl -a {} and sign in before retrying",
             self.api,
             self.api
         );
-        let program = clpsi()?;
+        let program = find_psicl(
+            &env::current_exe()?,
+            &env::var_os("PATH").unwrap_or_default(),
+        )?;
         let other = active_origin()?
             .map(|s| origin_url(&s))
             .transpose()?
@@ -247,10 +260,10 @@ impl Target {
             });
         let renew = self.saved.token.is_some() && self.saved.key.is_some();
         if other && !renew {
-            eprintln!("Signing in here will change the primary clpsi network.");
+            eprintln!("Signing in here will change the primary psicl network.");
         }
         eprintln!("Sign-in required for {} ({}).", self.api, program.display());
-        let answer = ask("Sign in through clpsi now? [Y/n] ")?;
+        let answer = ask("Sign in through psicl now? [Y/n] ")?;
         ensure!(
             matches!(answer.to_ascii_lowercase().as_str(), "" | "y" | "yes"),
             "Sign-in cancelled"
@@ -268,12 +281,12 @@ impl Target {
         if let (Some(_), Some(user), Some(key)) =
             (&self.saved.token, &self.saved.user, &self.saved.key)
         {
-            eprintln!("Renewing the clpsi login for {user}.");
+            eprintln!("Renewing the psicl login for {user}.");
             cmd.args(["login", user, "--key", key]);
             if other {
                 ensure!(
                     self.proxy.is_none(),
-                    "Renew this network's proxied session directly in clpsi"
+                    "Renew this network's proxied session directly in psicl"
                 );
                 let address = self
                     .api
@@ -286,20 +299,20 @@ impl Target {
             cmd.arg("open");
         }
         ensure!(
-            cmd.status().context("Starting clpsi")?.success(),
-            "clpsi sign-in failed"
+            cmd.status().context("Starting psicl")?.success(),
+            "psicl sign-in failed"
         );
         let session = select(&home()?, Some(&origin_url(&self.api)?))?
-            .context("clpsi did not sign in to the selected network")?;
+            .context("psicl did not sign in to the selected network")?;
         ensure!(
             session.token.is_some()
                 && session.user.as_deref().is_some_and(account_name)
                 && session.chain.is_some(),
-            "clpsi closed without signing in"
+            "psicl closed without signing in"
         );
         ensure!(
             session.ca == self.ca && session.proxy == self.proxy,
-            "clpsi connection settings changed during sign-in. Retry the command"
+            "psicl connection settings changed during sign-in. Retry the command"
         );
         Ok(session)
     }
@@ -309,11 +322,11 @@ fn check_chain(id: &str, expected: Option<&str>) -> Result<()> {
     if let Some(chain) = expected {
         ensure!(
             chain.len() == 64 && chain.bytes().all(|c| c.is_ascii_hexdigit()),
-            "Invalid clpsi chain ID"
+            "Invalid psicl chain ID"
         );
         ensure!(
             id.eq_ignore_ascii_case(chain),
-            "Network differs from the signed-in clpsi session. Check the network and sign in again"
+            "Network differs from the signed-in psicl session. Check the network and sign in again"
         );
     }
     Ok(())
@@ -361,6 +374,38 @@ mod tests {
     }
 
     #[test]
+    fn psicl_home_and_executable_selection() -> Result<()> {
+        let root = fixture()?;
+        let dir = root.path();
+        let home = |name: &str| (name == "HOME").then(|| dir.as_os_str().to_owned());
+        assert_eq!(session_home(home)?, dir.join(".psicl"));
+        let custom = |name: &str| match name {
+            "PSICL_HOME" => Some(dir.join("custom").into_os_string()),
+            _ => home(name),
+        };
+        assert_eq!(session_home(custom)?, dir.join("custom"));
+        assert!(
+            session_home(|name| match name {
+                "CLPSI_HOME" => Some(dir.join("legacy").into_os_string()),
+                _ => home(name),
+            })
+            .is_err()
+        );
+
+        let exe = dir.join("psidk");
+        let bin = dir.join("bin");
+        fs::create_dir(&bin)?;
+        let path = env::join_paths([Path::new("."), &bin])?;
+        assert!(find_psicl(&exe, &path).is_err());
+        for client in [bin.join("psicl"), dir.join("psicl")] {
+            fs::write(&client, b"fixture")?;
+            fs::set_permissions(&client, fs::Permissions::from_mode(0o700))?;
+            assert_eq!(find_psicl(&exe, &path)?, client);
+        }
+        Ok(())
+    }
+
+    #[test]
     fn only_the_home_network_is_implicit() -> Result<()> {
         let root = fixture()?;
         let dir = root.path();
@@ -381,7 +426,7 @@ mod tests {
         let main = dir.join("session.json");
         save(
             &main,
-            serde_json::json!({"api":"https://main.localhost","user":"alice","token":"fixture"}),
+            serde_json::json!({"api":"https://main.localhost","user":"alice","token":"fixture","sign_in":3}),
         )?;
         assert_eq!(select(dir, None)?.unwrap().user.as_deref(), Some("alice"));
         assert_eq!(

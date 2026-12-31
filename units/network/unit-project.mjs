@@ -68,7 +68,8 @@ export async function buildWithArtifacts(source, log = () => {}, previewCache, c
   let cache;
   if (context.clearCache || (!context.clean && context.sdk)) {
     const { compilerCache } = await import("../compiler-cache.mjs");
-    cache = await compilerCache({...context, sdk}, log);
+    const { platformCacheKey } = await import("../../platform.mjs");
+    cache = await compilerCache({...context, sdk:await platformCacheKey(source, sdk)}, log);
   }
   if (context.clean) log("Cache  Clean build");
   return compile(source, log, {...context, cache: context.clean ? undefined : cache});

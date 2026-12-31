@@ -193,38 +193,6 @@
     "sha256": "17154c67e749c12d48cbded2322521beeb273d550d5d0fc3e7ca83c07159486e",
     "compilerRecord": "rustc.jsonl:488"
   },
-  "libpsibase.rlib": {
-    "package": "psibase",
-    "version": "0.29.0",
-    "features": [],
-    "target": "wasm32-wasip1",
-    "sha256": "5937c323d1e264c1feb4891a412ed7ad7d9d42b19994f95bbf72592e0068121e",
-    "compilerRecord": "guest-platform.json:psibase"
-  },
-  "libpsibase_macros-59b1ea716d676bac.rlib": {
-    "package": "psibase_macros",
-    "version": "0.29.0",
-    "features": [],
-    "target": "wasm32-wasip1",
-    "sha256": "7ea1172f247b7cac3dcd7242b3ec2ba3cfc00e500b087ba43740004b56ca2f01",
-    "compilerRecord": "rustc.jsonl:520"
-  },
-  "libpsibase_names-e7d9e3edf5f1c3df.rlib": {
-    "package": "psibase_names",
-    "version": "0.29.0",
-    "features": [],
-    "target": "wasm32-wasip1",
-    "sha256": "1a828c2825d06d799c52a845110699b2211605905615146020db94439d32ffcf",
-    "compilerRecord": "rustc.jsonl:528"
-  },
-  "libpsibase_service-93cb2e1d71b05438.rlib": {
-    "package": "psibase_service",
-    "version": "0.29.0",
-    "features": [],
-    "target": "wasm32-wasip1",
-    "sha256": "db2e2d4ccc5b2b7e7dcf095b33ce4b8ebbf384747d81a5b4ddefd5b00c4eeff7",
-    "compilerRecord": "guest-platform.json:psibase_service"
-  },
   "libpsibase_user_workspace_hack-3bb9e01c0e453152.rlib": {
     "package": "psibase-user-workspace-hack",
     "version": "0.1.0",
@@ -232,19 +200,6 @@
     "target": "wasm32-wasip1",
     "sha256": "c513587969947a50e53fc7b860e4107be4506f91d813435fed1a006a335cc94e",
     "compilerRecord": "rustc.jsonl:562"
-  },
-  "libpsio-481b101a425cf523.rlib": {
-    "package": "psio",
-    "version": "0.1.0",
-    "features": [
-      "async-graphql",
-      "chrono",
-      "default",
-      "pjson"
-    ],
-    "target": "wasm32-wasip1",
-    "sha256": "7c502899ea4d69ba55b194429d1c8c08297ac7e0cb5b78c912d59cde67f38445",
-    "compilerRecord": "rustc.jsonl:549"
   },
   "libratatui-04f75d28458e1c2d.rlib": {
     "package": "ratatui",

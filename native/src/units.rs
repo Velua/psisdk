@@ -53,6 +53,7 @@ impl Builder<'_> {
             );
             write(dir, path, &read(&key)?)?;
         }
+        self.mount_platform(dir)?;
         let base = dir.join("work/application");
         for (p, b) in &project {
             // Match the editor. The prepared C++ translation units belong

@@ -1,12 +1,14 @@
 import { codingStandards } from "./ai-audit.mjs";
-import { auditProject } from "./audit-project.mjs";
+import { auditProject, auditRelease } from "./audit-project.mjs";
 const usage = `psidk audit [DIR] [--json] [--migrate-deployed]
+psidk audit --release DIR [--json]
 psidk audit --standards [--json]
 
 Review the entire project in DIR, defaulting to the current directory.
 This reads local source without running it, writing files or using an AI model.
 The full review treats existing source as new, including JavaScript.
 
+  --release            Check a built release directory for repeated schemas.
   --standards          Show the coding standards and reasons without scanning.
   --json               Print one machine-readable report.
   --migrate-deployed   Confirm this project has deployed records to migrate.
@@ -28,7 +30,7 @@ function formatReport(report) {
     lines.push(checked + " checked · " + skipped + " skipped · " +
         blocking + " violations · " + (count - blocking) + " warnings");
     if (!checked)
-        lines.push("No eligible source files were checked.");
+        lines.push("No eligible files were checked.");
     else if (skipped)
         lines.push("Partial review. Some inputs exceeded review limits or were excluded for privacy.");
     return lines.join("\n");
@@ -44,11 +46,14 @@ export async function auditCLI(args, readTree) {
         if (end !== -1)
             paths.push(...args.slice(end + 1));
         for (const arg of options)
-            if (arg.startsWith("-") && !["-h", "--help", "--standards", "--json", "--migrate-deployed"].includes(arg))
+            if (arg.startsWith("-") && !["-h", "--help", "--standards", "--release", "--json", "--migrate-deployed"].includes(arg))
                 throw Error("Unknown audit option " + arg + ". Use psidk audit --help.");
         if (options.includes("-h") || options.includes("--help"))
             return { code: 0, text: json ? JSON.stringify({ usage }) : usage };
         const migrate = options.includes("--migrate-deployed");
+        const release = options.includes("--release");
+        if (release && (migrate || options.includes("--standards") || paths.length !== 1))
+            throw Error("Use psidk audit --release DIR [--json].");
         if (options.includes("--standards")) {
             if (paths.length || migrate)
                 throw Error("Use psidk audit --standards [--json] without a project.");
@@ -60,9 +65,9 @@ export async function auditCLI(args, readTree) {
         if (paths.length > 1 || paths[0] === "")
             throw Error("Choose one project directory. Use psidk audit --help.");
         const files = await readTree(paths[0] ?? ".");
-        if (!files.has("app.toml"))
+        if (!release && !files.has("app.toml"))
             throw Error("Choose a project with app.toml in its root.");
-        const report = await auditProject(files, { migrate });
+        const report = release ? auditRelease(files) : await auditProject(files, { migrate });
         return {
             code: report.skipped || !report.checked ? 2 : report.blocking ? 1 : 0,
             text: json ? JSON.stringify(report) : formatReport(report),

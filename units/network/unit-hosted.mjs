@@ -11,8 +11,11 @@ export function hostedUI(source, app) {
   const recipe=JSON.parse(decoder.decode(source.get("pages.json")));
   const switches=["offline","approval","sdk"];
   if (recipe?.format!==1 || !["modules","bundle"].includes(recipe.layout) ||
-      Object.keys(recipe).some(k=>!["format","layout",...switches].includes(k)) ||
+      Object.keys(recipe).some(k=>!["format","layout","api",...switches].includes(k)) ||
       switches.some(k=>Object.hasOwn(recipe,k) && typeof recipe[k]!=="boolean") ||
+      (recipe.api !== undefined && (recipe.layout !== "bundle" ||
+        typeof recipe.api !== "string" || !/^[a-zA-Z][a-zA-Z0-9_-]{0,62}$/.test(recipe.api) ||
+        !source.has("libraries/"+recipe.api+"/Cargo.toml"))) ||
       (recipe.sdk && !recipe.offline) || (recipe.layout==="bundle" && recipe.offline) ||
       (recipe.layout!=="bundle" && recipe.approval))
     throw Error("Invalid or unsupported site recipe in pages.json.");
@@ -34,9 +37,10 @@ async function compiledBundle(source,files,add,log,app,recipe) {
   const { buildAppStoreUI } = await import("../../appstore-web.mjs");
   const { emitModule } = await import("../../typecheck.mjs");
   const { binary,sdl } = await compiledLiveSchema(required(files,"client/client-plugin.wasm"));
-  const published = required(source,"client-plugin/api/schema.bin");
+  const schemaPath = (recipe.api ? "libraries/"+recipe.api : "client-plugin/api")+"/schema.bin";
+  const published = required(source,schemaPath);
   if (published.length!==binary.length || published.some((v,i)=>v!==binary[i]))
-    throw Error("Published live query schema differs from the compiled plugin. Refresh client-plugin/api/schema.bin.");
+    throw Error("Published live query schema differs from the compiled plugin. Refresh "+schemaPath+".");
   add("schema/live.bin",binary);
   add("schema/live.graphql",sdl);
   for (const [path,bytes] of await buildAppStoreUI(source,files,log,app)) add(path,bytes);
@@ -84,7 +88,9 @@ export async function finishHostedUI(source,app,files,log=()=>{}) {
   files.set("appstore/developer.json",encode({...doc,snapshot}));
   const plugin=required(files,"client/client-plugin.wasm");
   const client=await pluginSchema(plugin);
-  const sources=[...source.keys()].filter(p=>/^client-plugin\/(?:api\/)?src\/.+\.rs$/.test(p)).sort();
+  const api = recipe.api ? "libraries/"+recipe.api+"/src/" : "client-plugin/api/src/";
+  const sources=[...source.keys()].filter(p=>p.endsWith(".rs") &&
+    (p.startsWith("client-plugin/src/") || p.startsWith(api))).sort();
   add("schema/client.json",encode(client));
   add("schema/client-api.json",encode(pssz(client,comments(sources.map(text)))));
   if (recipe.layout==="bundle") return compiledBundle(source,files,add,log,app,recipe);

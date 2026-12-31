@@ -52,35 +52,28 @@ python3 -B tools/generic-sdk.py --input "$previous" --out "$candidate"
 
 The command regenerates six profile identities and builds the common, Rust, C++ and units archives. Review the generated kit and `pins/` in the output folder. To refresh this checkout’s tracked inventories and lock files, pass `--write-pins` to a new run. The native executable embeds the reviewed manifests, so build it afterwards. `--reuse PREVIOUS_OUTPUT` may reuse unchanged large archives from a trusted local run.
 
-### Guest service libraries
+### Rust platform selection
 
-The base Cargo and units profiles can share the same rebuilt guest libraries. [The recipe](guest-platform.json) pins the Psibase commit, compiler, Cargo inputs, edited source hashes and resulting archives. The platform retains the token wire types needed by query schemas and resource accounting. The separate Tokens, NFT and Invite service wrappers are imported by projects from provider packages. Other platform services such as deployment and Files remain coupled to the upstream platform library.
+Cargo and Units projects contain a separate `platform.lock`. Standalone Rust, C++ and web templates use their existing tools. The two fields that select platform code are the Files folder CID (`handle`) and a compiler compatibility digest (`abi`). The lock also has `format` set to 1. Commit the small lock with the source. Keep the libraries outside the project.
 
-For an installation with the reviewed replacement, start with the candidate above. Set `psibase` to a local Git repository containing the pinned upstream objects. The script reads blobs from that commit without using the working tree. The first command checks the inputs without running the compiler.
+Supply the network's verified package at `CACHE/<handle>/`. The package contains `abi.json` and the libraries it lists: every library of Psibase the application links, one file for each crate named `psibase`, `psibase_*`, `psio` or `psio_*`. In PsiDE, open **Dependencies → Choose platform folder** to import the matching directory. Under `psidk web` the editor can also read a previously installed platform on loopback. From the CLI, `psidk deps fetch PROJECT --source CACHE` imports the selected platform along with the other local packages. To install or check it separately, run
 
 ```sh
-node tools/prepare-guest.mjs "$candidate/kit/ide" "$psibase" --check
-node --stack-size=12288 --max-old-space-size=8192 tools/prepare-guest.mjs "$candidate/kit/ide" "$psibase" "$guest"
-python3 -B tools/generic-sdk.py --input "$previous" --guest "$guest" --out "$review"
-python3 -B tests/test_generic_sdk.py
+psidk platform install PROJECT --source CACHE
+psidk platform check PROJECT
+psidk build PROJECT --out result --profile release
+psidk verify result
 ```
 
-The guest overlay replaces both the main platform library and the service library that links it. The corresponding blob names, prefetch list, profile locks and compiler records are regenerated together. Omitting `--guest` retains the original platform service interfaces.
+The platform store is `platforms-v1/<handle>` under the dependency cache. Set `PSIDK_DEPENDENCY_CACHE` to an absolute directory for an isolated cache. No implicit network request is made. A missing package fails before compilation. Restore a corrupt copy by removing the affected CID directory and importing it again. The page also offers **Remove browser copy**.
+
+Changing the project's lock selects another guest for that build and invalidates cached compiler results. The native executable, SDK packs and profile locks stay unchanged for compatible versions. The compiler checks the folder CID, exact filenames, contents, compiler, target and link ABI. The package can only supply libraries of Psibase, at most 24, and never a file the SDK already holds. Among them are Psibase's macro modules, which the compiler runs during a build inside its own sandbox, with no file of the host and no network. Compiler flags, JavaScript and mount paths are never loaded from its recipe. The lock must come from a trusted project or network. The CID authenticates the bytes relative to that lock, and the ABI digest identifies the specific compiler, Rust metadata, macros and dependency closure. Neither proves a chain accepts the transaction format emitted by the selected guest. Test the applications, client bindings and simulator against the intended chain pin before deployment.
+
+The network owns the recipe and the package. The SDK checks its own compiler inventory with `tools/check-platform.mjs` as part of pack creation. An incompatible toolchain requires a new reviewed ABI. The service interfaces of individual applications still come from provider CIDs.
 
 ### Platform client runtime
 
-To rebuild the platform client runtime, apply [desktop-host.patch](desktop-host.patch) to a clean disposable Psibase checkout at the revision in [inputs.json](../inputs.json). The runtime requires compatible Supervisor and Vault services. Its source inventory is [platform-sources.json](platform-sources.json). Use the matching compiler and target for any [third-party supplements](supplements/README.md).
-
-```sh
-node --max-old-space-size=10000 tools/prepare-platform.mjs "$base/ide" "$pin" "$platform"
-python3 -B tools/extend-units.py "$base_graph" "$prepared_units" "$platform" "$supplements"
-python3 -B tests/test_supplements.py
-python3 -B tests/test_install.py
-node --stack-size=12288 tests/check-client-bindings.mjs "$installed"
-PSI_EDITOR="$installed/ide" node --test tests/cid-assets.mjs tests/cid-rust.mjs
-```
-
-The installed compiler graph must contain one matching client runtime. Service client crates compile from application sources against this runtime. Old clients prelinked against another version can cause colliding Rust crate IDs even when the package versions agree.
+The client runtime (`psibase_client_plugin`) is a library of the platform, built by the network's recipe from its Psibase commit together with the other libraries of Psibase. The SDK holds no copy of it. Service client crates compile from application sources against the runtime of the selected platform.
 
 Use `tools/rebuild.py` for an independent reproduction from an existing full installation. Use `tools/pack_units.py` with `--base-ide` to verify aliased compiler files and rebuild the units archive. Compare archive SHA-256 digests, Files handles, and actual release files across both tools. The browser routing table excludes its own digest. Its final bytes are checked by the native inventory.
 

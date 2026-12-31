@@ -4,6 +4,10 @@ import { projectPlan } from './app-plan.mjs';
 // diagnostics only. The same checks run in a browser worker and the CLI.
 import { sensitiveInput } from "./ai-checkout.mjs";
 const standards = {
+    providers: {
+        title: "Pin shared code and interfaces by Files CID",
+        why: "Copying a provider’s crate or schema into the app increases every source snapshot and lets consumers silently drift apart. Mount shared libraries through dependencies.lock and generate typed calls from the pinned interface.",
+    },
     size: {
         title: "Keep Wasm small",
         why: "Larger Wasm modules cost more to store, load and compile on each node or client.",
@@ -154,9 +158,9 @@ export function layerResolver(base, tree) {
 const bySource = layerResolver();
 const eligible = /\.(?:rs|[cm]?[jt]sx?|cpp|cc|cxx|h|hpp)$/i;
 const javascript = /\.(?:[mc]?js|jsx)$/i;
-const nonSource = /(?:^|\/)(?:node_modules|target|deps|vendor|third[_-]party|generated|dist|sdk|build|out|coverage|fixtures|release\/site)(?:\/|$)|\.(?:min|generated|bundle)\./i;
-const testSource = /(?:^|\/)(?:__tests__|tests?)(?:\/|$)|(?:^|[/._-])(?:tests?|spec|fixtures?)\.[^/]+$/i;
-const fileLimit = 512 * 1024;
+export const nonSource = /(?:^|\/)(?:node_modules|target|deps|vendor|third[_-]party|generated|dist|sdk|build|out|coverage|fixtures|release\/site)(?:\/|$)|\.(?:min|generated|bundle)\./i;
+export const testSource = /(?:^|\/)(?:__tests__|tests?)(?:\/|$)|(?:^|[/._-])(?:tests?|spec|fixtures?)\.[^/]+$/i;
+export const fileLimit = 512 * 1024;
 const maxFiles = 64;
 const budget = 4 * 1024 * 1024;
 // Lex comments and strings separately. Keep source offsets stable so a
