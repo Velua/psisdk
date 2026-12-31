@@ -266,10 +266,11 @@ The two caches live in separate directories under `~/Library/Caches/wasm-toolkit
 
 ## Build the CLI
 
-Use Rust 1.100.0 with the locked dependencies and the platform linker. Set `PACKS` to the directory containing the four candidate archives. Building the CLI from source can download a prebuilt V8 archive and requires the dependencies of its build scripts. Those tools are only needed by maintainers.
+Use Rust 1.100.0 with the locked dependencies and the platform linker. Set `PACKS` to the directory containing the four candidate archives. Building the CLI from source can download a prebuilt V8 archive and requires the dependencies of its build scripts. Those tools are only needed by maintainers. [native/v8.sums](native/v8.sums) names the V8 archive a program of each machine kind is built with. Run `tools/check-v8.py` after the build: it fails when the build used another archive.
 
 ```sh
 cargo build --release --locked --manifest-path native/Cargo.toml
+python3 tools/check-v8.py native/target
 cargo test --release --locked --manifest-path native/Cargo.toml
 ./native/target/release/psidk install --sdk all --offline "$PACKS" --dest sdk
 tests/native-commands.sh "$PWD/sdk/psidk" checks tickets
