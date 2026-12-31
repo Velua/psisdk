@@ -20,7 +20,8 @@ const bundle=await esbuild.build({
         export {LocalEvents,committed} from "./test-events";
         export {readSession,submitChecked} from "./test-session";
         export {checkSubmit} from "psibase-host/consent";
-        export {packTransaction,packSetAppPath} from "psibase-host/transaction";
+        export {packTransaction,packSetAppPath,methodNumber} from "psibase-host/transaction";
+        export {appOf} from "psibase-host/origin";
         export {accountNumber} from "psibase-codec";
         export {createEventSocket} from "psibase-host/events";
         export {socketCodec,UiEventBody,BlockEvent,BLOCK_EVENT_BIT,eventOf} from "psibase-host/codec";
@@ -38,7 +39,8 @@ const bundle=await esbuild.build({
     }}]
 });
 const sdk=await import("data:text/javascript;base64,"+Buffer.from(bundle.outputFiles[0].contents).toString("base64"));
-const {LocalEvents,committed,readSession,submitChecked,checkSubmit,packTransaction,packSetAppPath,accountNumber,createEventSocket,socketCodec,
+const {LocalEvents,committed,readSession,submitChecked,checkSubmit,packTransaction,packSetAppPath,methodNumber,appOf,accountNumber,
+    createEventSocket,socketCodec,
     UiEventBody,BlockEvent,BLOCK_EVENT_BIT,eventOf}=sdk;
 const event=(app,bits,data,kind=1n)=>Buffer.from(UiEventBody.encodeChecked({
     service:accountNumber(app),type:(kind<<56n)|bits,data:Uint8Array.from(data)
@@ -135,18 +137,20 @@ test("stock Supervisor consumes local pushes for independent services without po
     assert.deepEqual(timers,[]);
 });
 
-const action=(service,method,data=Uint8Array.of(4,2))=>({service,method,data});
+// The host takes a service, a method and `under` by their numbers, and the page as its name with its number.
+const action=(service,method,data=Uint8Array.of(4,2))=>({service:accountNumber(service),method:methodNumber(method),data});
 const store={enteredAs:async()=>user,background:async()=>true};
 const own={actions:[action("appstore","add")],opener:"appstore",confirm:false};
 const payment=action("market","pay");
-const joined={...own,joined:[{service:"market",how:"once"}],actions:[...own.actions,payment]};
+const joined={...own,joined:[{service:accountNumber("market"),how:1}],actions:[...own.actions,payment]};
 const file=action("ipfs","setAppPath",packSetAppPath({
     app:accountNumber("appstore"),path:"settings.dat",
     id:"bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku"
 }));
-const folder={...own,actions:[action("ipfs","putChunks"),file],under:"ipfs",opener:"ipfs"};
-const background={...own,under:"appstore",background:{words:"Update my list"}};
-const check=(transaction,stores=store)=>checkSubmit(transaction,"appstore",user,stores,"home");
+const folder={...own,actions:[action("ipfs","putChunks"),file],under:accountNumber("ipfs"),opener:"ipfs"};
+const background={...own,under:accountNumber("appstore"),background:{words:"Update my list"}};
+const page=appOf("appstore");
+const check=(transaction,stores=store)=>checkSubmit(transaction,page,user,stores,"home");
 
 test("only Supervisor-authorized actions reach the local worker, packed in order",async t=>{
     let sent;
@@ -161,14 +165,14 @@ test("only Supervisor-authorized actions reach the local worker, packed in order
         const answers=new DataView(body.buffer,body.byteOffset).getUint32(0,true)===8?["","2a00"]:[""];
         return Response.json({height:12,blockId:"00".repeat(32),answers});
     });
-    const standing={...own,opener:"market",actions:[payment],under:"market"};
+    const standing={...own,opener:"market",actions:[payment],under:accountNumber("market")};
     for(const [branch,tx] of Object.entries({own,standing,joined,"app-folder":folder,background})) {
         const checked=await check(tx);
         assert.equal(checked.branch,branch);
         const result=await submitChecked(session,user,tx,undefined,checked);
         // The pin's independent PSIO codec writes the Tapos and two offsets
         // before the Action and Claim lists. Only the first list is submitted.
-        const full=packTransaction(tx.actions.map(a=>({...a,sender:user})));
+        const full=packTransaction(tx.actions.map(a=>({...a,sender:accountNumber(user)})));
         const view=new DataView(full.buffer,full.byteOffset,full.byteLength);
         assert.deepEqual(sent,full.slice(4+view.getUint32(17,true),4+view.getUint32(21,true)));
         assert.deepEqual(result.answers.map(v=>Array.from(v)),tx.actions.length===2?[[],[42,0]]:[[]]);
@@ -185,7 +189,7 @@ test("unsupported consent, wrong user, pending account switch and stale grants f
     });
     await assert.rejects(check({...own,confirm:true}),/declined/);
     await assert.rejects(check({...own,actions:[payment]}),/another service/);
-    await assert.rejects(checkSubmit(joined,"appstore",user,{enteredAs:async app=>app==="appstore"?user:null}),/not-signed-in/);
+    await assert.rejects(checkSubmit(joined,page,user,{enteredAs:async app=>app==="appstore"?user:null}),/not-signed-in/);
     await assert.rejects(check(background,{...store,background:async()=>false}),/background/i);
     await assert.rejects(check({...folder,actions:[action("ipfs","other")]}),/app-folder/);
     await assert.rejects(submitChecked({...session,user:"carolbob"},user,own,undefined,old),/changed/);
