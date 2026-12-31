@@ -10,14 +10,14 @@ Use **clpsi** to call a network account’s client plugin and terminal view. Use
 
 ## Local Psinet candidate
 
-This kit pairs PsiSDK 7ded93d with the claims platform selected by Psinet f4296022. The candidate version identifies the expected packs. There is no public release at that version. Use the four accompanying archives and install offline.
+This kit holds the compiler, the standard library and the outside libraries an app may link. It holds no library of Psibase: the platform a network selects supplies them all, built from that network's Psibase commit. The version is a local name that identifies the expected packs. There is no public release at that version, and the download links further down are those of the last preview. Use the four accompanying archives and install offline.
 
 ```sh
 ./psidk install --sdk all --offline "$PWD" --dest ../kit
 ../kit/psidk doctor
 ```
 
-For applications that require a guest, install the exact Files CID named by the project’s `platform.lock`. From the directory containing the four archives and the separate `platform` directory, run the following commands.
+An application's Rust code links the platform, so install the exact Files CID named by the project’s `platform.lock`. From the directory containing the four archives and the separate `platform` directory, run the following commands.
 
 ```sh
 ../kit/psidk platform install devstore --source platform
@@ -26,7 +26,7 @@ For applications that require a guest, install the exact Files CID named by the 
 ../kit/psidk verify ../devstore-release --report json
 ```
 
-See Psinet’s `tools/platform` for the guest build recipe. Live network operations in this guide are separate from the offline installation.
+See Psinet’s `tools/platform` for the recipe that builds a platform. Live network operations in this guide are separate from the offline installation.
 
 ## Verify a live App Store listing
 
@@ -252,7 +252,7 @@ The compiler modules have private WASI mounts, fixed arguments and no network or
 
 ## Implementation
 
-The [Rust driver](native/src/build.rs) builds the dependency graph, runs pinned compiler Wasm through Wasmtime, handles reflection passes and controls linking, optimizations, type checking, packaging and verification. The units profile supplies the compiler, platform runtime and shared third-party libraries. Apps select their own API and library sources by Files CID. The [platform source inventory](tools/platform-sources.json) records the inputs for the client runtime. See [prepared dependencies](tools/prepared-dependencies.md) for the application package layout and verification checks.
+The [Rust driver](native/src/build.rs) builds the dependency graph, runs pinned compiler Wasm through Wasmtime, handles reflection passes and controls linking, optimizations, type checking, packaging and verification. The units profile supplies the compiler and shared third-party libraries. The network's platform supplies every library of Psibase, the client runtime among them. Apps select their own API and library sources by Files CID. See [prepared dependencies](tools/prepared-dependencies.md) for the application package layout and verification checks.
 
 The [embedded V8 isolate](native/src/vm.rs) retains the SDK's validators, Cargo manifest resolver, schema and PQL codecs, TypeScript, SWC and Rollup tools. Its module loader admits pinned SDK code. Project source is passed as data. The browser continues to use its own worker-based implementation. The native CLI owns the filesystem, compiler limits, Git snapshots and explicit network or browser requests. Project code runs only inside the selected compiler and test environments.
 
