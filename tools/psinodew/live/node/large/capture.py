@@ -13,8 +13,13 @@ from types import SimpleNamespace
 mesh = sys.argv[-1] == "--mesh"
 if mesh:
     sys.argv.pop()
+# The large-set fixture proves a merged file above 32 MiB. A capture of a real
+# network's own state (Psinet's booted set is about 16 MiB) is taken as it is.
+any_size = sys.argv[-1] == "--any-size"
+if any_size:
+    sys.argv.pop()
 if len(sys.argv) != 3:
-    raise SystemExit("usage: capture.py <psinodew tools directory> <new capture dir> [--mesh]")
+    raise SystemExit("usage: capture.py <psinodew tools directory> <new capture dir> [--mesh | --any-size]")
 sys.path.insert(0, str(Path(sys.argv[1]).resolve() / "live"))
 import bridge
 
@@ -96,7 +101,7 @@ def checkpoint(out, att):
     sizes = list(map(sum, lengths))
     if mesh and sum(sizes) <= 8 << 20:
         raise ValueError("Expected a merged set larger than the 8 MiB budget")
-    if not mesh and max(sizes) <= 32 << 20:
+    if not mesh and not any_size and max(sizes) <= 32 << 20:
         raise ValueError("Expected at least one merged file above 32 MiB")
     print("Checkpoint", n, "file sizes", sizes)
     write(out / "files.json", dict(attested=att, sizes=sizes, chunks=lengths, headDelta=size))

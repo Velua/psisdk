@@ -27,6 +27,19 @@ The native node has no TCP listener or peers. The launcher uses test mode to all
 
 The verifier compares the genesis producer claim with the locally generated public key and the checker digest from the pinned VerifyK1 package. It verifies the four subsequent producer signatures, links the headers and compares the single-record and range encodings. Genesis at height 2 has no prior signer. Transfer only `run/proof/pin.json` through a trusted path. The policy is SHA-256 of the PSSZ genesis consensus. The chain ID is the native genesis block ID. A new boot generates new keys, timestamps, policy and chain ID.
 
+## A network's own package set
+
+The steps above expect the recorded development inventory. To capture a chain booted from a set a network's own build assembled (Psinet's `out/set/share/psibase/packages`, 99 packages at Psibase `da4c197db4`), state four things:
+
+* `PSINODEW_INDEX_SHA256`: the SHA-256 of that set's `index.json`, taken from the build's receipt (`setIndexSha256` in Psinet's `out/playground-build.json`), not computed from the directory being checked. `setup.sh` refuses any other index.
+* `PSINODEW_PROFILE=release` for `prepare.sh`. The programs are copied to `scratch/bin` in either profile.
+* `PSINODEW_BOOT`: a boot client that gives a large set time. `psibase boot` gives every transaction one expiry 120 seconds after it starts, and a set of 211 boot transactions (284 MB) does not finish in that time on either build profile. Psinet builds its own client (`tools/prepare-boot.sh`, the example `psinet_boot`), which takes the same arguments and sizes the window by the bytes it sends. `boot.sh` runs it in place of `kit/psibase boot` when the variable names it.
+* `--any-size` for `large/capture.py`. Its bar of one merged file above 32 MiB belongs to the large-set fixture, which fills state on purpose. Psinet's whole booted state is about 16 MiB.
+
+A boot of that size takes more than 64 blocks. Under the large capture's merge setting the node has by then folded block 2's own delta into a merged file and answers 404 for it. `check.sh` says so and goes on: only `verify-native.mjs` reads that file, and the large capture does not. An instance that has booted is resumed with `tools/start-large.sh` and `tools/check.sh`, without a second boot.
+
+Measured on one such run: boot 211 of 211 transactions in about 4 minutes 20 seconds (release build), checkpoint at block 319 with merged files of 15,077,280, 54,022, 69,921, 594,693 and 3,893 bytes, tails to 324 and 329.
+
 ## Finish
 
 ```sh

@@ -3,7 +3,7 @@
 set -euo pipefail
 pid=$(cat run/node.pid)
 [[ $pid =~ ^[1-9][0-9]+$ ]]
-expected="$(pwd -P)/scratch/target/debug/psinoder"
+expected="$(pwd -P)/scratch/bin/psinoder"
 if [[ $(ps -ww -p "$pid" -o comm=) != "$expected" && \
       $([[ -L /proc/$pid/exe ]] && readlink "/proc/$pid/exe") != "$expected" ]]; then
     echo 'Refusing to stop an unrecognized process' >&2

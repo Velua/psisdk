@@ -15,12 +15,16 @@ done
 # Avoid putting a secret on the command line. Both files are owner-only.
 { printf 'key = '; cat run/producer.key; printf '\n'; } >run/chain/config
 python3 - <<'PY'
-import base64,json,hashlib,pathlib,zipfile
+import base64,json,hashlib,os,pathlib,zipfile
 d=pathlib.Path('kit/share/psibase/packages')
 digest=lambda data:hashlib.sha256(data).hexdigest()
 entries=(d/'index.json').read_bytes()
-if digest(entries)!='7901ea41fe78bae412f09e7872f337bc972c3be9c7264a60cded076a9995bdc6':
- raise SystemExit("Expected the pinned Psinet development package index")
+# The set is named by its index digest: the recorded development inventory, or
+# the one the caller states in PSINODEW_INDEX_SHA256 (for a set Psinet's own
+# build assembled: `setIndexSha256` of its out/playground-build.json).
+named=os.environ.get('PSINODEW_INDEX_SHA256') or '7901ea41fe78bae412f09e7872f337bc972c3be9c7264a60cded076a9995bdc6'
+if digest(entries)!=named:
+ raise SystemExit("The package index is not the one named ("+named[:12]+")")
 for item in json.loads(entries):
  f=d/item['file']
  if f.is_symlink() or digest(f.read_bytes())!=item['sha256'] or item['name']=='AuthAny':

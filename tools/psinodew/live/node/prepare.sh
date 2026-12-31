@@ -18,6 +18,15 @@ if [[ -n ${PSIBASE_CLI:-} ]]; then
     cli=$(cd "$(dirname "$PSIBASE_CLI")" && pwd -P)/$(basename "$PSIBASE_CLI")
 fi
 pin=da4c197db42a27cc68e88536cc6e766a7aad9a1f
+# The node is built without optimisation of its own crates unless
+# PSINODEW_PROFILE=release. A boot's transactions expire 120 seconds after the
+# boot command starts, so a large package set needs the release build.
+profile=${PSINODEW_PROFILE:-debug}
+case $profile in
+    debug) release= ;;
+    release) release=--release ;;
+    *) echo "PSINODEW_PROFILE is debug or release" >&2; exit 2 ;;
+esac
 psio=c9504032f069cdb49c6d6b7f6cf6a7add4a0413d
 git -C "$base" cat-file -e "$pin^{commit}"
 git -C "$psio_base" cat-file -e "$psio^{commit}"
@@ -64,14 +73,14 @@ else
     cp scratch/cli/release/psibase kit/
 fi
 target=${target:-"$work/scratch/target"}
-(cd src/rust/node && cargo build --offline --locked --target-dir "$target" \
+(cd src/rust/node && cargo build --offline --locked ${release:+"$release"} --target-dir "$target" \
     -p psinode "${node_bins[@]}")
-if [[ $target != "$work/scratch/target" ]]; then
-    mkdir -p scratch/target/debug
-    cp "$target"/debug/{psinoder,psinodew-check} scratch/target/debug/
-    if [[ ${PSINODEW_MESH:-0} == 1 ]]; then
-        cp "$target"/debug/mesh-headers scratch/target/debug/
-    fi
+# The tools of the instance run the programs from one place, whichever
+# profile and target folder built them.
+mkdir -p scratch/bin
+cp "$target/$profile"/{psinoder,psinodew-check} scratch/bin/
+if [[ ${PSINODEW_MESH:-0} == 1 ]]; then
+    cp "$target/$profile"/mesh-headers scratch/bin/
 fi
 if [[ ${PSINODEW_MESH:-0} == 1 ]]; then
     python3 -B tools/mesh.py init
