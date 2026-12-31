@@ -49,7 +49,7 @@ with tempfile.TemporaryDirectory() as tmp:
     run(error="link")
     abi.unlink()
     abi.write_bytes((pool / cid / 'abi.json').read_bytes())
-    library = folder / 'libpsibase.rlib'
+    library = next(p for p in sorted(folder.iterdir()) if p.name.startswith('libpsibase-') or p.name == 'libpsibase.rlib')
     with library.open('r+b') as f:
         first = f.read(1)
         f.seek(0)
