@@ -17,7 +17,7 @@ if [[ -n ${PSIBASE_CLI:-} ]]; then
     test -x "$PSIBASE_CLI"
     cli=$(cd "$(dirname "$PSIBASE_CLI")" && pwd -P)/$(basename "$PSIBASE_CLI")
 fi
-pin=7bcb9f233ad3e6ac648e6627c89936587731245c
+pin=e2402e3a08afd376b65c8a508d0676708d03fdfc
 psio=c9504032f069cdb49c6d6b7f6cf6a7add4a0413d
 git -C "$base" cat-file -e "$pin^{commit}"
 git -C "$psio_base" cat-file -e "$psio^{commit}"
@@ -38,7 +38,7 @@ if len(str(Path.cwd()/path).encode()) >= 104:
     raise SystemExit("Use a shorter absolute path for the Unix socket")
 PY
 mkdir -p tools scratch src kit/share/psibase/packages
-node_bins=(--bin psinode-rs --bin psinodew-check)
+node_bins=(--bin psinoder --bin psinodew-check)
 if [[ ${PSINODEW_MESH:-0} == 1 ]]; then
     node_bins+=(--bin mesh-headers)
     cp "$here"/{mesh,change,record}.py tools/
@@ -68,7 +68,7 @@ target=${target:-"$work/scratch/target"}
     -p psinode "${node_bins[@]}")
 if [[ $target != "$work/scratch/target" ]]; then
     mkdir -p scratch/target/debug
-    cp "$target"/debug/{psinode-rs,psinodew-check} scratch/target/debug/
+    cp "$target"/debug/{psinoder,psinodew-check} scratch/target/debug/
     if [[ ${PSINODEW_MESH:-0} == 1 ]]; then
         cp "$target"/debug/mesh-headers scratch/target/debug/
     fi

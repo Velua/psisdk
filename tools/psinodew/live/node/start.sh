@@ -10,7 +10,7 @@ import os,pathlib,subprocess
 d=pathlib.Path.cwd()
 r=d/'run'
 assert len(str(r/'sock').encode())<104, "Use a shorter absolute path on macOS"
-args=[d/'scratch/target/debug/psinode-rs', r/'chain',
+args=[d/'scratch/target/debug/psinoder', r/'chain',
     '--host','psinodew.localhost','--listen',r/'sock',
     '--producer','prod','--confirm-retention','0',
     '--service-threads','2','--query-threads','1','--insecure-test-mode']
