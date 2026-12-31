@@ -69,9 +69,11 @@ async function compileUnit(driver, unit, project, type, log, cfg = []) {
   return driver.compile(name, type);
 }
 
-// `own` is the name the suite gives this project's package. A test library
-// finds the artifacts under rust-tests/files/ as files, at the path after it.
-export async function compileRustTests(project, scratch, crates, outputs, log, own) {
+// `own` is the name the suite gives this project's package, and `pages`
+// the name it gives the one with the app's folder, where it names one. A
+// test library finds the artifacts under rust-tests/files/ as files, at the
+// path after it.
+export async function compileRustTests(project, scratch, crates, outputs, log, own, pages) {
   const { projectTester } = await import("./tester.mjs");
   const tester = await projectTester(project);
   outputs.set("rust-tests/psitestw.wasm", tester.module);
@@ -83,7 +85,7 @@ export async function compileRustTests(project, scratch, crates, outputs, log, o
   for (const [path, bytes] of files)
     if (/^server\/[^/]+\.wasm$/.test(path)) outputs.set(path, bytes);
   const { testPackage } = await import("./test-package.mjs");
-  for (const [name, bytes] of await testPackage(own, files))
+  for (const [name, bytes] of await testPackage(own, files, {pages}))
     outputs.set("rust-tests/files/project/packages/" + name, bytes);
   const { driver, graph } = await unitDriver(project, log);
   for (const [path, bytes] of files) driver.fs.writeFile(driver.root + "/" + safePath(path), bytes);

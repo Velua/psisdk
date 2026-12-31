@@ -122,6 +122,32 @@ test("a project's test package sends its install steps, in their order, as its a
     await assert.rejects(testPackage("Psi", with_(bad)), /Invalid install steps/);
 });
 
+test("a suite that names a package with the app's pages gets a second one, with the app's folder", async () => {
+  const built = release();
+  built.set("psibase.json", json({...JSON.parse(text(built.get("psibase.json"))), install:[{service:"psi", method:"init"}]}));
+  built.set("site/index.html", encode("<!doctype html>"));
+  built.set("site/_spa", encode(""));
+  built.set("client/client-plugin.wasm", module);
+  const folder = await testPackage("Psi", built, {pages:"PsiPages"});
+  assert.deepEqual([...folder.keys()], ["Psi.psi", "PsiPages.psi", "index.json"]);
+  // (the project's own package is as it is without the second)
+  assert.deepEqual(folder.get("Psi.psi"), (await testPackage("Psi", built)).get("Psi.psi"));
+  const own = entries(folder.get("Psi.psi")), files = entries(folder.get("PsiPages.psi"));
+  assert.equal([...own.keys()].some(path => path.startsWith("site/")), false);
+  // (the same services and steps, and the whole release under the account's name:
+  // psibase.json at the folder's top makes it an app's)
+  assert.deepEqual([...files.keys()], [...own.keys(), ...[...built.keys()].map(path => "site/psi/" + path).sort()]);
+  for (const [path, bytes] of own) if (path !== "meta.json") assert.deepEqual(files.get(path), bytes);
+  for (const [path, bytes] of built) assert.deepEqual(files.get("site/psi/" + path), bytes);
+  const meta = JSON.parse(text(files.get("meta.json")));
+  assert.deepEqual(meta, {...JSON.parse(text(own.get("meta.json"))), name:"PsiPages", description:"PsiPages, built for its tests"});
+  const index = JSON.parse(text(folder.get("index.json")));
+  assert.deepEqual(index.map(entry => [entry.name, entry.file, entry.sha256]), ["Psi", "PsiPages"].map(name =>
+    [name, name + ".psi", createHash("sha256").update(folder.get(name + ".psi")).digest("hex")]));
+  for (const pages of ["Psi", "../Psi", "", true])
+    await assert.rejects(testPackage("Psi", built, {pages}), /package name|name of its own/);
+});
+
 test("a service alone has no server, and a wrong release is refused", async () => {
   const files = entries((await testPackage("Psi", release({"server/psi.wasm":""}))).get("Psi.psi"));
   assert.deepEqual([...files.keys()], ["meta.json", "service/psi.json", "service/psi.wasm"]);

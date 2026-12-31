@@ -2,7 +2,8 @@
 // by installing a package. This is that package, built from this checkout's
 // release files: its service entries and its install steps, with the folder
 // index a package registry reads. It is installed nowhere but on a test's
-// chain. The app's pages are not in it.
+// chain. The app's pages are not in it: a suite that needs them names a
+// second package, which holds the app's folder as well.
 import {base32, fileNode} from "./provider-cid.mjs";
 
 const encode = value => new TextEncoder().encode(typeof value === "string" ? value : JSON.stringify(value));
@@ -57,8 +58,14 @@ function archive(entries) {
 
 // `release` is what a build of the project gives; `name` is what its tests
 // call the package. The answer is the folder a test's package path names.
-export async function testPackage(name, release) {
-  check(/^[A-Za-z][A-Za-z0-9-]{0,62}$/.test(name), "Invalid test package name " + name);
+// `pages` names a second package: the same, and the release whole as the
+// app's folder, the way an install keeps it in the account's files, with
+// psibase.json at its top and the pages under site/. A chain that installs
+// that one answers the app's pages, and stores the folder to do it.
+export async function testPackage(name, release, {pages} = {}) {
+  for (const given of pages === undefined ? [name] : [name, pages])
+    check(typeof given === "string" && /^[A-Za-z][A-Za-z0-9-]{0,62}$/.test(given), "Invalid test package name " + given);
+  check(pages !== name, "The package with the app's pages has a name of its own.");
   const manifest = JSON.parse(new TextDecoder().decode(release.get("psibase.json")));
   const account = manifest.account, code = Object.entries(manifest.code ?? {});
   check(/^[a-z][a-z0-9-]*$/.test(account) && code.length, "This project builds no service for its tests.");
@@ -87,10 +94,15 @@ export async function testPackage(name, release) {
   if (steps.length) entries.push(["script/postinstall.json",
     encode(steps.map(step => ({sender:account, service:step.service, method:step.method, data:step.arguments ?? {}})))]);
   const services = targets.map(t => account + t);
-  const meta = {name, version:"0.0.0", scope:"network", description:name + ", built for its tests",
-    depends:[], accounts:[...new Set([account, ...services])], services, exports:[]};
-  const file = name + ".psi";
-  const bytes = archive([["meta.json", encode(meta)], ...entries.sort(([a], [b]) => a < b ? -1 : 1)]);
-  const index = [{...meta, file, sha256:await hex(bytes), ipfs:base32((await fileNode(bytes)).cid)}];
-  return new Map([[file, bytes], ["index.json", encode(index)]]);
+  const folder = [...release].map(([path, bytes]) => ["site/" + account + "/" + path, bytes]);
+  const out = new Map(), index = [];
+  for (const [title, files] of pages === undefined ? [[name, entries]] : [[name, entries], [pages, [...entries, ...folder]]]) {
+    const meta = {name:title, version:"0.0.0", scope:"network", description:title + ", built for its tests",
+      depends:[], accounts:[...new Set([account, ...services])], services, exports:[]};
+    const file = title + ".psi";
+    const bytes = archive([["meta.json", encode(meta)], ...files.sort(([a], [b]) => a < b ? -1 : 1)]);
+    out.set(file, bytes);
+    index.push({...meta, file, sha256:await hex(bytes), ipfs:base32((await fileNode(bytes)).cid)});
+  }
+  return out.set("index.json", encode(index));
 }

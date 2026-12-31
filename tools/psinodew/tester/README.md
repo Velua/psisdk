@@ -96,9 +96,17 @@ tester. `tests/suite.json` names them beside the browser entry:
   project's own package: its services as this checkout builds them and the
   install steps of its `psibase.json` (sent by the app's account when the
   package is installed, as on any install), packed for the test and
-  installed nowhere else (`ide/test-package.mjs`). The app's pages are not
-  in it: a case that asks the chain for a page of the app gets none. The
-  others come from the tester's folder.
+  installed nowhere else (`ide/test-package.mjs`). The others come from the
+  tester's folder.
+- `pages` (may be left out): the name of a second package of the project,
+  as in `"pages": "PsiPages"`. It is the project's own package and, with it,
+  the app's folder as this checkout builds it: `psibase.json` at its top,
+  the pages under `site/`. A case that names it in place of the project's
+  own, `packages("Tokens", "PsiPages")`, gets a chain that keeps the folder
+  in the account's files as an install does, and can ask the chain for a
+  page of the app. A case that names the project's own gets no page. Storing
+  the folder takes a case some seconds (about five for a folder of 6 MB), so
+  only the cases that ask for a page name it.
 
 A case's chain is made as the attribute makes it under `cargo psibase test`:
 the test chain, with TestDefault and the named packages installed. One

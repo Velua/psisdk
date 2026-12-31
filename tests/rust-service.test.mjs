@@ -49,12 +49,28 @@ for (const [name,src,reason] of [
 ]) test(name, () => assert.rejects(discover(project(src)), reason));
 test("a clock setting, another project's package and repeated names are rejected before building", async () => {
   for (const patch of [{startBlock:1}, {startBlock:"0"}, {packages:["Tokens","Other"]}, {packages:["Issue","Issue"]},
-    {packages:[]}, {crates:["issue","issue"]}]) {
+    {packages:[]}, {crates:["issue","issue"]}, {pages:true}, {pages:"../Issue"}, {pages:"Issue"}, {pages:"Tokens"}]) {
     const m = { ...suite, rustTests: {...suite.rustTests,...patch} };
     await assert.rejects(discover(project(signature,m)), /Invalid rustTests|startBlock|own service/);
   }
   const zero = { ...suite, rustTests: {...suite.rustTests, startBlock:0} };
   assert.equal((await discover(project(signature, zero))).outputs.size, 1);
+});
+test("a case may name the project's package with its pages, where the suite names one", async () => {
+  const { reactorSource } = await import(pathToFileURL(resolve(editor, "test-compiler.mjs")));
+  const withPages = { ...suite, rustTests: {...suite.rustTests, pages:"IssuePages"} };
+  const src = signature + "\n" + signature.replace('"Issue"', '"IssuePages"').replace("fn receives", "fn serves");
+  const files = project(src, withPages);
+  const roster = JSON.parse(new TextDecoder().decode((await discover(files)).outputs.get("rust-tests/issue.wasm.json")));
+  assert.deepEqual(roster.map(([, n]) => n).sort(), ["receives", "serves"]);
+  // (each case's chain installs what its own attribute names)
+  const text = reactorSource(files, "issue", withPages.rustTests).get("service/src/lib.rs");
+  const installs = name => text.slice(text.indexOf("fn __pside_" + name)).match(/chain\.install\(&psibase::Chain::test_registry\(\), &\[([^\]]*)\]\)/)[1];
+  assert.equal(installs("receives"), '"TestDefault".to_string(), "Tokens".to_string(), "Issue".to_string()');
+  assert.equal(installs("serves"), '"TestDefault".to_string(), "Tokens".to_string(), "IssuePages".to_string()');
+  // (not named by the suite, or named beside the project's own: refused)
+  await assert.rejects(discover(project(src)), /Unexpected test packages/);
+  await assert.rejects(discover(project(signature.replace('"Issue"', '"Issue", "IssuePages"'), withPages)), /Unexpected test packages/);
 });
 test("a case's entry makes its chain as the attribute does", async () => {
   const { reactorSource } = await import(pathToFileURL(resolve(editor, "test-compiler.mjs")));

@@ -168,12 +168,17 @@ function reactor(project, app, { library, output }, chain) {
       // chain, with TestDefault and the named packages installed. Only the
       // entry point differs: an export a page can call, one case at a time.
       // As there, a case takes the chain or nothing and returns what it likes.
-      const names = ["TestDefault", ...chain.packages].map(n => JSON.stringify(n) + ".to_string()").join(", ");
+      // A case names the suite's packages, or names the project's package
+      // with its pages in place of the project's own (the last).
+      const lists = [chain.packages, ...(chain.pages ? [[...chain.packages.slice(0, -1), chain.pages]] : [])]
+        .map(list => JSON.stringify(list));
       next = next.replace(
         /^([ \t]*)#\[psibase::test_case\(packages\(([^)]*)\)\)\]\s*fn\s+(\w+)\s*\(\s*((?:mut\s+)?\w+\s*:\s*(?:psibase::)?Chain\s*,?\s*)?\)\s*(->[^{;]+)?\{/gm,
         (whole, indent, args, name, input, output) => {
-          if (JSON.stringify(JSON.parse("[" + args + "]")) !== JSON.stringify(chain.packages))
+          const asked = JSON.parse("[" + args + "]");
+          if (!lists.includes(JSON.stringify(asked)))
             throw Error("Unexpected test packages in " + path + " · " + name);
+          const names = ["TestDefault", ...asked].map(n => JSON.stringify(n) + ".to_string()").join(", ");
           tests.push([file, name]);
           const symbol = JSON.stringify("pside_test:" + file + ":" + name);
           const failed = 'panic!("test {} failed with {:?}", ' + JSON.stringify(name) + ', e)';
@@ -238,11 +243,12 @@ export async function compileTests(project, options = {}, log = () => {}) {
   const outputs = new Map();
   let scratch, workerPlan, rustTests;
   if (spec.rustTests) {
-    const { crates, packages, startBlock = 0 } = spec.rustTests;
+    const { crates, packages, pages, startBlock = 0 } = spec.rustTests;
+    const named = n => typeof n === "string" && /^[A-Za-z][A-Za-z0-9-]{0,62}$/.test(n);
     if (!Array.isArray(crates) || !crates.length ||
         new Set(crates).size !== crates.length || !Array.isArray(packages) ||
         !packages.length || new Set(packages).size !== packages.length ||
-        packages.some(n => typeof n !== "string" || !/^[A-Za-z][A-Za-z0-9-]{0,62}$/.test(n)))
+        !packages.every(named) || pages !== undefined && (!named(pages) || packages.includes(pages)))
       throw Error("Invalid rustTests suite configuration.");
     // A test's chain keeps the time its boot gives it; a case moves it on.
     if (startBlock !== 0) throw Error("rustTests.startBlock is no longer set: a case starts its own blocks.");
@@ -264,7 +270,7 @@ export async function compileTests(project, options = {}, log = () => {}) {
     }
     if (!options.discover) {
       const { compileRustTests } = await import("./test-worker.mjs");
-      await compileRustTests(files, scratch, crates, outputs, log, own);
+      await compileRustTests(files, scratch, crates, outputs, log, own, pages);
     }
   }
   if (spec.worker) {
