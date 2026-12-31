@@ -70,6 +70,8 @@ Cargo and Units projects pin two Rust libraries separately in `platform.lock`. G
 
 A project with Rust tests pins the network's tester the same way, in `tester.lock`: keep its Files folder at `CACHE/<CID>/` and use `psidk tester install source --source CACHE` and `psidk tester check source`.
 
+A network's own PsiDE, the page at `pside.<network>`, needs neither step where the network holds the two folders: it reads each from that network's file store by its CID, checks it against the project's lock and keeps it in the browser. Where the network does not hold a folder, the build or the test run says so, and the folder can be chosen under **Dependencies**.
+
 The [platform selection guide](tools/prepared-dependencies.md#rust-platform-selection) explains how the compiler verifies the libraries. Changing a compatible platform lock leaves the SDK unchanged. Check that app code, chain fixtures and the target network agree on the transaction format before deploying.
 
 ### Restore a project from its repositories

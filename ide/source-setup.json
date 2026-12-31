@@ -1224,7 +1224,7 @@
     },
     "sdk/cargo.lock": {
       "bytes": 198,
-      "sha256": "0646cf3b33b1866c8e9b91ed461b2bf386c70ab235c197c779e4639b2671f987"
+      "sha256": "731adcf502e322fcb0b3a5aab203d9193ca31a3d35a77b7f0ed66e5cf0cb224f"
     },
     "sdk/client-api.json": {
       "bytes": 36,
@@ -1524,7 +1524,7 @@
     },
     "sdk/self.lock": {
       "bytes": 197,
-      "sha256": "45f4a0da038cc31252500d96db5e038f144b8015108bc31d31d67fd7c81551cc"
+      "sha256": "8793dbe8ec31c360b44a325ee1241745256517bcff7366278adf0a3f01da7501"
     },
     "sdk/store/style.mjs": {
       "bytes": 373631,

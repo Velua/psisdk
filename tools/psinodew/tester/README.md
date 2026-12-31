@@ -138,7 +138,9 @@ A PsiDE that is not that page gets the folder in one of two other ways
 Dependencies, kept in the browser; or, where the page is a network's own
 PsiDE (`pside.<network>`), from that network's file store, asked for the
 folder by its handle through the page's own origin and kept in the browser
-after the first read. Either is checked against the lock in the same way.
+after the first read (`networkFolder` in `ide/pinned-folder.mjs`, which a
+platform's folder is read by too). Either is checked against the lock in
+the same way.
 
 ### The page side as one module
 
