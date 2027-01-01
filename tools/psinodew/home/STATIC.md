@@ -35,6 +35,10 @@ A site published on the private branch is served like a checkpoint site. After e
 
 A folder somebody stored in an account's files before the capture (a plain folder, no app's site) is read by its CID through the account's own `/proxy/ipfs/ipfs/` address, as on a network. Its chunks are not fetched when the test network opens. When a query first needs one, the worker asks the static host for that one chunk by the CID the chain named, takes at most one chunk of bytes, keeps it only if the bytes hash to that CID, and reads it from the browser afterwards. Give the exporter each such folder with `--files`: the chain names what it wants, so a file the chain does not hold is never asked for, and a folder the exporter was not given answers as missing.
 
+The file store answers a file of more than one chunk with the rows that hold it, for the node to send (`X-Psibase-Send-Rows`). The browser node sends them by the pinned node's own plan: `prepare.py` takes `rust/node/psinode-http/src/rows.rs` into the build unchanged. A page gets the whole file, or 304 for a tag it already holds. No `Range` reaches this path. The body is put together in the node's memory, so a file longer than 256 MiB is refused.
+
+A site's file is at most 128 MiB, stored and decoded: the worker decodes a compressed file in a decoder of its own with that bound.
+
 Supervisor uses its PSSZ event-socket protocol in process. A saved local block posts its height and ID to the Supervisor origin. Each active adapter obtains the native validator's event bodies for its test actor, filters service, mask and kind, and delivers them to subscribed plugins. This needs neither a network WebSocket nor periodic query polling. Only the latest block's events are retained. Queries that lag by more than one block request a fresh local snapshot. This is event delivery on the local fork, not a WebSocket server for outside clients.
 
 ## Coverage on the local test chain
@@ -113,4 +117,10 @@ PSIBASE_SOURCE="$PSIBASE_SOURCE" NODE_MODULES="$NODE_MODULES" node --test home/t
 node home/browser-test.mjs "$OUTPUT" "$EVIDENCE/chromium"
 PSINODEW_BROWSER=webkit node home/browser-test.mjs "$OUTPUT" "$EVIDENCE/webkit"
 node live/verify-merged.mjs "$SITE/psinodew.wasm" "$CAPTURE" --sandbox --cid-cache "$OUTPUT/home/sync/cid"
+```
+
+For each stored folder given with `--files`, read it back through the node and compare every file with the one on this computer. `HANDLE` is the folder's CID:
+
+```sh
+node live/verify-stored.mjs "$SITE/psinodew.wasm" "$CAPTURE" "$OUTPUT/home/sync/cid" "$HANDLE=$FOLDER"
 ```

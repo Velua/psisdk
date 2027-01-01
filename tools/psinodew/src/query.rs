@@ -1,8 +1,11 @@
 //! Local, read-only service requests. The page supplies the route and its
 //! broker determines the visitor. No arbitrary Action enters this interface.
+use super::message::{Fields, Request};
 use super::{hex, msg, Replay, Result};
 use psibase::{
-    account, AccountNumber, Action, HttpHeader, HttpReply, HttpRequest, MethodNumber,
+    account,
+    files_format::{stored_chunk, Cid},
+    AccountNumber, Action, DbId, HttpHeader, HttpReply, HttpRequest, MethodNumber,
     SignedTransaction,
 };
 use psinode_native::{
@@ -12,7 +15,16 @@ use psio::graphql::{self, service::Published};
 use serde_json::{json, Value};
 use std::rc::Rc;
 
+// The pinned node's rows.rs as it is: `plan` and `RowsBody::read_part` are
+// used here, the parts for ranges and for a connection are not.
+#[allow(dead_code)]
+#[path = "native_rows.rs"]
+mod native_rows;
+
 const MAX_GRAPHQL: usize = 64 << 10;
+/// The longest body put together from rows. It is built in this module's
+/// memory, and a query service must not be able to exhaust that.
+const MAX_ROWS_BODY: u64 = 256 << 20;
 const HTTP: AccountNumber = account!("http");
 const XHTTP: AccountNumber = account!("x-http");
 
@@ -33,6 +45,69 @@ fn read(
         rawData: args,
     })
     .map_err(msg)
+}
+
+// A stored file of more than one chunk. The query service answers with the
+// rows that hold it and the node sends their values as the body. The plan
+// is the node's own. No `Range` reaches this path, so the answer is the
+// whole file, or 304 for a tag the page already holds.
+//
+// A chunk this browser does not hold yet is named in the error, as for a
+// read inside a service: the page fetches it, checks it against its ID and
+// asks again. The rows are looked up before any is copied, so each such
+// round costs no more than the lookup.
+fn send_rows(
+    bc: &Rc<BlockContext>,
+    method: &str,
+    if_none_match: Option<&str>,
+    reply: &mut HttpReply,
+) -> Result<()> {
+    let mut headers = Fields::default();
+    if let Some(tag) = if_none_match {
+        headers.set("If-None-Match", tag.as_bytes());
+    }
+    let request = Request {
+        method: method.into(),
+        headers,
+    };
+    match native_rows::plan(&request, reply)? {
+        None => {}
+        Some(native_rows::Plan::Bare { status, .. }) => reply.status = status,
+        Some(native_rows::Plan::Rows {
+            status,
+            length,
+            parts,
+            ..
+        }) => {
+            if length > MAX_ROWS_BODY {
+                return Err(format!(
+                    "A file of {length} bytes is longer than this node reads whole ({MAX_ROWS_BODY})"
+                ));
+            }
+            for part in &parts {
+                if part.db == DbId::WriteOnly && !bc.db.kv_contains(part.db, &part.key).map_err(msg)? {
+                    if let Some(hash) =
+                        stored_chunk::hash_of_data_key(account!("ipfs").value, &part.key)
+                    {
+                        return Err(format!("Missing verified chunk {}", Cid::raw(hash)));
+                    }
+                }
+            }
+            let body = native_rows::RowsBody {
+                length,
+                parts,
+                db: None,
+            };
+            let read = |db: DbId, key: &[u8]| bc.db.kv_get_raw(db, key).map_err(msg);
+            let mut bytes = Vec::with_capacity(length as usize);
+            for index in 0..body.parts.len() {
+                bytes.extend(body.read_part(index, &read)?);
+            }
+            reply.status = status;
+            reply.body = bytes;
+        }
+    }
+    Ok(())
 }
 
 // These read-only Common API routes are shared across all app origins.
@@ -425,6 +500,9 @@ pub(super) fn serve(
             fetch(target, body.to_vec())?.unwrap_or_else(not_found)
         }
     };
+    if !shared {
+        send_rows(&bc, method, spec["ifNoneMatch"].as_str().filter(|_| get), &mut reply)?;
+    }
     let headers = safe_data(
         &mut reply,
         via.is_some(),

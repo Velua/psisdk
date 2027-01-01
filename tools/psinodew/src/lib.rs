@@ -3,6 +3,7 @@ mod assets;
 mod durable;
 mod finality;
 mod merged;
+mod message;
 mod proof;
 mod query;
 mod sandbox;

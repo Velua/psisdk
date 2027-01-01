@@ -73,6 +73,9 @@ manifest('psinodew', base + 'sha2="0.11"\npsinode-native={path="../psinode-nativ
 shutil.copytree(HERE / 'src', out / 'psinodew/src', dirs_exist_ok=True)
 subprocess.run([sys.executable,HERE/"extract_bft.py",source,out/"psinodew/src"], check=True)
 subprocess.run([sys.executable,HERE/"extract_proof.py",source,out/"psinodew/src"], check=True)
+# The node's own plan for a reply that names rows (a stored file of more
+# than one chunk), unchanged. query.rs sends those rows with it.
+shutil.copyfile(node/'psinode-http/src/rows.rs', out/'psinodew/src/native_rows.rs')
 manifest('psizam', '', '[features]\ndefault=[]\nengine=[]\ntesting=[]')
 for path in ['lib.rs','admission']:
     src = node / 'psizam/src' / path

@@ -242,7 +242,8 @@ self.homeRequests=function homeRequests() {
             try {return await committedRead(at=>({at,output:invoke(43,input)}));}
             catch(e) {
                 const cid=/^Missing verified chunk (bafkrei[a-z2-7]{52})$/.exec(e.message)?.[1];
-                if (!cid || asked.has(cid) || asked.size>=128) throw e;
+                // 256 leaves: the longest file the node puts together from rows.
+                if (!cid || asked.has(cid) || asked.size>=256) throw e;
                 asked.add(cid);
                 const data=chunks.has(cid)?await verifiedChunk(chunks.get(cid)):await storedLeaf(cid);
                 if (!data) throw e;
