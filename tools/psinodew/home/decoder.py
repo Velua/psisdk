@@ -26,7 +26,7 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run(['rustc','+1.100.0','--edition','2021','--target','wasm32-unknown-unknown',
         '--crate-type=cdylib','--extern','brotli_decompressor='+str(rlib),*deps,
         '--remap-path-prefix='+str(HERE)+'=/decoder','-Cpanic=abort','-Copt-level=s',
-        '-Clink-arg=--max-memory=268435456','-Cstrip=symbols',
+        '-Clink-arg=--max-memory=536870912','-Cstrip=symbols',
         str(HERE/'decoder.rs'),'-o',full],check=True)
     subprocess.run(['wasm-opt','--all-features','-Oz',full,'-o',small],check=True)
     js=(HERE/'assets.mjs').read_text()

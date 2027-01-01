@@ -3,7 +3,10 @@
 // Keep this helper self-contained for both dedicated and service workers.
 const {readCatalog,hydrateSites,serveSite,siteSettings,verifiedChunk}=(()=>{
     const decoder=/*DECODER*/"";
-    const leaf=1<<20, maxAsset=64<<20;
+    // The longest site file, stored and decoded. PsiDE's Rust compiler is
+    // 88.6 MiB decoded. The decoder's own memory (decoder.py) allows for a
+    // stored file and an output of this size at once.
+    const leaf=1<<20, maxAsset=128<<20;
     const settings=["_csp","_csp-paths","_spa","_routes","_immutable.txt"];
     const reserved=["server","client","cli","appstore","psibase.json","profile.json","terms-of-service.md"];
     const text=new TextDecoder("utf-8",{fatal:true}), utf8=new TextEncoder();
