@@ -8,7 +8,7 @@ import subprocess
 import sys
 
 HERE = Path(__file__).resolve().parent
-PIN = '098b91cb3b015b72cfd18e84adb914f1bca5f1aa'
+PIN = '2e8418d0f8bdb51256d812856be14fe6941314d1'
 source, out = (Path(p).resolve() for p in sys.argv[1:])
 PSIO = 'c9504032f069cdb49c6d6b7f6cf6a7add4a0413d'
 native = out / 'psinode-native/src'
