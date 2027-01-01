@@ -216,3 +216,34 @@ test("hosted examples can reopen after the SDK replaces their build lock", async
   files.set("site/examples/hello/missing",enc("hidden"));
   await assert.rejects(refreshStarterCatalog(files,fingerprint), /Incomplete hosted/);
 });
+
+test("a source's include_str! of a project file makes that file the unit's; nothing outside the project is named",()=>{
+  const files=app('[service]\nsource="rust/service"');
+  crate(files,"rust/service","book");
+  crate(files,"rust/wire","wire");
+  files.set("rust/service/src/lib.rs",enc([
+    'const A:&str=include_str!("../../wire/vectors/one.json");',
+    'const B:&str=include_str!( "notes/two.txt" , );',
+    'const AGAIN:&str=include_str!("../../wire/vectors/one.json");',
+    'const GONE:&str=include_str!("../../wire/vectors/none.json");',
+    'const OUT:&str=include_str!("../../../../etc/passwd");',
+    'const ROOT:&str=include_str!("/etc/passwd");',
+  ].join("\n")));
+  files.set("rust/wire/vectors/one.json",enc("{}"));
+  files.set("rust/wire/vectors/unnamed.json",enc("{}"));
+  files.set("rust/service/src/notes/two.txt",enc("two"));
+  files.set("etc/passwd",enc("a project file of that name, which no path above reaches"));
+  assert.throws(()=>unitPlan(files,graph),/Only Rust source files are allowed under rust\/service\/src/);
+  files.delete("rust/service/src/notes/two.txt");
+  const [unit]=unitPlan(files,graph);
+  assert.deepEqual(unit.files.toSorted(),["rust/service/src/lib.rs","rust/wire/vectors/one.json"]);
+
+  files.set("rust/wire/vectors/one.json",Uint8Array.of(0xff,0xfe));
+  assert.throws(()=>unitPlan(files,graph),/is not UTF-8: rust\/wire\/vectors\/one\.json/);
+  // (A module that is in no crate's folder: only the include names it.)
+  files.set("rust/service/src/lib.rs",enc('const M:&[u8]=include_str!("../../../data/out.wasm").as_bytes();'));
+  files.set("data/out.wasm",enc("x"));
+  assert.throws(()=>unitPlan(files,graph),/binary inputs are unavailable in Rust units: data\/out\.wasm/);
+  files.set("rust/service/src/lib.rs",enc("// no include"));
+  assert.equal(unitPlan(files,graph).length,1);
+});

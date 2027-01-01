@@ -52,6 +52,32 @@ export function kitFiles(project, root, kit) {
   return files;
 }
 
+// TEXT A SOURCE TAKES IN. A Rust source may take text of the project in with
+// `include_str!("…")`: a test's vectors, say, kept once beside the crate that
+// writes them. The path is the literal's, read from the source's own folder.
+// A file it names is the unit's only where the project holds it: nothing
+// outside the project is named this way, and a name the project does not hold
+// is left to the compiler to say. (A path put together by a macro is not read
+// here; such a file is not the unit's.)
+const included = /\binclude_str!\s*\(\s*"([^"\\]*)"\s*,?\s*\)/g;
+function includedText(project, file, source) {
+  const found = [];
+  for (const [, literal] of source.matchAll(included)) {
+    const parts = file.split("/").slice(0, -1);
+    let inside = !literal.startsWith("/");
+    for (const part of literal.split("/")) {
+      if (!inside) break;
+      if (part === "" || part === ".") continue;
+      if (part !== "..") parts.push(part);
+      else if (parts.length) parts.pop();
+      else inside = false;
+    }
+    const path = parts.join("/");
+    if (inside && project.has(path)) found.push(path);
+  }
+  return found;
+}
+
 export function unitPlan(project, graph) {
   const {manifest,app,deployment} = projectPlan(project);
   const {units} = manifest;
@@ -105,8 +131,23 @@ export function unitPlan(project, graph) {
         "Only Rust source files are allowed under " + root + "/src",
       );
       check(data instanceof Uint8Array && data.length <= 4 * 1024 * 1024, "Invalid Rust input " + file);
-      if (part !== "schema.bin") decoder.decode(data);
       files.push(file);
+      if (part === "schema.bin") continue;
+      for (const path of includedText(project, file, decoder.decode(data))) {
+        if (files.includes(path)) continue;
+        const text = project.get(path);
+        check(
+          !/(^|\/)build\.rs$/.test(path) && !/\.(?:rlib|rmeta|wasm|so|dylib|dll|o|a|exe|bin)$/i.test(path),
+          "Build scripts and binary inputs are unavailable in Rust units: " + path,
+        );
+        check(text instanceof Uint8Array && text.length <= 4 * 1024 * 1024, "Invalid Rust input " + path);
+        try {
+          decoder.decode(text);
+        } catch {
+          check(false, "Text taken in by " + file + " is not UTF-8: " + path);
+        }
+        files.push(path);
+      }
     }
     if (unit.kit) {
       check(role === "library" && !plan.some(prev=>prev.kit), "Expected one test-chain library.");
