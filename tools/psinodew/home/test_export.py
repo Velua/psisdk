@@ -51,6 +51,22 @@ class ExportTests(unittest.TestCase):
         self.assertEqual(dict(SiteChunks(self.root).items()),
                          {raw_cid(b):b for b in [first,b'last',b'']})
 
+    def test_plain_folders_beside_the_packages(self):
+        first = b'y'*LEAF
+        with ZipFile(self.root/'public.psi','w') as package:
+            package.writestr('site/page',b'page')
+        stored = self.root/'stored'
+        (stored/'deep').mkdir(parents=True)
+        (stored/'large.bin').write_bytes(first+b'tail')
+        (stored/'deep'/'small').write_bytes(b'small')
+        (stored/'deep'/'empty').write_bytes(b'')
+        (stored/'link').symlink_to(self.root/'native.json')
+        self.assertEqual(dict(SiteChunks(self.root,[stored]).items()),
+                         {raw_cid(b):b for b in [b'page',first,b'tail',b'small',b'']})
+        for bad in (stored/'large.bin', stored/'link', self.root/'absent'):
+            with self.assertRaises(ValueError):
+                SiteChunks(self.root,[bad])
+
     def test_endpoint_discovery(self):
         with ZipFile(self.root/'network.psi','w') as pkg:
             pkg.writestr('meta.json',json.dumps({

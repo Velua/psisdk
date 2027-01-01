@@ -19,9 +19,16 @@ def raw_cid(data):
 
 
 class SiteChunks:
-    """Only public site files, no URL-controlled paths or archive extraction."""
+    """Only public site files, no URL-controlled paths or archive extraction.
 
-    def __init__(self, packages):
+    `folders`: plain folders of this computer whose files the captured chain
+    holds besides its packages' sites (a folder somebody stored in an
+    account's files before the capture). Every regular file under one is
+    cut as the chain cuts it; a link is not followed. The chain names what
+    it wants by CID, so a file the chain does not hold is never asked for.
+    """
+
+    def __init__(self, packages, folders=()):
         self._chunks = {}
         for path in sorted(Path(packages).glob('*.psi')):
             with ZipFile(path) as package:
@@ -35,6 +42,21 @@ class SiteChunks:
                                 self._chunks.setdefault(raw_cid(block), block)
                             if len(block) < LEAF:
                                 break
+        for folder in folders:
+            folder = Path(folder)
+            if folder.is_symlink() or not folder.is_dir():
+                raise ValueError(f"Not a folder: {folder}")
+            for path in sorted(folder.rglob('*')):
+                if path.is_symlink() or not path.is_file():
+                    continue
+                size = path.stat().st_size
+                with path.open('rb') as stream:
+                    while True:
+                        block = stream.read(LEAF)
+                        if block or not size:
+                            self._chunks.setdefault(raw_cid(block), block)
+                        if len(block) < LEAF:
+                            break
 
     def get(self, cid):
         """Return the exact raw block, including b'' for a zero-length file."""

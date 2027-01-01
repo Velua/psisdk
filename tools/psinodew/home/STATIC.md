@@ -33,6 +33,8 @@ The launcher accepts app pages only from verified Files deployments. Static cont
 
 A site published on the private branch is served like a checkpoint site. After each saved block the worker reads the site catalog again at the branch head and fetches only the sites whose folder changed. A file the branch added has no copy on the static host, so its chunks come from the branch's own Files rows and pass the same CID check. Pages wait for that read, as queries wait for a saved block. The two test accounts, `alicebob` and `carolbob`, have app origins from the start, so a site either one publishes opens at its own origin. Any other new account has no origin in this export.
 
+A folder somebody stored in an account's files before the capture (a plain folder, no app's site) is read by its CID through the account's own `/proxy/ipfs/ipfs/` address, as on a network. Its chunks are not fetched when the test network opens. When a query first needs one, the worker asks the static host for that one chunk by the CID the chain named, takes at most one chunk of bytes, keeps it only if the bytes hash to that CID, and reads it from the browser afterwards. Give the exporter each such folder with `--files`: the chain names what it wants, so a file the chain does not hold is never asked for, and a folder the exporter was not given answers as missing.
+
 Supervisor uses its PSSZ event-socket protocol in process. A saved local block posts its height and ID to the Supervisor origin. Each active adapter obtains the native validator's event bodies for its test actor, filters service, mask and kind, and delivers them to subscribed plugins. This needs neither a network WebSocket nor periodic query polling. Only the latest block's events are retained. Queries that lag by more than one block request a fresh local snapshot. This is event delivery on the local fork, not a WebSocket server for outside clients.
 
 ## Coverage on the local test chain
@@ -60,6 +62,8 @@ python3 -B home/export.py --site "$SITE" --capture "$CAPTURE" \
   --packages "$PACKAGES" --pin "$TRUSTED_PIN" \
   --network test.example.org --output "$OUTPUT"
 ```
+
+Add `--files FOLDER` for each plain folder the captured chain holds besides its packages' sites.
 
 The Supervisor adapter uses esbuild at build time. An exported site needs only ordinary static HTTP serving. No compiler, node connection, package files, signing keys or build tools go on the server. The browser trusts the installed validator and network pin, verifies signed state and checks every app against the Files publication at that revision. It verifies even locally cached chunks before decoding them.
 
@@ -93,7 +97,7 @@ For the local test server use `--psinodew http://home.psinode.devchain.localhost
 ## Test locally
 
 ```sh
-node --test home/assets.test.mjs home/journal.test.mjs
+node --test home/assets.test.mjs home/journal.test.mjs home/sites.test.mjs home/stored-leaf.test.mjs
 python3 -B home/test_export.py
 python3 -B home/test-static.py --root "$OUTPUT" --port 8786
 ```

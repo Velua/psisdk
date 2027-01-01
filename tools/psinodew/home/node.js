@@ -206,17 +206,46 @@ self.homeRequests=function homeRequests() {
         res.headers.set("Content-Security-Policy",policy.replaceAll("{{root}}",root).trim());
         return res;
     }
-    // A query may read a file referenced by a signed folder. Only rehydrate
-    // known deployed chunks. The guest cannot ask the network for new data.
+    // A leaf of a file that is no site's (a folder somebody stored in an
+    // account's files) was not fetched when the network opened. It is asked
+    // of the static host when a query first needs it: one address of this
+    // origin, made of the CID the chain named; at most one leaf of bytes;
+    // taken only if those bytes hash to that CID, and then kept as any leaf
+    // is. Nothing: the static host has no such leaf.
+    async function storedLeaf(cid) {
+        const res=await fetch("/sync/cid/"+cid,{cache:"no-store",credentials:"omit",redirect:"error"});
+        if (!res.ok || !res.body) return null;
+        const most=1<<20, parts=[], reader=res.body.getReader();
+        let size=0;
+        for (;;) {
+            const {done,value}=await reader.read();
+            if (done) break;
+            size+=value.length;
+            if (size>most) {
+                await reader.cancel();
+                throw Error("Oversize Files chunk");
+            }
+            parts.push(value);
+        }
+        const bytes=new Uint8Array(size);
+        let at=0;
+        for (const part of parts) {bytes.set(part,at);at+=part.length;}
+        return verifiedChunk({cid,bytes:size},async()=>new Response(bytes));
+    }
+    // A query may read a file referenced by a signed folder. A leaf of a
+    // site is read from what was stored when the network opened; a leaf of
+    // any other signed folder by `storedLeaf`. The guest names no address:
+    // the CID is the chain's, and what comes back is held to it.
     async function query(input) {
         const asked=new Set();
         for(;;) {
             try {return await committedRead(at=>({at,output:invoke(43,input)}));}
             catch(e) {
                 const cid=/^Missing verified chunk (bafkrei[a-z2-7]{52})$/.exec(e.message)?.[1];
-                if (!chunks.has(cid) || asked.has(cid) || asked.size>=128) throw e;
+                if (!cid || asked.has(cid) || asked.size>=128) throw e;
                 asked.add(cid);
-                const data=await verifiedChunk(chunks.get(cid));
+                const data=chunks.has(cid)?await verifiedChunk(chunks.get(cid)):await storedLeaf(cid);
+                if (!data) throw e;
                 const stored=await committedRead(()=>invoke(49,data));
                 if (stored.cid!==cid || stored.bytes!==data.length) throw Error("Unable to restore Files data");
             }

@@ -184,7 +184,7 @@ def save(target, entries):
     return changed
 
 
-def export(site,packages,capture,target,network,pin):
+def export(site,packages,capture,target,network,pin,folders=()):
     if not re.fullmatch(r'[a-z0-9][a-z0-9-]*(?:\.[a-z0-9][a-z0-9-]*)+',network):
         raise ValueError("Use the shared DNS suffix without protocol, wildcard or port")
     apps = sorted({*discover_apps(packages), *TEST_ACCOUNTS})
@@ -198,7 +198,7 @@ def export(site,packages,capture,target,network,pin):
         entries[kind+'/_headers']=header_file(kind,network)
     entries['home/_redirects']=b'/@* /index.html 200\n'
     entries.update({'home/sync/'+name:data for name,data in sync_files(capture).items()})
-    blocks = SiteChunks(packages)
+    blocks = SiteChunks(packages,folders)
     raw = {'home/sync/cid/'+cid:data for cid,data in blocks.items()}
     if not raw:
         raise ValueError("No public site files in the supplied packages")
@@ -215,8 +215,10 @@ if __name__=='__main__':
     parser.add_argument('--capture',type=Path,required=True,help="Signed merged BFT checkpoint and state frames")
     parser.add_argument('--packages',type=Path,required=True,help="Public *.psi site archives matching the checkpoint")
     parser.add_argument('--pin',type=Path,help="Trusted pin, defaults to the operator supplied capture's pin.json")
+    parser.add_argument('--files',type=Path,action='append',default=[],metavar='FOLDER',
+                        help="A plain folder whose files the captured chain holds besides its packages' sites (repeatable)")
     parser.add_argument('--output',type=Path,required=True)
     parser.add_argument('--network',default='psinodew.example.org',help='Shared DNS suffix for the static hosting headers')
     args=parser.parse_args()
     print(json.dumps(export(args.site,args.packages,args.capture,args.output,args.network,
-                            args.pin or args.capture/'pin.json')))
+                            args.pin or args.capture/'pin.json',args.files)))

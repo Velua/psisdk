@@ -92,8 +92,11 @@ const {readCatalog,hydrateSites,serveSite,siteSettings,verifiedChunk}=(()=>{
         return bytes;
     }
 
-    async function verifiedChunk(block) {
-        return chunk(await open({}),block,null);
+    // `fetchChunk`: for a leaf no hydration stored (a file of a signed folder
+    // that is no site's). What it gives is held to the CID as any leaf is,
+    // and only then kept. Without it only a stored leaf is read.
+    async function verifiedChunk(block,fetchChunk=null,options={}) {
+        return chunk(await open(options),block,fetchChunk);
     }
 
     async function hydrateSites(catalog,accounts,options={}) {
@@ -211,4 +214,4 @@ const {readCatalog,hydrateSites,serveSite,siteSettings,verifiedChunk}=(()=>{
     return {readCatalog,hydrateSites,serveSite,siteSettings,verifiedChunk};
 })();
 
-export { readCatalog, hydrateSites, serveSite, siteSettings };
+export { readCatalog, hydrateSites, serveSite, siteSettings, verifiedChunk };
