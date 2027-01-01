@@ -75,20 +75,8 @@ watchdog.write_text(text[:start] + text[end:])
 patch(watchdog, '            worker: Some(worker),', '            worker: None,')
 patch(watchdog, 'fn run(shared: &Shared) {', '#[allow(dead_code)]\nfn run(shared: &Shared) {')
 
-# A service asks the node for random bytes (`getRandom`), and the node reads
-# the machine's source. In a page whoever embeds the tester names one.
-natives = stage / 'psinode-native/src/native_functions.rs'
-patch(natives, '''    use std::io::Read;
-    std::fs::File::open("/dev/urandom")
-        .and_then(|mut f| f.read_exact(dest))
-        .map_err(|e| Error::caused(Cause::Node, format!("getRandom: {e}")))
-''', '''    match RANDOM.get() {
-        Some(fill) => Ok(fill(dest)),
-        None => Err(Error::caused(Cause::Node, "getRandom: no source of randomness was named")),
-    }
-''')
-natives.write_text(natives.read_text()
-                   + '\npub static RANDOM: std::sync::OnceLock<fn(&mut [u8])> = std::sync::OnceLock::new();\n')
+# A service's random bytes (`getRandom`) come from the source the node's
+# stage left to whoever embeds it (`RANDOM`, ../prepare.py): lib.rs names it.
 
 # Each chain of a test has a vault of its own, and node-local services ask it
 # in ordinary tests. So where the node has a stand-in the tester has Psibase's

@@ -8,7 +8,7 @@ import subprocess
 import sys
 
 HERE = Path(__file__).resolve().parent
-PIN = '63bfd99c43c6d39d95de3b43d87fa74569378be5'
+PIN = '098b91cb3b015b72cfd18e84adb914f1bca5f1aa'
 source, out = (Path(p).resolve() for p in sys.argv[1:])
 PSIO = 'c9504032f069cdb49c6d6b7f6cf6a7add4a0413d'
 native = out / 'psinode-native/src'
@@ -242,3 +242,20 @@ patch("native_functions.rs", """            tc.block_context
 # The private branch consumes its events directly without a socket hub.
 patch("block_context.rs", "|| (self.keep_ui_events.get() && self.system_context.ui_events.borrow().is_some())",
     "|| self.keep_ui_events.get()")
+
+# A service asks the node for random bytes (`getRandom`), and the node asks
+# the operating system, which a page does not have. Whoever embeds this code
+# names a source once (`RANDOM`): the tester does (tester/lib.rs). The
+# browser node names none, so the call is refused there, as it was while the
+# node read a file that a page does not have.
+patch("native_functions.rs", '''    use rand_core::RngCore;
+    rand_core::OsRng
+        .try_fill_bytes(dest)
+        .map_err(|e| Error::caused(Cause::Node, format!("getRandom: {e}")))
+''', '''    match RANDOM.get() {
+        Some(fill) => Ok(fill(dest)),
+        None => Err(Error::caused(Cause::Node, "getRandom: no source of randomness was named")),
+    }
+''')
+with (native/'native_functions.rs').open('a') as f:
+    f.write('\npub static RANDOM: std::sync::OnceLock<fn(&mut [u8])> = std::sync::OnceLock::new();\n')
