@@ -119,6 +119,8 @@ PSINODEW_BROWSER=webkit node home/browser-test.mjs "$OUTPUT" "$EVIDENCE/webkit"
 node live/verify-merged.mjs "$SITE/psinodew.wasm" "$CAPTURE" --sandbox --cid-cache "$OUTPUT/home/sync/cid"
 ```
 
+`--sandbox` adds the private fork's regression and holds for any capture. `--cid-cache` adds a check of site files against digests written into the test (`checkFiles`, `hydrate` in `live/verify-sandbox.mjs`): the modules of Host and HostLoginPrompt and Profiles' listing, as the package set of an earlier Psibase commit had them. For a capture of another package set leave `--cid-cache` out.
+
 For each stored folder given with `--files`, read it back through the node and compare every file with the one on this computer. `HANDLE` is the folder's CID:
 
 ```sh
