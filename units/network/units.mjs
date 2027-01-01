@@ -200,9 +200,16 @@ async function service(project, driver, unit, files, hasQuery) {
   files.set(stem + ".schema.json", encode(schema));
 }
 
-export async function mountUnit(driver, unit, project) {
+// `release`: the files a build of the project made, which a test build finds
+// beside its sources (a test of a service reads the page as it was built, at
+// the path the project keeps the page's source). Where a source takes in text
+// from outside its unit's folder and the release has a file at that path, the
+// release's file is what the unit reads. A unit's own files are the project's.
+export async function mountUnit(driver, unit, project, release) {
   for (const path of unit.files) {
-    const bytes = project.get(path);
+    const built = release && !path.startsWith(unit.root + "/") && !(unit.kit && path.startsWith(unit.kit))
+      ? release.get(path) : undefined;
+    const bytes = built ?? project.get(path);
     if (path.endsWith("/schema.bin")) {
       const { loadSchema } = await import("./sdk/pql/pql-prepare.js");
       loadSchema(bytes);

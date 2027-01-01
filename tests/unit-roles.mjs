@@ -247,3 +247,34 @@ test("a source's include_str! of a project file makes that file the unit's; noth
   files.set("rust/service/src/lib.rs",enc("// no include"));
   assert.equal(unitPlan(files,graph).length,1);
 });
+
+test("a test build reads the release's file where a source takes in text at a path the release has; a unit's own files stay the project's",async()=>{
+  const {mountUnit}=await import(base);
+  const text=bytes=>new TextDecoder().decode(bytes);
+  const files=app('[service]\nsource="rust/service"');
+  crate(files,"rust/service","book");
+  files.set("rust/service/src/lib.rs",enc([
+    '#[cfg(pside_test)] const PAGE:&str=include_str!("../../../site/index.html");',
+    'const NOTE:&str=include_str!("../../../docs/note.txt");',
+  ].join("\n")));
+  files.set("site/index.html",enc("the page's source"));
+  files.set("docs/note.txt",enc("a note"));
+  const [unit]=unitPlan(files,graph);
+  assert.deepEqual(unit.files.toSorted(),["docs/note.txt","rust/service/src/lib.rs","site/index.html"]);
+  const mounted=async release=>{
+    const fs=new Map();
+    await mountUnit({root:"/work",fs:{writeFile:(path,bytes)=>fs.set(path,text(bytes))}},unit,files,release);
+    return fs;
+  };
+  // An ordinary build: the project's text.
+  assert.equal((await mounted()).get("/work/site/index.html"),"the page's source");
+  // A test build: the page as it was built, at the path the source names.
+  const release=new Map([["site/index.html",enc("the page as built")],["site/app.js",enc("x")],
+    ["rust/service/src/lib.rs",enc("a release never stands for a unit's own source")]]);
+  const fs=await mounted(release);
+  assert.equal(fs.get("/work/site/index.html"),"the page as built");
+  assert.equal(fs.get("/work/docs/note.txt"),"a note");
+  assert.match(fs.get("/work/rust/service/src/lib.rs"),/include_str/);
+  // (What the unit does not name is not the mount's to write.)
+  assert.equal(fs.has("/work/site/app.js"),false);
+});
